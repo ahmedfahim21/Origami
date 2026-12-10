@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.next/
+.output/
+.wxt/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+# Saved copies of other people's pages: fetched locally, never published.
+fixtures/pages/
+spike-output/
