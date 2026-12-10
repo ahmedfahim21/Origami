@@ -68,19 +68,34 @@ function structuredData(doc: Document): string[] {
   return out.slice(0, 60);
 }
 
-/** Visible text, one string per paragraph, heading, list item or table row. */
-function visibleText(root: Element, isHidden: (el: Element) => boolean): string[] {
-  const out: string[] = [];
-  let run = "";
+/** A line of visible text, and the first and last nodes it's made of. */
+export interface Line {
+  text: string;
+  start: Node;
+  end: Node;
+}
+
+/** Where a page's content is. */
+function contentOf(doc: Document): Element {
+  const main = doc.querySelector("main, [role=main], article") ?? doc.body;
+  // A short <main> usually means the page's content lives elsewhere.
+  return main !== doc.body && clean(main.textContent ?? "").length < 1500 ? doc.body : main;
+}
+
+/** Visible text, one line per paragraph, heading, list item or table row. */
+export function visibleLines(doc: Document, isHidden: (el: Element) => boolean): Line[] {
+  const out: Line[] = [];
+  let run: Node[] = [];
   let term = "";
   const flush = () => {
-    const text = clean(run);
-    run = "";
-    if (text) out.push(text);
+    const text = clean(run.map((n) => n.nodeValue ?? " ").join(""));
+    const said = run.filter((n) => n.nodeValue?.trim());
+    run = [];
+    if (text) out.push({ text, start: said[0]!, end: said.at(-1)! });
   };
   const walk = (node: Node) => {
     if (node.nodeType === TEXT) {
-      run += node.nodeValue ?? "";
+      run.push(node);
       return;
     }
     if (node.nodeType !== ELEMENT) return;
@@ -88,7 +103,7 @@ function visibleText(root: Element, isHidden: (el: Element) => boolean): string[
     const tag = el.tagName.toUpperCase();
     if (SKIP.has(tag) || el.getAttribute("aria-hidden") === "true" || isHidden(el)) return;
     if (tag === "BR") {
-      run += " ";
+      run.push(el);
       return;
     }
     if (INLINE.has(tag)) {
@@ -96,29 +111,32 @@ function visibleText(root: Element, isHidden: (el: Element) => boolean): string[
       return;
     }
     flush();
+    const add = (text: string) => {
+      if (text) out.push({ text, start: el, end: el });
+    };
+    const own = () => clean(el.textContent ?? "");
     if (tag === "TR" && !el.querySelector("table")) {
-      const cells = [...el.children].map((c) => clean(c.textContent ?? "")).filter(Boolean);
-      if (cells.length) out.push(cells.join(" | "));
+      add([...el.children].map((c) => clean(c.textContent ?? "")).filter(Boolean).join(" | "));
       return;
     }
     if (tag === "DT") {
-      term = clean(el.textContent ?? "");
+      term = own();
       return;
     }
     if (tag === "DD") {
-      const text = clean(el.textContent ?? "");
-      if (text) out.push(term ? `${term}: ${text}` : text);
+      const text = own();
+      add(text && term ? `${term}: ${text}` : text);
       return;
     }
     if (/^H[1-6]$/.test(tag)) {
-      const text = clean(el.textContent ?? "");
-      if (text) out.push(`# ${text}`);
+      const text = own();
+      add(text && `# ${text}`);
       return;
     }
     el.childNodes.forEach(walk);
     flush();
   };
-  walk(root);
+  walk(contentOf(doc));
   flush();
   return out;
 }
@@ -127,10 +145,7 @@ export function readBlocks(doc: Document, tabId: string, { maxChars = 48_000, is
   const blocks: Block[] = [];
   const seen = new Set<string>();
   let total = 0;
-  const main = doc.querySelector("main, [role=main], article") ?? doc.body;
-  // A short <main> usually means the page's content lives elsewhere.
-  const root = main !== doc.body && clean(main.textContent ?? "").length < 1500 ? doc.body : main;
-  for (const text of [...structuredData(doc), ...visibleText(root, isHidden)]) {
+  for (const text of [...structuredData(doc), ...visibleLines(doc, isHidden).map((l) => l.text)]) {
     for (const piece of pieces(text)) {
       if (piece.length < 2 || seen.has(piece)) continue;
       if (total + piece.length > maxChars) return blocks;
