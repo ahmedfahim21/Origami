@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatMessage, ChatRequest } from "../sarvam/client";
+import type { ChatRequest } from "../sarvam/client";
 import { MODELS } from "../sarvam/models";
 import type { Idea, TabDoc } from "../types";
-import { buildAppData, composeApp, type ComposeEvent, type Deps, estimateTokens, extractItems, refineApp, stripFences, suggestIdeas } from "./pipeline";
+import { buildAppData, composeApp, type ComposeEvent, type Deps, extractItems, refineApp, stripFences, suggestIdeas } from "./pipeline";
 import { parseIdeas, toKey } from "./schemas";
 
 const idea: Idea = {
@@ -49,7 +49,7 @@ describe("suggestIdeas", () => {
   const raw = { ...idea, fields: [{ ...idea.fields[0], key: "Price (INR)" }] };
   it("returns usable ideas with clean keys", async () => {
     expect(await suggestIdeas(tabs, { deps: fakes(JSON.stringify({ ideas: [raw] })) })).toEqual([{ ...idea, fields: [{ ...idea.fields[0], key: "priceINR" }] }]);
-    expect(calls[0]!.model).toBe(MODELS.conversations);
+    expect(calls[0]!.model).toBe(MODELS.glmFlash);
     expect(calls[0]!.messages[1]!.content).toContain("TAB t1: Tab t1\nPrice ₹99,900");
   });
   it("returns nothing for unrelated tabs", async () => expect(await suggestIdeas(tabs, { deps: fakes('{"ideas":[]}') })).toEqual([]));
@@ -86,11 +86,6 @@ describe("extractItems", () => {
   it("rejects a field that wasn't asked for", async () => {
     const bad = JSON.stringify({ items: [{ name: "A", facts: [{ field: "ram", text: "x", num: null, blocks: [] }] }] });
     await expect(extractItems(tabs[0]!, idea, { deps: fakes(bad) })).rejects.toThrow();
-  });
-  it("sends a long page to the model that can hold it", async () => {
-    const long = { ...tabs[0]!, blocks: [{ id: "t1.1", text: "क".repeat(30_000) }] };
-    await extractItems(long, idea, { deps: fakes('{"items":[]}') });
-    expect(calls[0]!.model).toBe(MODELS.deepseekFlash);
   });
 });
 
@@ -143,10 +138,5 @@ describe("helpers", () => {
   it("strips only a whole fence", () => {
     expect(stripFences("```\na\n```")).toBe("a");
     expect(stripFences("a ``` b")).toBe("a ``` b");
-  });
-  it("counts Indian scripts as heavier", () => {
-    const m = (content: string): ChatMessage[] => [{ role: "user", content }];
-    expect(estimateTokens(m("a".repeat(35)))).toBe(10);
-    expect(estimateTokens(m("क".repeat(35)))).toBe(35);
   });
 });

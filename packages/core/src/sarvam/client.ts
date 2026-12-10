@@ -162,6 +162,10 @@ interface RawUsage {
 const toUsage = (u: RawUsage | null | undefined): Usage | null =>
   u ? { promptTokens: u.prompt_tokens ?? 0, completionTokens: u.completion_tokens ?? 0 } : null;
 
+function logUsage(req: ChatRequest, opts: RequestOptions, usage: RawUsage | undefined) {
+  if (usage) console.info(`sarvam ${JSON.stringify({ tag: opts.tag, model: req.model.id, in: usage.prompt_tokens, out: usage.completion_tokens })}`);
+}
+
 const truncated = (req: ChatRequest) => new SarvamError(200, `output was cut off at ${req.maxTokens} tokens`);
 
 export async function chat(req: ChatRequest, opts: RequestOptions = {}): Promise<ChatResult> {
@@ -170,6 +174,7 @@ export async function chat(req: ChatRequest, opts: RequestOptions = {}): Promise
     choices?: { message?: { content?: string | null }; finish_reason?: string | null }[];
     usage?: RawUsage;
   };
+  logUsage(req, opts, body.usage);
   const choice = body.choices?.[0];
   if (choice?.finish_reason === "length") throw truncated(req);
   const content = choice?.message?.content;
@@ -211,6 +216,7 @@ export async function* sseData(stream: ReadableStream<Uint8Array>): AsyncGenerat
 }
 
 interface Frame {
+  usage?: RawUsage;
   choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
   error?: { message?: string };
 }
@@ -228,6 +234,7 @@ export async function* chatStream(req: ChatRequest, opts: RequestOptions = {}): 
     } catch {
       throw new SarvamError(200, `malformed stream frame: ${data.slice(0, 200)}`);
     }
+    logUsage(req, opts, frame.usage);
     if (frame.error) throw new SarvamError(200, frame.error.message ?? "stream error");
     const choice = frame.choices?.[0];
     if (choice?.delta?.content) yield choice.delta.content;

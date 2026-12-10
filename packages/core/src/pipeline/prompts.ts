@@ -1,3 +1,4 @@
+import { rankable } from "../openui/check";
 import { appCore } from "../openui/specs";
 import type { ChatMessage } from "../sarvam/client";
 import type { AppData, Field, Idea, TabDoc } from "../types";
@@ -51,7 +52,7 @@ export function extractMessages(tab: TabDoc, idea: Idea): ChatMessage[] {
         `Collect each ${idea.item} the page is mainly about. Usually that's one; if the page is a list or a guide, up to 8 of the most useful. If the page isn't about any, return no items. Leave out ads, related links and "you may also like".`,
         `For each, find:\n${idea.fields.map(describeField).join("\n")}`,
         "Each line of the page starts with its block id, like [t1.4].",
-        "text: copied from the page word for word, under 150 characters. Never your own knowledge, never a guess: leave a field out if the page doesn't state it.",
+        "One entry per field. text: the value only, without its label, copied from the page word for word, under 150 characters; for a list such as ingredients, every entry joined with \"; \". Never your own knowledge, never a guess: leave a field out if the page doesn't state it.",
         "num: for number fields, text as a plain number in the stated unit, else null.",
         "blocks: the ids of the lines it came from, without brackets.",
         `name: the ${idea.item}'s name as the page gives it, short.`,
@@ -66,7 +67,7 @@ export function extractMessages(tab: TabDoc, idea: Idea): ChatMessage[] {
 
 const DECIDE_EXAMPLE = [
   'root = App("Which laptop to buy", [take, rank, table])',
-  'take = Take("i2 lasts longest at {i2.battery} and still costs less than i1, so it wins unless you carry it all day.", ["i1", "i2"])',
+  'take = Take("{i2} lasts longest at {i2.battery} and still costs less than {i1}, so it wins unless you carry it all day.", ["i1", "i2"])',
   'rank = Ranker(["i1", "i2", "i3"], [c1, c2])',
   'c1 = Criterion("price", 5)',
   'c2 = Criterion("battery", 3)',
@@ -101,7 +102,7 @@ const LEARN_EXAMPLE = [
 
 /** The facts, as the model sees them while composing. */
 export function describeData(data: AppData): string {
-  const fields = data.idea.fields.map(describeField).join("\n");
+  const fields = data.idea.fields.map((f) => `${describeField(f)}${rankable(f, data.items) ? " [can be ranked]" : ""}`).join("\n");
   const items = data.items.map((item) => {
     const facts = data.idea.fields.flatMap((f) => {
       const fact = item.facts[f.key];
@@ -120,7 +121,8 @@ const RULES = [
   "Put every component in its own statement, and use every statement in its parent.",
   'Item ids and field keys are always quoted strings: "i1", "price".',
   "Never write a price, date, rating or measurement yourself. In text, write it as a token such as {i1.price}; it's shown as the real value with its source. Use a token only if that item has that field.",
-  "In text, call an item by its id (i2); it's shown as the item's name.",
+  "In text, write an item's name as {i2}. Everywhere else refer to it by its id, \"i2\", never its name.",
+  "A Criterion's field must be marked [can be ranked].",
   "Choose 2 to 4 parts that suit the goal. Leave out anything the facts can't fill. Start with the most useful.",
 ];
 

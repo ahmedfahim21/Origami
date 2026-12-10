@@ -1,7 +1,7 @@
 /**
- * Which Sarvam Token Factory model does which job. No model that has to reason
- * runs while the user waits: on the same stack Learnify measured 6 s without
- * reasoning against 133-178 s with it.
+ * Which Sarvam Token Factory model does which job, chosen by scripts/spike.ts.
+ * Long reasoning never runs while the user waits: Learnify measured 133-178 s
+ * for sarvam-105b's. glm5.3-flash always reasons, but on "low" answers in about a second.
  */
 export interface ModelSpec {
   id: string;
@@ -9,23 +9,19 @@ export interface ModelSpec {
   reasoningEffort?: "none" | "low";
   /** Can't turn reasoning off, so its output budget must cover reasoning too. */
   alwaysReasons?: true;
-  contextTokens: number;
 }
 
 export const MODELS = {
-  conversations: { id: "sarvam-105b-conversations", contextTokens: 32_000 },
-  deepseekFlash: { id: "deepseekv4.1-flash-1017", reasoningEffort: "none", contextTokens: 1_000_000 },
-  gemma: { id: "gemma4", contextTokens: 262_144 },
-  glmFlash: { id: "glm5.3-flash", reasoningEffort: "low", alwaysReasons: true, contextTokens: 1_000_000 },
+  conversations: { id: "sarvam-105b-conversations" },
+  deepseekFlash: { id: "deepseekv4.1-flash-1017", reasoningEffort: "none" },
+  glmFlash: { id: "glm5.3-flash", reasoningEffort: "low", alwaysReasons: true },
 } as const satisfies Record<string, ModelSpec>;
 
 export type ModelName = keyof typeof MODELS;
 
 export const ROLES = {
-  ideas: "conversations",
-  extract: "conversations",
-  /** Pages too long for `extract`'s context. */
-  extractLong: "deepseekFlash",
-  /** Provisional until scripts/spike.ts has compared them. */
-  compose: "conversations",
+  // sarvam-105b-conversations called "core idea" a number and looped until it ran out of tokens on lists.
+  ideas: "glmFlash",
+  extract: "glmFlash",
+  compose: "glmFlash",
 } as const satisfies Record<string, ModelName>;

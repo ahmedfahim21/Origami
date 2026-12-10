@@ -23,16 +23,6 @@ const REASONING_TOKENS = 8192;
 
 const roomFor = (model: ModelSpec, tokens: number) => (model.alwaysReasons ? tokens + REASONING_TOKENS : tokens);
 
-/** A cautious guess: English runs about 4 characters a token, Indian scripts far fewer. */
-export function estimateTokens(messages: ChatMessage[]): number {
-  let total = 0;
-  for (const { content } of messages) {
-    const latin = content.match(/[\x00-\x7f]/g)?.length ?? 0;
-    total += latin / 3.5 + (content.length - latin);
-  }
-  return Math.ceil(total);
-}
-
 export async function suggestIdeas(tabs: TabDoc[], opts: { deps?: Deps; model?: ModelSpec } & RequestOptions = {}): Promise<Idea[]> {
   const { deps = live, model = MODELS[ROLES.ideas], ...request } = opts;
   const { value } = await deps.chatJson(
@@ -47,14 +37,10 @@ export async function suggestIdeas(tabs: TabDoc[], opts: { deps?: Deps; model?: 
 export type FoundItem = Omit<Item, "id">;
 
 export async function extractItems(tab: TabDoc, idea: Idea, opts: { deps?: Deps; model?: ModelSpec } & RequestOptions = {}): Promise<FoundItem[]> {
-  const { deps = live, model: chosen, ...request } = opts;
-  const messages = extractMessages(tab, idea);
-  const usual = MODELS[ROLES.extract];
-  const fits = estimateTokens(messages) + EXTRACT_TOKENS < usual.contextTokens;
-  const model = chosen ?? (fits ? usual : MODELS[ROLES.extractLong]);
+  const { deps = live, model = MODELS[ROLES.extract], ...request } = opts;
   const schema = extractionSchema(idea.fields);
   const { value } = await deps.chatJson(
-    { model, messages, maxTokens: roomFor(model, EXTRACT_TOKENS), temperature: 0, jsonSchema: { name: "items", schema: toJsonSchema(schema) } },
+    { model, messages: extractMessages(tab, idea), maxTokens: roomFor(model, EXTRACT_TOKENS), temperature: 0, jsonSchema: { name: "items", schema: toJsonSchema(schema) } },
     (raw) => schema.parse(raw),
     { tag: `extract ${tab.id}`, ...request },
   );
