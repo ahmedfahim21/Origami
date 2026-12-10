@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+
+import type { AppData, Fact } from "../types";
+import { checkApp } from "./check";
+
+const fact = (text: string, num: number | null): Fact => ({ text, num, blockIds: ["t1.1"], confirmed: true });
+const data: AppData = {
+  idea: {
+    kind: "decide", title: "Laptops", pitch: "", item: "laptop",
+    fields: [
+      { key: "price", label: "Price", kind: "number", unit: "₹", better: "lower" },
+      { key: "colour", label: "Colour", kind: "text", unit: null, better: null },
+    ],
+  },
+  tabs: [{ id: "t1", url: "https://a.test/", title: "A" }],
+  items: [
+    { id: "i1", tabId: "t1", name: "Air 13", facts: { price: fact("₹99,900", 99900), colour: fact("Blue", null) } },
+    { id: "i2", tabId: "t1", name: "Zen 14", facts: { price: fact("₹84,990", 84990) } },
+    { id: "i3", tabId: "t1", name: "Mystery", facts: {} },
+  ],
+};
+const check = (...lines: string[]) => checkApp(lines.join("\n"), data);
+
+describe("checkApp", () => {
+  it("passes a whole app", () => {
+    expect(
+      check(
+        'root = App("Pick one", [take, rank, table])',
+        'take = Take("i2 is cheaper at {i2.price}, against ₹99,900.", ["i1", "i2"])',
+        'rank = Ranker(["i1", "i2"], [c1])',
+        'c1 = Criterion("price", 5)',
+        'table = CompareTable(["i1", "i2"], ["price", "colour"])',
+      ),
+    ).toEqual([]);
+  });
+  it.each([
+    ["no root", ['take = Take("x", [])'], "no root"],
+    ["an app with nothing in it", ['root = App("x", [])'], "no parts"],
+    ["an undefined reference", ['root = App("x", [a, b])', 'a = Take("ok", [])'], "b is used but never defined"],
+    ["a part nothing uses", ['root = App("x", [a])', 'a = Take("ok", [])', 'b = Take("lost", [])'], "b is defined but nothing uses it"],
+    ["an unknown component", ['root = App("x", [a])', 'a = PieChart("y")'], "PieChart"],
+    ["an item that doesn't exist", ['root = App("x", [a])', 'a = CompareTable(["i9"], ["price"])'], 'no item "i9"'],
+    ["a field that doesn't exist", ['root = App("x", [a])', 'a = CompareTable(["i1"], ["weight"])'], 'no field "weight"'],
+    ["a token with no value", ['root = App("x", [a])', 'a = Take("{i2.colour}", [])'], "{i2.colour} is not a known value"],
+    ["a made-up number", ['root = App("x", [a])', 'a = Take("Only ₹74,999!", [])'], "number 74999 is not in the facts"],
+    ["ranking by text", ['root = App("x", [a])', 'a = Ranker(["i1", "i2"], [c])', 'c = Criterion("colour", 3)'], '"colour" can\'t be ranked'],
+    ["ranking one item", ['root = App("x", [a])', 'a = Ranker(["i1"], [c])', 'c = Criterion("price", 3)'], "2 or more items"],
+    ["a cost with no price", ['root = App("x", [a])', 'a = Budget("b", [l])', 'l = BudgetLine("i3", "price", 1)'], 'i3 has no number for "price"'],
+    ["an answer that isn't an option", ['root = App("x", [a])', 'a = Quiz([q])', 'q = Mcq("?", ["a", "b"], 2, "e", "i1")'], "answerIndex 2"],
+    ["repeated options", ['root = App("x", [a])', 'a = Quiz([q])', 'q = Mcq("?", ["a", "A"], 0, "e", "i1")'], "different options"],
+  ])("catches %s", (_, lines, problem) => {
+    expect(check(...lines).join("\n")).toContain(problem);
+  });
+  it("lets small numbers through", () => expect(check('root = App("x", [a])', 'a = Take("The top 2 of 3.", [])')).toEqual([]));
+});
