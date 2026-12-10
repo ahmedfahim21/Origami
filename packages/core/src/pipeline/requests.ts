@@ -1,0 +1,60 @@
+import { z } from "zod";
+
+import type { AppData, Fact, Idea, Item, TabDoc } from "../types";
+
+/** What the extension may send the server. Sizes are capped so a huge page can't run up a huge bill. */
+
+const url = z.url({ protocol: /^https?$/ });
+const text = (max: number) => z.string().max(max);
+
+const tabDoc = z.object({
+  id: text(10),
+  url,
+  title: text(500),
+  blocks: z.array(z.object({ id: text(20), text: text(5000) })).max(4000),
+}) satisfies z.ZodType<TabDoc>;
+
+const idea = z.object({
+  kind: z.enum(["decide", "plan", "learn"]),
+  title: text(200),
+  pitch: text(1000),
+  item: text(100),
+  fields: z
+    .array(
+      z.object({
+        key: text(60),
+        label: text(100),
+        kind: z.enum(["text", "number"]),
+        unit: text(40).nullable(),
+        better: z.enum(["higher", "lower"]).nullable(),
+      }),
+    )
+    .min(1)
+    .max(8),
+}) satisfies z.ZodType<Idea>;
+
+const fact = z.object({
+  text: text(3000),
+  num: z.number().nullable(),
+  blockIds: z.array(text(20)).max(50),
+  quote: text(5000).nullable(),
+  confirmed: z.boolean(),
+  was: text(3000).optional(),
+}) satisfies z.ZodType<Fact>;
+
+const item = z.object({
+  id: text(10),
+  tabId: text(10),
+  name: text(300),
+  facts: z.record(z.string(), fact),
+}) satisfies z.ZodType<Item>;
+
+const appData = z.object({
+  idea,
+  tabs: z.array(z.object({ id: text(10), url, title: text(500) })).max(12),
+  items: z.array(item).min(1).max(96),
+}) satisfies z.ZodType<AppData>;
+
+export const ideasRequest = z.object({ tabs: z.array(tabDoc).min(1).max(12), goal: text(500).optional() });
+export const extractRequest = z.object({ tab: tabDoc, idea });
+export const composeRequest = z.object({ data: appData });

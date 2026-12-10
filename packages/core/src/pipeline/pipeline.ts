@@ -1,5 +1,6 @@
 import { mergeStatements } from "@openuidev/lang-core";
 
+import { explain } from "../explain";
 import { verifyClaim } from "../facts/verify";
 import { checkApp } from "../openui/check";
 import { chatJson, type ChatMessage, chatStream, type RequestOptions } from "../sarvam/client";
@@ -102,7 +103,7 @@ async function* writeApp(
     yield { type: "done", program, repaired: true };
   } catch (err) {
     console.error("compose failed:", err);
-    yield { type: "error", message: err instanceof Error ? err.message : String(err) };
+    yield { type: "error", message: explain(err).message };
   }
 }
 
