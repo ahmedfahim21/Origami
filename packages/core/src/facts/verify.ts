@@ -89,6 +89,7 @@ export function verifyClaim(claim: Claim, blocks: Block[]): Fact {
     text: claim.text,
     num: confirmed && claim.num !== null && numberFits(claim.num, claim.text) ? claim.num : null,
     blockIds: source ? source.map((b) => b.id) : [],
+    quote: source ? source[0]!.text : null,
     confirmed,
   };
 }

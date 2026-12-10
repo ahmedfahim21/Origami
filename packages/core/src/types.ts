@@ -45,8 +45,12 @@ export interface Fact {
   /** `text` as a number in the field's unit; null when it isn't one or couldn't be checked. */
   num: number | null;
   blockIds: string[];
+  /** The line of the page it came from: shown as proof, and found again to highlight it. Null when unconfirmed. */
+  quote: string | null;
   /** Whether the page really says this; see facts/verify. */
   confirmed: boolean;
+  /** What it said before the last refresh, when that changed it. */
+  was?: string;
 }
 
 export interface Item {

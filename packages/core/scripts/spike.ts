@@ -12,7 +12,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { buildAppData, composeApp, extractItems, suggestIdeas } from "../src/pipeline/pipeline";
+import { buildAppData } from "../src/pipeline/appData";
+import { composeApp, extractItems, suggestIdeas } from "../src/pipeline/pipeline";
 import { MODELS, type ModelName } from "../src/sarvam/models";
 import type { AppData, Idea, TabDoc } from "../src/types";
 import type { TabSet } from "./fetchFixtures";

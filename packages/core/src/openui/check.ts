@@ -30,6 +30,11 @@ export function rankable(field: Field, items: Item[]): boolean {
   return field.kind === "number" && field.better !== null && items.filter((i) => i.facts[field.key]?.num != null).length >= 2;
 }
 
+/** A budget adds money, not kilometres. */
+export function isMoney(field: Field): boolean {
+  return field.kind === "number" && /[₹$€£¥]|\b(rs|inr|usd|eur|gbp|rupees?|dollars?|euros?)\b/i.test(field.unit ?? "");
+}
+
 /** Numbers the facts support. Small ones ("3 days", "top 2") are always fine. */
 function supported(n: number, known: number[]): boolean {
   return n < 13 || known.some((k) => Math.abs(k - n) <= Math.abs(k) * 0.005);
@@ -78,6 +83,10 @@ export function checkApp(program: string, data: AppData): string[] {
 
     switch (node.typeName) {
       case "Ranker": {
+        if (data.idea.kind !== "decide") {
+          problems.push(`${where}: rankings are only for choosing between things. Remove it.`);
+          break;
+        }
         const ranked = strings(p.items).flatMap((id) => items.get(id) ?? []);
         if (ranked.length < 2) problems.push(`${where}: a ranking needs 2 or more items.`);
         const criteria = (Array.isArray(p.criteria) ? p.criteria : []).filter(isElementNode);
@@ -93,7 +102,8 @@ export function checkApp(program: string, data: AppData): string[] {
         break;
       case "BudgetLine": {
         const field = needField(where, p.field);
-        if (field && items.get(String(p.item))?.facts[field.key]?.num == null) problems.push(`${where}: ${String(p.item)} has no number for "${field.key}". Remove this line.`);
+        if (field && !isMoney(field)) problems.push(`${where}: "${field.key}" isn't a price. Remove this line.`);
+        else if (field && items.get(String(p.item))?.facts[field.key]?.num == null) problems.push(`${where}: ${String(p.item)} has no number for "${field.key}". Remove this line.`);
         break;
       }
       case "Mcq": {

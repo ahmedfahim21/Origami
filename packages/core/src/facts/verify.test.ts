@@ -61,6 +61,7 @@ describe("verifyClaim", () => {
       text: "₹1,29,999",
       num: 129999,
       blockIds: ["t1.2"],
+      quote: blocks[1]!.text,
       confirmed: true,
     });
   });
@@ -69,6 +70,7 @@ describe("verifyClaim", () => {
       text: "18 hours",
       num: 18,
       blockIds: ["t1.3"],
+      quote: blocks[2]!.text,
       confirmed: true,
     });
   });
@@ -77,12 +79,13 @@ describe("verifyClaim", () => {
       text: "₹99,900",
       num: null,
       blockIds: [],
+      quote: null,
       confirmed: false,
     });
   });
   it("keeps the text but drops a number that misreads it", () => {
     const fact = verifyClaim({ text: "18 hours", num: 42, blocks: ["t1.3"] }, blocks);
-    expect(fact).toEqual({ text: "18 hours", num: null, blockIds: ["t1.3"], confirmed: true });
+    expect(fact).toEqual({ text: "18 hours", num: null, blockIds: ["t1.3"], quote: blocks[2]!.text, confirmed: true });
   });
   it("ignores block ids that don't exist", () => {
     expect(verifyClaim({ text: "18 hours", num: 18, blocks: ["t9.9"] }, blocks).blockIds).toEqual(["t1.3"]);

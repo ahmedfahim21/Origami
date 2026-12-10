@@ -4,7 +4,8 @@ import { verifyClaim } from "../facts/verify";
 import { checkApp } from "../openui/check";
 import { chatJson, type ChatMessage, chatStream, type RequestOptions } from "../sarvam/client";
 import { MODELS, type ModelSpec, ROLES } from "../sarvam/models";
-import type { AppData, Fact, Idea, Item, TabDoc } from "../types";
+import type { FoundItem } from "./appData";
+import type { AppData, Fact, Idea, TabDoc } from "../types";
 import { composeMessages, extractMessages, ideasMessages, refineMessages, repairMessages } from "./prompts";
 import { extractionSchema, ideasSchema, parseIdeas, toJsonSchema } from "./schemas";
 
@@ -23,18 +24,15 @@ const REASONING_TOKENS = 8192;
 
 const roomFor = (model: ModelSpec, tokens: number) => (model.alwaysReasons ? tokens + REASONING_TOKENS : tokens);
 
-export async function suggestIdeas(tabs: TabDoc[], opts: { deps?: Deps; model?: ModelSpec } & RequestOptions = {}): Promise<Idea[]> {
-  const { deps = live, model = MODELS[ROLES.ideas], ...request } = opts;
+export async function suggestIdeas(tabs: TabDoc[], opts: { deps?: Deps; model?: ModelSpec; goal?: string } & RequestOptions = {}): Promise<Idea[]> {
+  const { deps = live, model = MODELS[ROLES.ideas], goal, ...request } = opts;
   const { value } = await deps.chatJson(
-    { model, messages: ideasMessages(tabs), maxTokens: roomFor(model, IDEAS_TOKENS), jsonSchema: { name: "ideas", schema: toJsonSchema(ideasSchema) } },
+    { model, messages: ideasMessages(tabs, goal), maxTokens: roomFor(model, IDEAS_TOKENS), jsonSchema: { name: "ideas", schema: toJsonSchema(ideasSchema) } },
     parseIdeas,
     { tag: "ideas", ...request },
   );
   return value;
 }
-
-/** An item before it has an id: ids are given once every tab is in. */
-export type FoundItem = Omit<Item, "id">;
 
 export async function extractItems(tab: TabDoc, idea: Idea, opts: { deps?: Deps; model?: ModelSpec } & RequestOptions = {}): Promise<FoundItem[]> {
   const { deps = live, model = MODELS[ROLES.extract], ...request } = opts;
@@ -52,14 +50,6 @@ export async function extractItems(tab: TabDoc, idea: Idea, opts: { deps?: Deps;
     }
     return { tabId: tab.id, name: name.trim(), facts: byField };
   });
-}
-
-export function buildAppData(idea: Idea, tabs: TabDoc[], found: FoundItem[]): AppData {
-  return {
-    idea,
-    tabs: tabs.map(({ id, url, title }) => ({ id, url, title })),
-    items: found.map((item, n) => ({ id: `i${n + 1}`, ...item })),
-  };
 }
 
 /** Models sometimes fence code despite being told not to. */

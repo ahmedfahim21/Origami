@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { AppData, Fact } from "../types";
 import { checkApp } from "./check";
 
-const fact = (text: string, num: number | null): Fact => ({ text, num, blockIds: ["t1.1"], confirmed: true });
+const fact = (text: string, num: number | null): Fact => ({ text, num, blockIds: ["t1.1"], quote: text, confirmed: true });
 const data: AppData = {
   idea: {
     kind: "decide", title: "Laptops", pitch: "", item: "laptop",
     fields: [
       { key: "price", label: "Price", kind: "number", unit: "₹", better: "lower" },
+      { key: "weight", label: "Weight", kind: "number", unit: "kg", better: "lower" },
       { key: "colour", label: "Colour", kind: "text", unit: null, better: null },
     ],
   },
@@ -40,17 +41,23 @@ describe("checkApp", () => {
     ["a part nothing uses", ['root = App("x", [a])', 'a = Take("ok", [])', 'b = Take("lost", [])'], "b is defined but nothing uses it"],
     ["an unknown component", ['root = App("x", [a])', 'a = PieChart("y")'], "PieChart"],
     ["an item that doesn't exist", ['root = App("x", [a])', 'a = CompareTable(["i9"], ["price"])'], 'no item "i9"'],
-    ["a field that doesn't exist", ['root = App("x", [a])', 'a = CompareTable(["i1"], ["weight"])'], 'no field "weight"'],
+    ["a field that doesn't exist", ['root = App("x", [a])', 'a = CompareTable(["i1"], ["height"])'], 'no field "height"'],
     ["a token with no value", ['root = App("x", [a])', 'a = Take("{i2.colour}", [])'], "{i2.colour} is not a known value"],
     ["a name token for no item", ['root = App("x", [a])', 'a = Take("{i9} wins", [])'], 'no item "i9"'],
     ["a made-up number", ['root = App("x", [a])', 'a = Take("Only ₹74,999!", [])'], "number 74999 is not in the facts"],
     ["ranking by text", ['root = App("x", [a])', 'a = Ranker(["i1", "i2"], [c])', 'c = Criterion("colour", 3)'], '"colour" can\'t be ranked'],
     ["ranking one item", ['root = App("x", [a])', 'a = Ranker(["i1"], [c])', 'c = Criterion("price", 3)'], "2 or more items"],
     ["a cost with no price", ['root = App("x", [a])', 'a = Budget("b", [l])', 'l = BudgetLine("i3", "price", 1)'], 'i3 has no number for "price"'],
+    ["adding up something that isn't money", ['root = App("x", [a])', 'a = Budget("b", [l])', 'l = BudgetLine("i1", "weight", 1)'], '"weight" isn\'t a price'],
     ["an answer that isn't an option", ['root = App("x", [a])', 'a = Quiz([q])', 'q = Mcq("?", ["a", "b"], 2, "e", "i1")'], "answerIndex 2"],
     ["repeated options", ['root = App("x", [a])', 'a = Quiz([q])', 'q = Mcq("?", ["a", "A"], 0, "e", "i1")'], "different options"],
   ])("catches %s", (_, lines, problem) => {
     expect(check(...lines).join("\n")).toContain(problem);
+  });
+  it("only ranks things to choose between", () => {
+    const lines = ['root = App("x", [a])', 'a = Ranker(["i1", "i2"], [c])', 'c = Criterion("price", 3)'].join("\n");
+    expect(checkApp(lines, data)).toEqual([]);
+    expect(checkApp(lines, { ...data, idea: { ...data.idea, kind: "learn" } }).join()).toContain("only for choosing between things");
   });
   it("lets small numbers through", () => expect(check('root = App("x", [a])', 'a = Take("The top 2 of 3.", [])')).toEqual([]));
 });

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatRequest } from "../sarvam/client";
 import { MODELS } from "../sarvam/models";
 import type { Idea, TabDoc } from "../types";
-import { buildAppData, composeApp, type ComposeEvent, type Deps, extractItems, refineApp, stripFences, suggestIdeas } from "./pipeline";
+import { buildAppData, refreshTab } from "./appData";
+import { composeApp, type ComposeEvent, type Deps, extractItems, refineApp, stripFences, suggestIdeas } from "./pipeline";
 import { parseIdeas, toKey } from "./schemas";
 
 const idea: Idea = {
@@ -12,7 +13,7 @@ const idea: Idea = {
 };
 const tab = (id: string, price: string): TabDoc => ({ id, url: `https://${id}.test/`, title: `Tab ${id}`, blocks: [{ id: `${id}.1`, text: `Price ${price}` }] });
 const tabs = [tab("t1", "₹99,900"), tab("t2", "₹84,990")];
-const fact = (text: string, num: number, block: string) => ({ text, num, blockIds: [block], confirmed: true });
+const fact = (text: string, num: number, block: string) => ({ text, num, blockIds: [block], quote: text, confirmed: true });
 const data = buildAppData(idea, tabs, [
   { tabId: "t1", name: "Air", facts: { price: fact("₹99,900", 99900, "t1.1") } },
   { tabId: "t2", name: "Zen", facts: { price: fact("₹84,990", 84990, "t2.1") } },
@@ -52,6 +53,10 @@ describe("suggestIdeas", () => {
     expect(calls[0]!.model).toBe(MODELS.glmFlash);
     expect(calls[0]!.messages[1]!.content).toContain("TAB t1: Tab t1\nPrice ₹99,900");
   });
+  it("passes on what the user asked for", async () => {
+    await suggestIdeas(tabs, { goal: "cheapest one", deps: fakes('{"ideas":[]}') });
+    expect(calls[0]!.messages[1]!.content).toContain("They say what they want: cheapest one");
+  });
   it("returns nothing for unrelated tabs", async () => expect(await suggestIdeas(tabs, { deps: fakes('{"ideas":[]}') })).toEqual([]));
   it("fails loudly on the wrong shape", async () => expect(suggestIdeas(tabs, { deps: fakes('{"nope":1}') })).rejects.toThrow());
 });
@@ -75,13 +80,13 @@ describe("extractItems", () => {
   const reply = (text: string, num: number | null) => JSON.stringify({ items: [{ name: " Air ", facts: [{ field: "price", text, num, blocks: ["t1.1"] }] }] });
   it("returns checked facts", async () => {
     expect(await extractItems(tabs[0]!, idea, { deps: fakes(reply("₹99,900", 99900)) })).toEqual([
-      { tabId: "t1", name: "Air", facts: { price: { text: "₹99,900", num: 99900, blockIds: ["t1.1"], confirmed: true } } },
+      { tabId: "t1", name: "Air", facts: { price: { text: "₹99,900", num: 99900, blockIds: ["t1.1"], quote: "Price ₹99,900", confirmed: true } } },
     ]);
     expect(calls[0]!.messages[1]!.content).toContain("[t1.1] Price ₹99,900");
   });
   it("marks what the page doesn't say", async () => {
     const [item] = await extractItems(tabs[0]!, idea, { deps: fakes(reply("₹10", 10)) });
-    expect(item!.facts.price).toEqual({ text: "₹10", num: null, blockIds: [], confirmed: false });
+    expect(item!.facts.price).toEqual({ text: "₹10", num: null, blockIds: [], quote: null, confirmed: false });
   });
   it("rejects a field that wasn't asked for", async () => {
     const bad = JSON.stringify({ items: [{ name: "A", facts: [{ field: "ram", text: "x", num: null, blocks: [] }] }] });
@@ -93,6 +98,47 @@ describe("buildAppData", () => {
   it("numbers items and leaves page text behind", () => {
     expect(data.items.map((i) => i.id)).toEqual(["i1", "i2"]);
     expect(data.tabs).toEqual([{ id: "t1", url: "https://t1.test/", title: "Tab t1" }, { id: "t2", url: "https://t2.test/", title: "Tab t2" }]);
+  });
+});
+
+describe("buildAppData with repeated names", () => {
+  it("adds the site, only to the ones that clash", () => {
+    const site = [{ ...tab("t1", "₹1"), url: "https://www.neon.com/pricing" }, { ...tab("t2", "₹2"), url: "https://supabase.com/pricing" }];
+    const found = [{ tabId: "t1", name: "Free", facts: {} }, { tabId: "t2", name: "free", facts: {} }, { tabId: "t2", name: "Team", facts: {} }];
+    expect(buildAppData(idea, site, found).items.map((i) => i.name)).toEqual(["Free (neon.com)", "free (supabase.com)", "Team"]);
+  });
+});
+
+describe("refreshTab", () => {
+  const price = (text: string, num: number) => ({ price: fact(text, num, "t1.1") });
+  it("updates a changed value, remembers the old one, and touches nothing else", () => {
+    const { data: next, missing } = refreshTab(data, "t1", [{ tabId: "t1", name: "air", facts: price("₹89,900", 89900) }]);
+    expect(next.items[0]).toEqual({ id: "i1", tabId: "t1", name: "Air", facts: { price: { ...fact("₹89,900", 89900, "t1.1"), was: "₹99,900" } } });
+    expect(next.items[1]).toBe(data.items[1]);
+    expect(next.idea).toBe(data.idea);
+    expect(missing).toEqual([]);
+    expect(data.items[0]!.facts.price!.text).toBe("₹99,900");
+  });
+  it("leaves an unchanged value unmarked and clears an old mark", () => {
+    const once = refreshTab(data, "t1", [{ tabId: "t1", name: "Air", facts: price("₹89,900", 89900) }]).data;
+    const twice = refreshTab(once, "t1", [{ tabId: "t1", name: "Air", facts: price("₹89,900", 89900) }]).data;
+    expect(twice.items[0]!.facts.price).not.toHaveProperty("was");
+  });
+  it("matches a renamed item when the tab has only one", () => {
+    const { data: next, missing } = refreshTab(data, "t1", [{ tabId: "t1", name: "MacBook Air", facts: price("₹1", 1) }]);
+    expect(next.items[0]).toMatchObject({ id: "i1", name: "Air", facts: { price: { text: "₹1", was: "₹99,900" } } });
+    expect(missing).toEqual([]);
+  });
+  it("keeps what it had when the page no longer shows it", () => {
+    const gone = refreshTab(data, "t1", []);
+    expect(gone.data.items).toEqual(data.items);
+    expect(gone.missing).toEqual(["i1"]);
+    const blank = refreshTab(data, "t1", [{ tabId: "t1", name: "Air", facts: {} }]);
+    expect(blank.data.items[0]!.facts.price!.text).toBe("₹99,900");
+  });
+  it("doesn't replace a confirmed value with one it can't confirm", () => {
+    const bad = { price: { text: "₹5", num: null, blockIds: [], quote: null, confirmed: false } };
+    expect(refreshTab(data, "t1", [{ tabId: "t1", name: "Air", facts: bad }]).data.items[0]!.facts.price!.text).toBe("₹99,900");
   });
 });
 
