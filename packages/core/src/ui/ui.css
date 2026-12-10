@@ -66,6 +66,7 @@ input[type="range"] { width: 100%; margin: 4px 0; }
 .b-controls { display: grid; gap: 18px; background: var(--panel); border-radius: var(--radius); padding: 18px; position: sticky; top: 16px; }
 .b-criterion { display: grid; gap: 2px; }
 .b-criterion .b-muted { font-size: 13px; }
+.b-row > .b-muted:last-child { flex-shrink: 0; }
 .b-limit { width: 92px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 .b-ranking { display: grid; gap: 4px; position: relative; }
 .b-ranking > li { display: grid; grid-template-columns: 36px 1fr; padding: 14px 0; border-bottom: 1px solid var(--line); background: var(--bg); }
@@ -120,6 +121,7 @@ input[type="range"] { width: 100%; margin: 4px 0; }
 
 .b-question { display: grid; gap: 10px; padding: 18px 0; border-bottom: 1px solid var(--line); max-width: 70ch; }
 .b-question + .b-button, .b-question ~ .b-button { margin-top: 16px; }
+.b-row:has(+ .b-question) { max-width: 70ch; }
 .b-options { display: grid; gap: 8px; }
 .b-options button { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
 .b-options button:hover:not(:disabled) { border-color: var(--ink); }

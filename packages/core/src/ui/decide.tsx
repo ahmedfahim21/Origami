@@ -96,7 +96,7 @@ export const Ranker = defineComponent({
                   <span className="b-name">
                     <ItemName item={item} />
                   </span>
-                  <span className="b-muted">{Math.round(score * 100)}</span>
+                  <span className="b-muted">{Math.round(score * 100)} of 100</span>
                 </div>
                 <div className="b-bar">
                   <span style={{ width: `${score * 100}%` }} />
