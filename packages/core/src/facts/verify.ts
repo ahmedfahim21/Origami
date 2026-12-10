@@ -30,6 +30,17 @@ export function numbersIn(s: string): number[] {
   );
 }
 
+/** Whether `phrase` appears in `source` as whole words, so "1" isn't found inside "2017". */
+function contains(source: string, phrase: string): boolean {
+  const word = /[\p{L}\p{M}\p{N}]/u;
+  for (let at = source.indexOf(phrase); at !== -1; at = source.indexOf(phrase, at + 1)) {
+    const before = source[at - 1];
+    const after = source[at + phrase.length];
+    if (!(before && word.test(before) && word.test(phrase[0]!)) && !(after && word.test(after) && word.test(phrase.at(-1)!))) return true;
+  }
+  return false;
+}
+
 const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * 0.005;
 
 /** Words worth matching on: letters in any script, so Hindi pages are checked too. */
@@ -40,7 +51,7 @@ export function says(source: string, text: string): boolean {
   const claim = normalise(text);
   if (!claim) return false;
   const from = normalise(source);
-  if (from.includes(claim)) return true;
+  if (contains(from, claim)) return true;
   const available = numbersIn(source);
   const numbers = numbersIn(text);
   if (!numbers.every((n) => available.some((a) => close(a, n)))) return false;
@@ -50,11 +61,11 @@ export function says(source: string, text: string): boolean {
   return wanted.filter((w) => have.has(w)).length / wanted.length >= 0.75;
 }
 
-/** Whether `num` is a fair reading of `text`: one of its numbers, a unit conversion of one, or inside its range. */
+/** Whether `num` is a fair reading of `text`: one of its numbers, a unit conversion of one, or inside a stated range. */
 export function numberFits(num: number, text: string): boolean {
   const found = numbersIn(text);
   if (found.some((n) => CONVERSIONS.some((c) => close(num, n * c) || close(num, n / c)))) return true;
-  return found.length >= 2 && num >= Math.min(...found) && num <= Math.max(...found);
+  return [...normalise(text).matchAll(/(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)/g)].some(([, low, high]) => num >= Number(low) && num <= Number(high));
 }
 
 export interface Claim {
@@ -68,7 +79,8 @@ export function verifyClaim(claim: Claim, blocks: Block[]): Fact {
   const byId = new Map(blocks.map((b) => [b.id, b]));
   const cited = claim.blocks.map((id) => byId.get(id)).filter((b): b is Block => b !== undefined);
   let source: Block[] | null = cited.length > 0 && says(cited.map((b) => b.text).join(" "), claim.text) ? cited : null;
-  if (!source) {
+  // A bare number turns up by chance all over a page, so it has to be where it was cited.
+  if (!source && words(claim.text).length > 0) {
     const other = blocks.find((b) => says(b.text, claim.text));
     if (other) source = [other];
   }

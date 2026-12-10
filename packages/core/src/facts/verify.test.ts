@@ -35,6 +35,12 @@ describe("says", () => {
     expect(says("यह लैपटॉप बहुत हल्का है", "लैपटॉप बहुत हल्का")).toBe(true);
     expect(says("यह लैपटॉप बहुत हल्का है", "बैटरी कमजोर निकली")).toBe(false);
   });
+  it("doesn't find a number inside a longer one", () => {
+    expect(says("Submitted in 2017", "1")).toBe(false);
+    expect(says("12 GB", "2")).toBe(false);
+    expect(says("1 cup of rice", "1")).toBe(true);
+  });
+  it("finds a number stuck to its unit", () => expect(says("7.2mm thickness, 4000mAh", "4000")).toBe(true));
   it("rejects an empty claim", () => expect(says("anything", " ")).toBe(false));
 });
 
@@ -46,6 +52,7 @@ describe("numberFits", () => {
     expect(numberFits(16, "15-18 hours")).toBe(true);
   });
   it("rejects a number the text doesn't support", () => expect(numberFits(20, "15 hours")).toBe(false));
+  it("doesn't take two unrelated numbers for a range", () => expect(numberFits(162, "Released 2025, February 03")).toBe(false));
 });
 
 describe("verifyClaim", () => {
@@ -78,6 +85,10 @@ describe("verifyClaim", () => {
     expect(fact).toEqual({ text: "18 hours", num: null, blockIds: ["t1.3"], confirmed: true });
   });
   it("ignores block ids that don't exist", () => {
-    expect(verifyClaim({ text: "₹1,29,999", num: 129999, blocks: ["t9.9"] }, blocks).blockIds).toEqual(["t1.2"]);
+    expect(verifyClaim({ text: "18 hours", num: 18, blocks: ["t9.9"] }, blocks).blockIds).toEqual(["t1.3"]);
+  });
+  it("won't go looking for a bare number", () => {
+    expect(verifyClaim({ text: "15", num: 15, blocks: ["t1.1"] }, blocks).confirmed).toBe(false);
+    expect(verifyClaim({ text: "15", num: 15, blocks: ["t1.3"] }, blocks).confirmed).toBe(true);
   });
 });
