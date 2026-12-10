@@ -26,7 +26,7 @@ describe("checkApp", () => {
     expect(
       check(
         'root = App("Pick one", [take, rank, table])',
-        'take = Take("i2 is cheaper at {i2.price}, against ₹99,900.", ["i1", "i2"])',
+        'take = Take("{i2} is cheaper at {i2.price}, against ₹99,900.", ["i1", "i2"])',
         'rank = Ranker(["i1", "i2"], [c1])',
         'c1 = Criterion("price", 5)',
         'table = CompareTable(["i1", "i2"], ["price", "colour"])',
@@ -42,6 +42,7 @@ describe("checkApp", () => {
     ["an item that doesn't exist", ['root = App("x", [a])', 'a = CompareTable(["i9"], ["price"])'], 'no item "i9"'],
     ["a field that doesn't exist", ['root = App("x", [a])', 'a = CompareTable(["i1"], ["weight"])'], 'no field "weight"'],
     ["a token with no value", ['root = App("x", [a])', 'a = Take("{i2.colour}", [])'], "{i2.colour} is not a known value"],
+    ["a name token for no item", ['root = App("x", [a])', 'a = Take("{i9} wins", [])'], 'no item "i9"'],
     ["a made-up number", ['root = App("x", [a])', 'a = Take("Only ₹74,999!", [])'], "number 74999 is not in the facts"],
     ["ranking by text", ['root = App("x", [a])', 'a = Ranker(["i1", "i2"], [c])', 'c = Criterion("colour", 3)'], '"colour" can\'t be ranked'],
     ["ranking one item", ['root = App("x", [a])', 'a = Ranker(["i1"], [c])', 'c = Criterion("price", 3)'], "2 or more items"],

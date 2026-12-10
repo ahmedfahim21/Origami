@@ -19,7 +19,7 @@ import type { TabSet } from "./fetchFixtures";
 
 const ROOT = join(import.meta.dirname, "../../..");
 const OUT = join(ROOT, "spike-output");
-const CANDIDATES: ModelName[] = ["conversations", "deepseekFlash", "gemma", "glmFlash"];
+const CANDIDATES: ModelName[] = ["glmFlash", "deepseekFlash", "conversations"];
 const PASS = { valid: 0.95, medianMs: 10_000 };
 /** Facts listed per set for grading by hand. */
 const SAMPLE = 8;
@@ -101,6 +101,8 @@ for (const set of sets) {
 }
 
 const built = results.filter((r) => r.attempts.length > 0);
+/** Sets that should have made an app. One that crashed earlier counts against every model. */
+const expected = sets.filter((s) => s.pick !== null).length;
 const facts = built.flatMap((r) => r.data.items.flatMap((i) => Object.values(i.facts)));
 const report = [
   "# Which model writes the apps",
@@ -110,14 +112,14 @@ const report = [
   "",
   "## Models",
   "",
-  "| model | valid | valid first time | median first text | median compose | median pages to app | passes |",
+  "| model | valid | valid first time | median first text | median compose | median pages to app | passes speed and validity |",
   "|---|---|---|---|---|---|---|",
   ...CANDIDATES.map((model) => {
     const rows = built.map((r) => ({ r, a: r.attempts.find((a) => a.model === model)! }));
     const ok = rows.filter((x) => x.a.ok);
     const total = median(ok.map((x) => x.r.extractMs + x.a.ms));
-    const passes = rows.length > 0 && ok.length / rows.length >= PASS.valid && total <= PASS.medianMs;
-    return `| ${MODELS[model].id} | ${pct(ok.length, rows.length)} | ${pct(ok.filter((x) => !x.a.repaired).length, rows.length)} | ${secs(median(ok.map((x) => x.a.firstMs ?? NaN)))} | ${secs(median(ok.map((x) => x.a.ms)))} | ${secs(total)} | ${passes ? "yes" : "no"} |`;
+    const passes = ok.length / expected >= PASS.valid && total <= PASS.medianMs;
+    return `| ${MODELS[model].id} | ${pct(ok.length, expected)} | ${pct(ok.filter((x) => !x.a.repaired).length, expected)} | ${secs(median(ok.map((x) => x.a.firstMs ?? NaN)))} | ${secs(median(ok.map((x) => x.a.ms)))} | ${secs(total)} | ${passes ? "yes" : "no"} |`;
   }),
   "",
   `Facts the code confirmed on the page: ${pct(facts.filter((f) => f.confirmed).length, facts.length)} of ${facts.length}.`,
@@ -135,7 +137,7 @@ const report = [
     const all = r.data.items.flatMap((i) => Object.entries(i.facts).map(([key, f]) => ({ i, key, f })));
     const step = Math.max(1, Math.floor(all.length / SAMPLE));
     rows.push("", "Check by hand:", "");
-    for (const { i, key, f } of all.filter((_, n) => n % step === 0).slice(0, SAMPLE)) {
+    for (const { i, key, f } of all.filter((_, n) => n % step === Math.floor(n / step) % step).slice(0, SAMPLE)) {
       rows.push(`- [ ] ${i.name}, ${key}: ${f.text}${f.num === null ? "" : ` (= ${f.num})`}${f.confirmed ? "" : " **not confirmed**"} (${urls.get(i.tabId)})`);
     }
     return [...rows, ""];

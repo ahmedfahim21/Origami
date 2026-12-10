@@ -11,7 +11,8 @@ import { appCore } from "./specs";
 
 const parser = createParser(appCore.toJSONSchema());
 
-const TOKEN = /\{(\w+)\.(\w+)\}/g;
+/** {i1.price} is a value; {i1} is the item's name. */
+const TOKEN = /\{(\w+)(?:\.(\w+))?\}/g;
 
 /** Text a person reads that could smuggle in a made-up number. Quiz options are meant to be wrong, so they're left out. */
 const PROSE: Record<string, string[]> = {
@@ -67,7 +68,8 @@ export function checkApp(program: string, data: AppData): string[] {
       const text = p[key];
       if (typeof text !== "string") continue;
       for (const [, id, field] of text.matchAll(TOKEN)) {
-        if (!items.get(id!)?.facts[field!]) problems.push(`${where}: {${id}.${field}} is not a known value.`);
+        if (field === undefined) needItem(where, id);
+        else if (!items.get(id!)?.facts[field]) problems.push(`${where}: {${id}.${field}} is not a known value.`);
       }
       for (const n of numbersIn(text.replace(TOKEN, " "))) {
         if (!supported(n, known)) problems.push(`${where}: the number ${n} is not in the facts. Use a {item.field} token or leave it out.`);
