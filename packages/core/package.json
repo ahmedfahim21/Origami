@@ -30,6 +30,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./extension": "./src/extension.ts",
     "./server": "./src/server.ts",
     "./ui": "./src/ui/index.ts",
     "./ui.css": "./src/ui/ui.css"

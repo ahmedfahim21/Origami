@@ -1,0 +1,109 @@
+import type { AppData, ComposeEvent, Fact, Idea, TabDoc } from "@burned/core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import * as api from "./api";
+import { buildApp, type BuildProgress, refreshApp } from "./build";
+import * as tabs from "./tabs";
+
+vi.mock("./api");
+vi.mock("./tabs");
+
+const idea: Idea = { kind: "decide", title: "T", pitch: "P", item: "laptop", fields: [{ key: "price", label: "Price", kind: "number", unit: "₹", better: "lower" }] };
+const doc = (id: string): TabDoc => ({ id, url: `https://${id}.test/`, title: id, blocks: [{ id: `${id}.1`, text: "x" }] });
+const docs = [doc("t1"), doc("t2")];
+const fact = (num: number): Fact => ({ text: `₹${num}`, num, blockIds: ["t1.1"], quote: "x", confirmed: true });
+const found = (tabId: string, num: number) => ({ tabId, name: `laptop ${tabId}`, facts: { price: fact(num) } });
+const extract = vi.mocked(api.extract);
+const events = (...list: ComposeEvent[]) =>
+  vi.mocked(api.compose).mockImplementation(async function* () {
+    yield* list;
+  });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  extract.mockImplementation(async (d) => [found(d.id, d.id === "t1" ? 100 : 200)]);
+  events({ type: "delta", text: "ro" }, { type: "delta", text: "ot" }, { type: "done", program: "root", repaired: false });
+});
+
+describe("buildApp", () => {
+  const build = async () => {
+    const seen: BuildProgress[] = [];
+    return { built: await buildApp(idea, docs, (p) => seen.push(structuredClone(p))), seen };
+  };
+  it("reads every page, then writes the app", async () => {
+    const { built, seen } = await build();
+    expect(built.program).toBe("root");
+    expect(built.data.items.map((i) => [i.id, i.tabId])).toEqual([["i1", "t1"], ["i2", "t2"]]);
+    expect(built.data.tabs).toEqual([{ id: "t1", url: "https://t1.test/", title: "t1" }, { id: "t2", url: "https://t2.test/", title: "t2" }]);
+    expect(seen[0]).toEqual({ tabs: { t1: { status: "working", note: "" }, t2: { status: "working", note: "" } }, program: null, data: null });
+    expect(seen.map((s) => s.program).filter(Boolean)).toEqual(["ro", "root"]);
+    expect(seen.at(-1)!.tabs).toEqual({ t1: { status: "done", note: "1 found" }, t2: { status: "done", note: "1 found" } });
+  });
+  it("carries on without a page that fails, and says why", async () => {
+    extract.mockImplementation(async (d) => {
+      if (d.id === "t1") throw new Error("too busy");
+      return [found("t2", 1)];
+    });
+    const { built, seen } = await build();
+    expect(built.data.items.map((i) => i.tabId)).toEqual(["t2"]);
+    expect(seen.at(-1)!.tabs.t1).toEqual({ status: "failed", note: "too busy" });
+  });
+  it("fails when no page has anything, without writing an app", async () => {
+    extract.mockResolvedValue([]);
+    await expect(build()).rejects.toThrow("Nothing to build with. No laptop found.");
+    expect(api.compose).not.toHaveBeenCalled();
+  });
+  it("shows the first try while it's repaired", async () => {
+    events({ type: "delta", text: "bad" }, { type: "repairing", problems: [] }, { type: "delta", text: "good" }, { type: "done", program: "good", repaired: true });
+    const { built, seen } = await build();
+    expect(seen.at(-1)!.program).toBe("bad");
+    expect(built.program).toBe("good");
+  });
+  it("fails when writing fails", async () => {
+    events({ type: "error", message: "credits" });
+    await expect(build()).rejects.toThrow("credits");
+  });
+  it("fails when the server stops early", async () => {
+    events({ type: "delta", text: "ro" });
+    await expect(build()).rejects.toThrow("stopped before the app was finished");
+  });
+});
+
+describe("refreshApp", () => {
+  const data: AppData = {
+    idea,
+    tabs: docs.map(({ id, url, title }) => ({ id, url, title })),
+    items: [{ id: "i1", ...found("t1", 100) }, { id: "i2", ...found("t2", 200) }],
+  };
+  beforeEach(() => void vi.mocked(tabs.readFresh).mockImplementation(async (_, id) => doc(id)));
+
+  it("updates what changed and nothing else", async () => {
+    extract.mockImplementation(async (d) => [found(d.id, d.id === "t1" ? 90 : 200)]);
+    const done = vi.fn();
+    const { data: next, changed, problems } = await refreshApp(data, done);
+    expect(changed).toBe(1);
+    expect(problems).toEqual([]);
+    expect(next.items[0]).toEqual({ ...data.items[0], facts: { price: { ...fact(90), was: "₹100" } } });
+    expect(next.items[1]).toEqual(data.items[1]);
+    expect(done.mock.calls).toEqual([[1], [2]]);
+  });
+  it("reads each page afresh", async () => {
+    await refreshApp(data, () => {});
+    expect(vi.mocked(tabs.readFresh).mock.calls).toEqual([["https://t1.test/", "t1"], ["https://t2.test/", "t2"]]);
+  });
+  it("keeps the values of a page that fails, and says so", async () => {
+    vi.mocked(tabs.readFresh).mockImplementation(async (_, id) => {
+      if (id === "t1") throw new Error("took too long");
+      return doc(id);
+    });
+    const { data: next, problems } = await refreshApp(data, () => {});
+    expect(next.items[0]).toEqual(data.items[0]);
+    expect(problems).toEqual(["t1.test: took too long"]);
+  });
+  it("says when an item has gone", async () => {
+    extract.mockResolvedValue([]);
+    const { data: next, problems } = await refreshApp(data, () => {});
+    expect(next.items).toEqual(data.items);
+    expect(problems).toEqual(["Couldn't find laptop t1 this time", "Couldn't find laptop t2 this time"]);
+  });
+});

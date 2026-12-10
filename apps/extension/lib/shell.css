@@ -1,0 +1,47 @@
+/* The side panel and the frame around an app. */
+.s-panel { display: grid; gap: 24px; padding: 20px 16px 32px; }
+.s-panel h1 { font-size: 24px; }
+.s-link { color: var(--accent); }
+.s-link:disabled { color: var(--muted); }
+.s-error { color: var(--accent); }
+.s-good { color: var(--good); }
+
+.s-tabs { margin-top: 8px; max-height: 42vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.s-tabs li + li { border-top: 1px solid var(--line); }
+.s-tabs label { display: grid; grid-template-columns: auto 16px 1fr; gap: 10px; align-items: center; padding: 8px 12px; cursor: pointer; }
+.s-tabs li:hover { background: var(--panel); }
+.s-noicon { width: 16px; height: 16px; border-radius: 4px; background: var(--line); }
+.s-text { display: grid; min-width: 0; }
+.s-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-text > span + span { font-size: 13px; white-space: normal; }
+
+.s-form { display: grid; gap: 10px; }
+.s-form .b-button { justify-content: center; }
+.s-goal { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.s-goal::placeholder { color: var(--muted); }
+
+.s-ideas { display: grid; gap: 8px; margin-top: 8px; }
+.s-ideas button { display: grid; gap: 2px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+.s-ideas button:hover { border-color: var(--accent); background: var(--tint); }
+.s-ideas button > span:first-child { font-size: 17px; }
+
+.s-apps li { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.s-apps .s-text:hover > span:first-child { color: var(--accent); }
+.s-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: var(--muted); }
+.s-icon:hover { background: var(--panel); color: var(--ink); }
+
+.s-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1080px; margin: 0 auto; padding: 16px 24px; }
+.s-bar .b-button { flex-shrink: 0; }
+.s-notice { display: flex; justify-content: space-between; gap: 16px; max-width: 1032px; margin: 0 auto 8px; padding: 10px 14px; background: var(--panel); border-radius: 8px; }
+.s-building { display: grid; gap: 20px; justify-items: start; max-width: 1080px; margin: 0 auto; padding: 56px 24px 24px; }
+.s-progress { display: grid; gap: 10px; }
+.s-progress li { display: grid; grid-template-columns: 16px auto auto; gap: 10px; align-items: center; justify-content: start; }
+
+.s-skeleton { display: grid; gap: 18px; }
+.s-skeleton span { height: 18px; border-radius: 8px; background: var(--panel); animation: s-pulse 1.4s ease-in-out infinite; }
+.s-spin { animation: s-spin 1s linear infinite; }
+@keyframes s-spin { to { transform: rotate(360deg); } }
+@keyframes s-pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) {
+  .s-spin, .s-skeleton span { animation-duration: 4s; }
+}
