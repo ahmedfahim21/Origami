@@ -47,6 +47,8 @@ export interface Idea {
   fields: Field[];
   /** A few changes the user might want to make to it, as short commands. */
   suggestions?: string[];
+  /** Compact OpenUI Lang view selected alongside the extraction fields. */
+  surface?: string;
 }
 
 /** One value about one item, as the page words it. */

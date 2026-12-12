@@ -59,6 +59,31 @@ it("starts from Mac text directly and reveals real items before the full table a
     sources: [{ id: "t1", label: "t1", state: "done", names: ["IIT Madras"], note: "3 found" }] });
 });
 
+it("retains the interpreted capture through clarification without uploading it again", async () => {
+  const screen = doc("t1", "origami-window://app/Notes/Trip");
+  const question = "Which part of the trip?";
+  const choices = ["Travel costs", "Packing"];
+  serve({ make: () => ndjson([{ type: "pictures", docs: [screen] }, { type: "clarify", question, choices }]) });
+  await expect(buildFromSources({ goal: "Trip", docs: [], pictures: [{tabId: "t1", app: "Notes", png: "abc"}], toRead: [] },
+    "", () => {}, new AbortController().signal)).rejects.toMatchObject({ question, choices, docs: [screen], goal: "Trip" });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(path(0)).toBe("/api/make");
+});
+
+it("streams confirmed rows before the final app, including if writing fails", async () => {
+  const source = doc("t1", "https://example.com");
+  const row = { name: "Offer", tabId: "t1", facts: { price: { text: "₹50", num: 50, quote: "₹50", confirmed: true, blockIds: ["t1.1"] } } };
+  serve({ make: () => ndjson([{ type: "idea", idea }, { type: "found", tabId: "t1", rows: [row], count: 1 },
+    { type: "repairing", problems: ["Missing control"] }, { type: "error", message: "Could not render" }]) });
+  const seen: StartProgress[] = [];
+  await expect(buildFromSources({ goal: "Compare", docs: [source], pictures: [], toRead: [] }, "", p => seen.push(p),
+    new AbortController().signal)).rejects.toThrow("Could not render");
+  expect(seen.at(-1)?.partial?.items).toEqual([{ ...row, id: expect.any(String) }]);
+  expect(seen.at(-1)?.stage).toBe("Checking and fixing controls");
+  expect(seen.at(-1)?.preview).toBeUndefined();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
 describe("linksIn", () => {
   it("takes the links out, without trailing punctuation, and keeps the rest as the goal", () => {
     expect(linksIn("compare https://a.test/x, and https://b.test/y). for coding")).toEqual({
@@ -123,6 +148,7 @@ describe("startApp", () => {
       pictures: [],
       goal: "Which laptop for coding",
       about: "student",
+      interactive: true,
     });
     expect(body(3)).toEqual({ idea, docs: [doc("t1", "https://a.test/"), doc("t2", "https://b.test/")] });
     expect(body(4)).toMatchObject({ data, program: "a\nb\nc", docs: [] });

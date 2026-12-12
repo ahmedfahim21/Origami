@@ -4,6 +4,7 @@ import { ArrowUpRight, PanelsTopLeft, Check, ChevronRight, Clock3, GraduationCap
 import Image from "next/image";
 import { useState } from "react";
 import { DEMO_CODE, DEMO_DATA, offerInPaise } from "@/lib/demo";
+import { LiveWorkspace } from "../workspace";
 import { SandboxApp, type SourceClick } from "../sandbox-app";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -184,6 +185,10 @@ function Ranker() {
   return (
     <>
       <SandboxApp code={DEMO_CODE} data={DEMO_DATA} saved={saved} save={(k, v) => setSaved((s) => ({ ...s, [k]: v }))} openSource={setSource} />
+      <details className="mt-3 text-sm">
+        <summary className="cursor-pointer py-3 text-muted-foreground">Sort and copy the original ratings</summary>
+        <LiveWorkspace data={DEMO_DATA} />
+      </details>
       <Dialog
         open={!!source}
         onOpenChange={(open) => {

@@ -7,12 +7,16 @@ import { artFor } from "@/lib/art";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { LiveWorkspace } from "@/components/origami/workspace";
 import { Building } from "@/components/origami/building";
 import { Maker, PaperStack } from "@/components/origami/maker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { ApiError, json } from "@/lib/client/api";
-import { type StartProgress, startApp } from "@/lib/client/start";
+import { Clarification } from "@/lib/client/build";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { buildFromSources, type StartProgress, startApp } from "@/lib/client/start";
 import { announce, useApi, useOnChange } from "@/lib/client/useApi";
 import type { ApiAppSummary } from "@/lib/rows";
 import { ago } from "@/lib/time";
@@ -115,8 +119,11 @@ function Library() {
 
 export default function Home() {
   const router = useRouter();
+  const [recovered, setRecovered] = useState<StartProgress["preview"]>();
   const [progress, setProgress] = useState<StartProgress | null>(null);
   const [error, setError] = useState("");
+  const [question, setQuestion] = useState<Clarification | null>(null);
+  const [answer, setAnswer] = useState("");
   const [draft, setDraft] = useState({ text: "", key: 0 });
   const stop = useRef<AbortController | null>(null);
   useEffect(() => () => stop.current?.abort(), []);
@@ -124,20 +131,31 @@ export default function Home() {
     setDraft((prev) => ({ text, key: prev.key + 1 }));
     setError("");
   }
-  async function start(text: string) {
+  const remaining = question ? 500 - question.goal.length - Number(!!question.goal) : 500;
+  async function start(text: string, reply?: string) {
     stop.current?.abort();
     const ctl = new AbortController();
     stop.current = ctl;
     fill(text);
+    setRecovered(undefined);
+    setQuestion(null);
+    setAnswer("");
     setProgress({ stage: "Starting", sources: [], title: null, lines: 0 });
+    const report = (p: StartProgress) => {
+      if (ctl.signal.aborted) return;
+      setProgress(p);
+      setRecovered(p.preview ?? p.partial);
+    };
     try {
       const me = await json<{ about: string | null }>("me", { signal: ctl.signal });
-      const app = await startApp(
+      const app = question && reply
+        ? await buildFromSources({
+            docs: question.docs, pictures: [], toRead: [], goal: [question.goal, reply.trim()].filter(Boolean).join("\n"), question: question.question,
+          }, me.about ?? "", report, ctl.signal)
+        : await startApp(
         text,
         me.about ?? "",
-        (p) => {
-          if (!ctl.signal.aborted) setProgress(p);
-        },
+        report,
         ctl.signal,
       );
       ctl.signal.throwIfAborted();
@@ -145,6 +163,12 @@ export default function Home() {
       router.push(`/app/apps/${app.id}`);
     } catch (err) {
       if (ctl.signal.aborted) return;
+      if (err instanceof Clarification) {
+        setProgress(null);
+        setQuestion(err);
+        announce();
+        return;
+      }
       console.error("Making the app failed:", err);
       setError(
         (err instanceof Error ? err.message : String(err)) + (err instanceof ApiError && err.status === 429 ? " See your allowance in the sidebar." : ""),
@@ -170,6 +194,19 @@ export default function Home() {
               announce();
             }}
           />
+        ) : question ? (
+          <section className="mx-auto max-w-xl space-y-4 motion-safe:animate-in motion-safe:fade-in">
+            <p className="text-sm text-muted-foreground">{question.docs.length} sources ready</p>
+            <h1 className="text-2xl tracking-tight">{question.question}</h1>
+            <div className="flex flex-wrap gap-2">{question.choices.map(choice =>
+              <Button variant="outline" key={choice} disabled={choice.length > remaining} onClick={() => start(draft.text, choice)}>{choice}</Button>
+            )}</div>
+            {remaining > 0 && <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (answer.trim()) void start(draft.text, answer); }}>
+              <Input aria-label="Your answer" placeholder="Add a detail" maxLength={remaining} value={answer} onChange={e => setAnswer(e.target.value)} />
+              <Button disabled={!answer.trim()}>Continue</Button>
+            </form>}
+            <Button variant="ghost" onClick={() => setQuestion(null)}>Edit request or links</Button>
+          </section>
         ) : (
           <>
             <div className="mb-7 flex flex-col items-center gap-4 text-center">
@@ -182,6 +219,7 @@ export default function Home() {
                 {error}
               </p>
             )}
+            {error && recovered && <div className="mt-4 text-left"><LiveWorkspace data={recovered} /></div>}
             <div className="mt-4 mb-16 flex flex-wrap justify-center gap-2">
               {examples.map(({ Icon, label, text }) => (
                 <button

@@ -81,7 +81,7 @@ export function refreshTab(data: AppData, tabId: string, found: FoundItem[]): { 
   const site = siteOf(data.tabs.find((t) => t.id === tabId)!.url);
   // A page can switch to a different product or variant between reads.
   const renamed = (a: string, b: string) => {
-    const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+    const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
     const [x,y] = [words(a), words(b)];
     if (!x.length || !y.length) return false;
     const identity = (parts: string[]) => parts.filter(w => /\d|^(?:pro|max|plus|mini|ultra|lite)$/.test(w)).join(" ");

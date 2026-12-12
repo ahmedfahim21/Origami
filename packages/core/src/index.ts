@@ -1,4 +1,5 @@
 /** Safe anywhere: no keys, no React. */
+export { parseSurface } from "./pipeline/schemas";
 export { addTab, buildAppData, nextTabId, refreshTab, tabOfFact, siteOf, type FoundItem, windowOf, windowUrl, withPictures } from "./pipeline/appData";
 export type { WriteEvent, WriteEvent as ComposeEvent } from "./react/write";
 export type { MakeEvent } from "./pipeline/make";

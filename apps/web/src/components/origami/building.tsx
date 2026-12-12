@@ -4,6 +4,7 @@ import type { AppData } from "@origami/core";
 import { flavorOf, Ori } from "@origami/core/kit";
 import { Check, Square, X } from "lucide-react";
 
+import { LiveWorkspace } from "./workspace";
 import { Button } from "@/components/ui/button";
 
 export interface BuildingSource {
@@ -23,6 +24,7 @@ export function Building({
   stage,
   sources,
   preview,
+  partial,
   lines,
   onStop,
 }: {
@@ -30,6 +32,7 @@ export function Building({
   stage: string;
   sources: BuildingSource[];
   preview?: AppData;
+  partial?: AppData;
   lines?: number;
   onStop?: () => void;
 }) {
@@ -76,39 +79,7 @@ export function Building({
           ))}
         </ul>
       )}
-      {preview && preview.items.length > 0 && (
-        <section className="min-w-0 overflow-hidden rounded-2xl border bg-card motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2">
-          <h3 className="px-4 py-3 text-sm">From your sources · {preview.items.length} items</h3>
-          <div className="max-h-72 overflow-auto" tabIndex={0} role="region" aria-label="Extracted values">
-            <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 bg-muted text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-2 font-normal capitalize">{preview.idea.item}</th>
-                  {preview.idea.fields.map((f) => (
-                    <th className="px-4 py-2 font-normal" key={f.key}>
-                      {f.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {preview.items.map((item) => (
-                  <tr className="border-t" key={item.id}>
-                    <td className="min-w-36 px-4 py-3">{item.name}</td>
-                    {preview.idea.fields.map(({ key }) => (
-                      <td className="min-w-28 px-4 py-3 tabular-nums" key={key}>
-                        <span className="line-clamp-3" title={item.facts[key]?.quote ?? undefined}>
-                          {item.facts[key]?.confirmed ? item.facts[key].text : "—"}
-                        </span>
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      {(preview || partial) && <LiveWorkspace data={(preview || partial)!} />}
       {preview && !!lines && stage !== "Saving" && <p className="text-xs text-muted-foreground tabular-nums">{preview.idea.kind === "plan" ? "Laying out your plan" : preview.idea.kind === "learn" ? "Putting your study tools together" : "Building your comparison"} <span className="sr-only">{lines} lines written</span></p>}
       {onStop && (
         <div>

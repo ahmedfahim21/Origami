@@ -32,6 +32,7 @@ import type { ApiApp } from "@/lib/rows";
 
 import { ago } from "@/lib/time";
 
+import { LiveWorkspace } from "./workspace";
 import { Building } from "./building";
 import { Composer } from "./composer";
 import { SandboxApp } from "./sandbox-app";
@@ -105,6 +106,8 @@ export function AppPage({ id }: { id: string }) {
   const [progress, setProgress] = useState<BuildProgress | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [undo, setUndo] = useState<{ program: string; id: string } | null>(null);
+  const [showResults, setShowResults] = useState(false);
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
   const [sharing, setSharing] = useState(false);
@@ -183,13 +186,27 @@ export function AppPage({ id }: { id: string }) {
       const me = await json<{ about: string }>("me");
       const program = await changeApp(current.data!, current.program!, request, me.about);
       await patch({ program });
-      toast.success("Changed");
+      setUndo({ program: current.program!, id: current.id });
+      toast.success("Updated");
+      return true;
     } catch (err) {
       toast.error(message(err), err instanceof ApiError && err.status === 429 ? { description: "See your allowance in the sidebar." } : undefined);
+      return false;
     } finally {
       setBusy(null);
       announce();
     }
+  }
+
+  async function undoEdit() {
+    if (!undo || undo.id !== id || busy) return;
+    setBusy("Restoring previous version");
+    try {
+      await patch({ program: undo.program });
+      setUndo(null);
+      toast.success("Previous layout restored");
+    } catch (err) { toast.error(message(err)); }
+    finally { setBusy(null); }
   }
 
   async function refresh() {
@@ -286,6 +303,7 @@ export function AppPage({ id }: { id: string }) {
           <Building
             title={app.title}
             stage={progress?.phase === "writing" ? "Writing the app" : "Reading the pages"}
+            preview={progress?.data ?? undefined}
             lines={progress?.phase === "writing" ? lines : undefined}
             sources={app.docs.map((d) => {
               const p = progress?.pages[d.id];
@@ -310,13 +328,25 @@ export function AppPage({ id }: { id: string }) {
           </div>
         )}
         {app && built && (
-          <SandboxApp code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openWebSource} onError={(m) => toast.error(m)} />
+          <>
+          <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+            {undo?.id === id && <Button variant="ghost" size="sm" disabled={!!busy} onClick={undoEdit}>Undo edit</Button>}
+            <Button variant="outline" size="sm" aria-expanded={showResults} onClick={() => setShowResults(!showResults)}>
+              {showResults ? "Hide source results" : "Review & copy results"}
+            </Button>
+          </div>
+          {showResults && <div className="mb-6"><LiveWorkspace data={app.data!} /></div>}
+          <SandboxApp code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openWebSource} onError={(m) => { setShowResults(true); toast.error(m); }} />
+          </>
         )}
       </main>
 
       {built && (
         <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent px-6 pt-6 pb-6">
           <div className="mx-auto max-w-2xl">
+            {!busy && !!app.idea.suggestions?.length && <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
+              {app.idea.suggestions.slice(0, 3).map((action, i) => <Button className="shrink-0 rounded-full" key={i} size="sm" variant="secondary" onClick={() => change(action)}>{action}</Button>)}
+            </div>}
             <Composer
               compact
               placeholder={app.idea.suggestions?.length ? `Change it: "${app.idea.suggestions.slice(0, 2).join('", "')}"` : "Say what to change"}

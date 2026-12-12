@@ -34,6 +34,7 @@ export const ideaSchema = z.object({
     )
     .min(1)
     .max(8),
+  surface: text(140).optional(),
   suggestions: z.array(text(80)).max(5).optional(),
 }) satisfies z.ZodType<Idea>;
 

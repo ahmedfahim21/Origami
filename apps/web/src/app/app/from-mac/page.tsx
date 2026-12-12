@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { LiveWorkspace } from "@/components/origami/workspace";
 import { Building } from "@/components/origami/building";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,7 @@ function FromMac({ ticket }: { ticket: string }) {
     stop.current = ctl;
     const { signal } = ctl;
     setProblem("");
+    setProgress(null);
     setQuestion(null);
     setAnswer("");
     try {
@@ -43,7 +45,10 @@ function FromMac({ ticket }: { ticket: string }) {
       router.replace("/app/apps/" + app.id);
     } catch (err) {
       if (signal.aborted) return;
-      if (err instanceof Clarification) return setQuestion(err);
+      if (err instanceof Clarification) {
+        input.current = { goal: err.goal, docs: err.docs, pictures: [], toRead: [] };
+        return setQuestion(err);
+      }
       console.error("Mac build failed", err);
       setProblem(err instanceof Error ? err.message : String(err));
     }
@@ -72,10 +77,11 @@ function FromMac({ ticket }: { ticket: string }) {
               </form> : <p>Reopen the notch and shorten your request to add more detail.</p>}
             </>
           )}
+          {problem && (progress?.preview || progress?.partial) && <LiveWorkspace data={(progress.preview ?? progress.partial)!} />}
           {problem && input.current && <Button onClick={() => run()}>Try again</Button>}
           <p className="text-sm text-muted-foreground">Press ⌃⌥Space to choose different sources on your Mac.</p>
         </section>
-      ) : <Building sources={progress?.sources ?? []} lines={progress?.lines} preview={progress?.preview}
+      ) : <Building sources={progress?.sources ?? []} lines={progress?.lines} preview={progress?.preview} partial={progress?.partial}
         title={progress?.title || "From your Mac"} stage={progress?.stage || "Opening your selection"}
         onStop={() => { stop.current?.abort(); setProblem("Build stopped."); }} />}
     </main>
