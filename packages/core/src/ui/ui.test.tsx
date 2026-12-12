@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppData, Fact } from "../types";
 import { AppView, type AppHost } from "./index";
+import { findPlace } from "./show";
 
 const fact = (text: string, num: number | null, confirmed = true): Fact => ({ text, num, blockIds: confirmed ? ["t1.1"] : [], quote: confirmed ? `Price ${text}` : null, confirmed });
 const data: AppData = {
@@ -272,5 +273,27 @@ describe("new parts", () => {
     expect(screen.getByText(/Made from 2 pages/)).toBeTruthy();
     fireEvent.click(screen.getByTitle("zen.test"));
     expect(openSource).toHaveBeenCalledWith({ url: "https://zen.test/", quote: null, value: null });
+  });
+});
+
+describe("findPlace", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("waits and asks again when the place service is busy, then reads the coordinates", async () => {
+    vi.useFakeTimers();
+    const replies = [new Response("busy", { status: 503 }), new Response(JSON.stringify({ features: [{ geometry: { coordinates: [135.52, 34.69] } }] }))];
+    const fetchMock = vi.fn(async () => replies.shift()!);
+    vi.stubGlobal("fetch", fetchMock);
+    const got = findPlace("Osaka Castle, Osaka, Japan", new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await got).toEqual({ lon: 135.52, lat: 34.69 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledWith("https://photon.komoot.io/api/?limit=1&q=Osaka%20Castle%2C%20Osaka%2C%20Japan", expect.anything());
+    vi.useRealTimers();
+  });
+  it("says so when it still can't, and gives null for a place it doesn't know", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("bad", { status: 400 })));
+    await expect(findPlace("x", new AbortController().signal)).rejects.toThrow("Couldn't look up places on the map (400).");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ features: [] }))));
+    expect(await findPlace("nowhere", new AbortController().signal)).toBeNull();
   });
 });

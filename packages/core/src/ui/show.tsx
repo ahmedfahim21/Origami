@@ -74,10 +74,27 @@ export const Gallery = defineComponent({
 
 type Spot = { id: string; lon: number; lat: number } | { id: string; missing: true };
 
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(t);
+      reject(signal.reason);
+    });
+  });
+
+/** Photon is free and shared: it turns busy callers away with 429 or 503, so those wait and try again. */
+const PLACE_RETRIES_MS = [800, 2000, 4500];
+
 /** Finds a place by name with Photon (OpenStreetMap data; no key, nothing about the user is sent). */
-async function findPlace(query: string, signal: AbortSignal): Promise<{ lon: number; lat: number } | null> {
-  const res = await fetch(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(query)}`, { signal });
-  if (!res.ok) throw new Error(`Couldn't look up places (${res.status}).`);
+export async function findPlace(query: string, signal: AbortSignal): Promise<{ lon: number; lat: number } | null> {
+  let res = await fetch(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(query)}`, { signal });
+  for (const wait of PLACE_RETRIES_MS) {
+    if (res.status !== 429 && res.status < 500) break;
+    await sleep(wait, signal);
+    res = await fetch(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(query)}`, { signal });
+  }
+  if (!res.ok) throw new Error(`Couldn't look up places on the map (${res.status}). Reopen the app to try again.`);
   const body = (await res.json()) as { features?: { geometry?: { coordinates?: [number, number] } }[] };
   const c = body.features?.[0]?.geometry?.coordinates;
   return c ? { lon: c[0], lat: c[1] } : null;
@@ -118,7 +135,8 @@ export const MapPart = defineComponent({
       const stop = new AbortController();
       (async () => {
         const found: Spot[] = [];
-        for (const p of todo) {
+        for (const [n, p] of todo.entries()) {
+          if (n > 0) await sleep(300, stop.signal);
           const name = p.name.replace(/\s*\([^)]*\)$/, "");
           const at = await findPlace(`${name}, ${props.near}`, stop.signal);
           found.push(at ? { id: p.id, ...at } : { id: p.id, missing: true });
