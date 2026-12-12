@@ -39,19 +39,19 @@ enum Flavor: String, CaseIterable {
     }
 }
 
-enum OriMood: Equatable { case still, idle, reading, folding, done, stuck }
+enum OriMood: Equatable { case still, reading, folding, done, stuck }
 
 struct Ori: View {
     /// nil draws Ori in ink, which in the dark notch is white.
     var flavor: Flavor?
-    var mood: OriMood = .idle
+    var mood: OriMood = .still
     var size: CGFloat = 16
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hopped = false
 
     var body: some View {
-        TimelineView(.animation(paused: !moving)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             Canvas { ctx, canvas in
                 let s = canvas.width / 100
@@ -76,7 +76,7 @@ struct Ori: View {
         .accessibilityHidden(true)
     }
 
-    private var moving: Bool { !reduceMotion && [.idle, .reading, .folding].contains(mood) }
+    private var moving: Bool { !reduceMotion && [.reading, .folding].contains(mood) }
 
     private func hop(_ m: OriMood) {
         guard m == .done, !reduceMotion else { return }
@@ -102,18 +102,9 @@ struct Ori: View {
                 ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: 6, lineCap: .round))
             }
         default:
-            var dx = 0.0, sy = 1.0
-            if !reduceMotion {
-                if mood == .reading { dx = 5 * sin(t * 2 * .pi / 1.8) }
-                if mood == .idle {
-                    // A blink every 4.8 s: shut for about a tenth of a second.
-                    let phase = t.truncatingRemainder(dividingBy: 4.8) / 4.8
-                    if phase > 0.93 && phase < 0.99 { sy = 0.12 }
-                }
-            }
+            let dx = mood == .reading && !reduceMotion ? 5 * sin(t * 2 * .pi / 1.8) : 0
             for cx in [38.0, 62.0] {
-                let h = 17 * sy
-                ctx.fill(Path(ellipseIn: CGRect(x: cx - 6 + dx, y: 56 - h / 2, width: 12, height: h)), with: .color(ink))
+                ctx.fill(Path(ellipseIn: CGRect(x: cx - 6 + dx, y: 47.5, width: 12, height: 17)), with: .color(ink))
             }
         }
     }
@@ -157,5 +148,42 @@ struct Ori: View {
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+}
+
+extension Ori {
+    /// The menu-bar template uses transparent eyes so macOS can tint it in either appearance.
+    static func menuIcon(status: String? = nil) -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.saveGState()
+            defer { ctx.restoreGState() }
+            ctx.scaleBy(x: 0.18, y: 0.18)
+            ctx.addPath(sheet.cgPath)
+            ctx.setFillColor(NSColor.black.cgColor)
+            ctx.fillPath()
+            ctx.setBlendMode(.clear)
+            ctx.addPath(flap.cgPath)
+            ctx.setLineWidth(7)
+            ctx.drawPath(using: .fillStroke)
+            ctx.setBlendMode(.normal)
+            ctx.setFillColor(NSColor.black.withAlphaComponent(0.55).cgColor)
+            ctx.addPath(flap.cgPath)
+            ctx.fillPath()
+            ctx.setBlendMode(.clear)
+            if let status, let badge = NSImage(systemSymbolName: status, accessibilityDescription: nil) {
+                ctx.setBlendMode(.normal)
+                badge.draw(in: NSRect(x: 23, y: 32, width: 54, height: 49), from: .zero,
+                           operation: .destinationOut, fraction: 1, respectFlipped: true, hints: nil)
+            } else {
+                for x in [30, 56] {
+                    ctx.fillEllipse(in: CGRect(x: x, y: 46, width: 14, height: 21))
+                }
+            }
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Origami"
+        return image
     }
 }

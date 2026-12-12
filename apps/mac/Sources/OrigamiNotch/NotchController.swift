@@ -244,9 +244,8 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     // MARK: Open and close
 
-    /// The shortcut: opens or closes at once, with no animation to wait for.
-    func toggle() {
-        isOpen ? close(byKeyboard: true, why: "shortcut") : open(byKeyboard: true)
+    func toggle(byKeyboard: Bool) {
+        isOpen ? close(byKeyboard: byKeyboard, why: byKeyboard ? "shortcut" : "menu") : open(byKeyboard: byKeyboard)
     }
 
     /// Opens from the notch. Reads the screen again unless an app is being made or shown.
@@ -302,7 +301,8 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     func togglePoint() {
         guard model.canPoint, !picking else { return }
-        if model.pointing {
+        // During a close animation Point is still visible until the mask finishes.
+        if model.pointing && isOpen {
             model.point = nil
             if model.phase == .showing { panel.makeFirstResponder(webView) }
             if model.phase == .asking && model.account == .signedIn && !model.readingScreen && model.sources.isEmpty {

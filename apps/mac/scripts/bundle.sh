@@ -10,8 +10,13 @@ ORIGAMI_URL="${ORIGAMI_URL:-http://127.0.0.1:4747}"
 APP="build/Origami.app"
 
 swift build -c release
+mkdir -p build/Origami.iconset
+swiftc -parse-as-library Sources/OrigamiNotch/Ori.swift scripts/Icon.swift -o build/render-icon
+build/render-icon build/Origami.iconset
+iconutil -c icns build/Origami.iconset -o build/Origami.icns
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp build/Origami.icns "$APP/Contents/Resources/"
 cp .build/release/OrigamiNotch "$APP/Contents/MacOS/Origami"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -20,6 +25,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>Origami</string>
+  <key>CFBundleIconFile</key><string>Origami.icns</string>
   <key>CFBundleIdentifier</key><string>app.origami.notch</string>
   <key>CFBundleName</key><string>Origami</string>
   <key>CFBundleDisplayName</key><string>Origami</string>

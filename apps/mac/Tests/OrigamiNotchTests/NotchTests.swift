@@ -380,6 +380,38 @@ import Testing
         #expect(sizes[0] == sizes[1] && sizes[1] == sizes[2])
     }
 
+    @Test func menuMarkIsAn18PointTemplate() {
+        for status in [nil, "hourglass", "questionmark", "checkmark", "exclamationmark"] {
+            let image = Ori.menuIcon(status: status)
+            #expect(image.isTemplate)
+            #expect(image.size == NSSize(width: 18, height: 18))
+            #expect(image.accessibilityDescription == "Origami")
+            #expect(image.tiffRepresentation != nil)
+        }
+    }
+
+    @Test func loadingReservesTheSourceListHeight() {
+        let model = NotchModel()
+        model.account = .signedIn
+        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, togglePoint: {}, find: { _ in }, refreshPoint: {})
+        let geometry = NotchGeometry(notch: NSRect(x: 0, y: 0, width: 185, height: 32), open: NSRect(origin: .zero, size: NotchGeometry.openSize), hasCameraCutout: true)
+        func size() -> NSSize {
+            NSHostingView(rootView: NotchRoot(model: model, geometry: geometry, actions: actions)).fittingSize
+        }
+        model.startReading()
+        let loading = size()
+        model.screenRead(context())
+        #expect(model.sources.count == 4)
+        #expect(size() == loading)
+        var smaller = context()
+        smaller.tabs = []
+        model.screenRead(smaller)
+        let loaded = size()
+        #expect(loaded.height < loading.height)
+        model.startReading()
+        #expect(size() == loaded)
+    }
+
     @Test func togglesOnlyTheOneClicked() {
         let m = NotchModel()
         m.screenRead(context())
