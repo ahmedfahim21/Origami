@@ -474,7 +474,7 @@ import Testing
         #expect(model.suggested.actions.map(\.label).isEmpty)
         var urls: [URL] = []
         var closes = 0
-        model.openURL = { urls.append($0) }
+        model.openURL = { urls.append($0); return true }
         model.closeForBrowser = { closes += 1 }
         model.make()
         model.handle(["type":"handoff", "ticket":"https://other.test"])
@@ -484,6 +484,22 @@ import Testing
         model.handle(["type":"handoff", "ticket":ticket])
         #expect(urls == [Config.origin.appendingPathComponent("app/from-mac").appending(queryItems: [.init(name:"ticket", value:ticket)])])
         #expect(closes == 1 && model.phase == .asking && model.goal.isEmpty && model.included.isEmpty)
+    }
+
+    @Test func keepsSourcesWhenTheBrowserCannotOpen() {
+        let m = NotchModel()
+        m.account = .signedIn
+        m.screenRead(context())
+        m.goal = "Make a plan"
+        let ids = m.included.map(\.id)
+        m.openURL = { _ in false }
+        m.closeForBrowser = { Issue.record("The notch should stay open") }
+        m.make()
+        m.handle(["type": "handoff", "ticket": UUID().uuidString])
+        guard case .failed(let message) = m.phase else { Issue.record("Missing browser error"); return }
+        #expect(message.contains("default browser"))
+        #expect(m.included.map(\.id) == ids && !ids.isEmpty)
+        #expect(m.goal == "Make a plan")
     }
 
     @Test func sendsWhatIsUsedAndTheRequestToThePage() throws {
@@ -598,7 +614,7 @@ import Testing
     @Test func opensOnlyWebLinks() {
         let m = NotchModel()
         var opened: [URL] = []
-        m.openURL = { opened.append($0) }
+        m.openURL = { opened.append($0); return true }
         m.handle(["type": "open", "url": "file:///etc/passwd"])
         m.handle(["type": "open", "url": "javascript:alert(1)"])
         m.handle(["type": "open", "url": "https://shop.test/aero#:~:text=18%20h"])

@@ -233,7 +233,7 @@ final class NotchModel: ObservableObject {
     /// Wired by the controller.
     var callPage: (_ js: String, _ args: [String: Any]) -> Void = { _, _ in }
     var closeForBrowser: () -> Void = {}
-    var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    var openURL: (URL) -> Bool = { NSWorkspace.shared.open($0) }
 
     var included: [Source] { sources.filter(\.included) }
     private var declinedSources = Set<String>()
@@ -490,7 +490,7 @@ final class NotchModel: ObservableObject {
 
     func openInOrigami() {
         guard let appId else { return }
-        openURL(Config.origin.appendingPathComponent("app/apps/\(appId)"))
+        _ = openURL(Config.origin.appendingPathComponent("app/apps/\(appId)"))
     }
 
     // MARK: From the page
@@ -528,10 +528,14 @@ final class NotchModel: ObservableObject {
                   let ticket = body["ticket"] as? String, UUID(uuidString: ticket) != nil else { return }
             let url = Config.origin.appendingPathComponent("app/from-mac")
                 .appending(queryItems: [URLQueryItem(name: "ticket", value: ticket)])
+            guard openURL(url) else {
+                log("Origami: the default browser rejected a build handoff")
+                phase = .failed("Couldn’t open your browser. Check your default browser and try again. Your selection is still here.")
+                return
+            }
             closeForBrowser()
             startOver()
             sources = []
-            openURL(url)
         case "widgetFailed":
             guard let ticket = body["ticket"] as? String, widgetTickets.remove(ticket) != nil else { return }
             widgetError(body["message"] as? String ?? "Sign in with the same account and try again.")
@@ -651,7 +655,7 @@ final class NotchModel: ObservableObject {
                 log("Origami: refused to open \(body["url"] ?? "nothing")")
                 return
             }
-            openURL(url)
+            _ = openURL(url)
         case "focus":
             guard let app = body["app"] as? String else { return }
             let needles = [body["value"] as? String, body["quote"] as? String].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }

@@ -34,7 +34,7 @@ export function Building({
   onStop?: () => void;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-10 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-5 motion-safe:duration-300">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-10 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200">
       <div className="flex items-center gap-4" role="status">
         <Ori flavor={flavorOf(title)} mood="folding" className="size-14" />
         <div className="min-w-0">
@@ -109,7 +109,7 @@ export function Building({
           </div>
         </section>
       )}
-      {preview && !!lines && stage !== "Saving" && <p className="text-xs text-muted-foreground tabular-nums">Assembling controls · {lines} lines written</p>}
+      {preview && !!lines && stage !== "Saving" && <p className="text-xs text-muted-foreground tabular-nums">{preview.idea.kind === "plan" ? "Laying out your plan" : preview.idea.kind === "learn" ? "Putting your study tools together" : "Building your comparison"} <span className="sr-only">{lines} lines written</span></p>}
       {onStop && (
         <div>
           <Button variant="outline" size="sm" onClick={onStop}>
