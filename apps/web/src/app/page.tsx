@@ -17,7 +17,7 @@ const questions = [
   ],
   [
     "Where does my app go?",
-    "Select a suggestion in the notch. Origami opens your browser to build the tool. Sign in with the same account on your Mac and in the browser. Reopen a finished tool from the clock in the notch.",
+    "Select a suggestion in the notch. Your tool opens in a resizable Mac workspace as it builds. Return through the clock in the notch or Open Workspace in the menu bar. Share a link to let others use the tool on the web.",
   ],
   [
     "How do I make a widget?",

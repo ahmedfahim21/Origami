@@ -317,7 +317,7 @@ export function Playground() {
         <div className="max-w-xl">
           <h1 className="text-[clamp(2.8rem,5.1vw,4.6rem)] leading-[1.01] tracking-[-.065em] text-balance">Make a tool from what’s open.</h1>
           <p className="mt-5 max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
-            Select text in Notes, a PDF in Preview or a few tabs. Your Mac’s notch suggests what to make. Build it in your browser or keep a widget on your desktop.
+            Select text in Notes, a PDF in Preview or a few tabs. Your Mac’s notch suggests what to make. Build and edit in a Mac workspace, then keep a widget on your desktop.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <Button asChild size="lg" className="rounded-full"><a href="https://github.com/ahmedfahim21/Origami#run-it">Set up on Mac <ArrowUpRight /></a></Button>
@@ -368,7 +368,7 @@ export function Playground() {
         <h2 className="text-3xl tracking-tight">Back on your Mac</h2>
         <div className="mt-6 grid gap-6 sm:grid-cols-2">
           {[
-            { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the finished schedule in the browser. Open it again from the clock in the notch." },
+            { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the schedule in a Mac workspace. For a quick look, choose Preview in notch from the clock menu." },
             { shot: "review", title: "Compare two things at once", text: "See rent and walking time together. Pick other columns, change the order or open Table to edit your shortlist before exporting." },
             { shot: "snapshot", title: "Keep the numbers you care about", text: "Choose Widget → Use on Mac. Link a saved row, then add Origami Snapshot in Edit Widgets with the same slot." },
             { shot: "focus", title: "Start a focus session", text: "Add Origami Focus from Edit Widgets. Set a subject and duration, then start or stop your timer on the desktop." },
