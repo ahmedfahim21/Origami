@@ -1,0 +1,37 @@
+#!/bin/bash
+# Called from bundle.sh before the host app is signed.
+set -euo pipefail
+APP="$1"
+IDENTITY="$2"
+EXT="$APP/Contents/PlugIns/OrigamiChecklist.appex"
+mkdir -p "$EXT/Contents/MacOS" "$EXT/Contents/Resources"
+cp Widget/Info.plist "$EXT/Contents/"
+target="$(uname -m)-apple-macosx14.4"
+SDK="$(xcrun --sdk macosx --show-sdk-path)"
+toolchain="$(dirname "$(dirname "$(dirname "$(xcrun -f swiftc)")")")"
+version="$(xcodebuild -version | awk '/Build version/{print $3}')"
+echo '["AppIntent","AppShortcutsProvider","WidgetConfigurationIntent"]' > build/intent-protocols.json
+flags=(-target "$target" -sdk "$SDK" -swift-version 5 -whole-module-optimization
+       -Xfrontend -const-gather-protocols-file -Xfrontend build/intent-protocols.json)
+widgetSources=(Widget/Checklist.swift Sources/OrigamiNotch/WidgetList.swift)
+swiftc -parse-as-library -application-extension -O -module-name OrigamiChecklist "${flags[@]}" \
+    -emit-const-values-path build/OrigamiChecklist.swiftconstvalues "${widgetSources[@]}" \
+    -o "$EXT/Contents/MacOS/OrigamiChecklist"
+
+# Emit the same metadata for Shortcuts that Xcode places in a target's Resources.
+swiftc -typecheck -module-name OrigamiNotch "${flags[@]}" \
+    -emit-const-values-path build/OrigamiNotch.swiftconstvalues Sources/OrigamiNotch/*.swift
+extract_metadata() {
+    local module="$1" dest="$2"
+    shift 2
+    printf '%s\n' "$@" > "build/$module.sources"
+    echo "$PWD/build/$module.swiftconstvalues" > "build/$module.constants"
+    xcrun appintentsmetadataprocessor --module-name "$module" --output "$dest/Contents/Resources" \
+        --toolchain-dir "$toolchain" --sdk-root "$SDK" --xcode-version "$version" \
+        --platform-family macOS --deployment-target 14.4 --target-triple "$target" \
+        --source-file-list "build/$module.sources" --swift-const-vals-list "build/$module.constants"
+    test -s "$dest/Contents/Resources/Metadata.appintents/extract.actionsdata"
+}
+extract_metadata OrigamiChecklist "$EXT" "${widgetSources[@]}"
+extract_metadata OrigamiNotch "$APP" Sources/OrigamiNotch/*.swift
+codesign --force --sign "$IDENTITY" --entitlements Widget/Widget.entitlements "$EXT"

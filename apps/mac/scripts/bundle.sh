@@ -7,7 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ORIGAMI_URL="${ORIGAMI_URL:-http://127.0.0.1:4747}"
-APP="build/Origami.app"
+FINAL="build/Origami.app"
+APP="build/staging/Origami.app"
 
 swift build -c release
 mkdir -p build/Origami.iconset
@@ -34,6 +35,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.4</string>
   <key>LSUIElement</key><true/>
+  <key>NSServices</key>
+  <array><dict>
+    <key>NSMenuItem</key><dict><key>default</key><string>Make Checklist in Origami</string></dict>
+    <key>NSMessage</key><string>makeChecklist</string>
+    <key>NSPortName</key><string>Origami</string>
+    <key>NSSendTypes</key><array><string>public.utf8-plain-text</string><string>NSStringPboardType</string></array>
+  </dict></array>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Origami reads the tabs in your browser's front window when you ask it to make an app.</string>
   <key>NSMicrophoneUsageDescription</key><string>Origami listens while you hold Control and Option, so you can say what to make.</string>
@@ -44,10 +52,18 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 IDENTITY="Origami Development"
-if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
-  codesign --force --sign "$IDENTITY" "$APP"
-  echo "Built $APP for $ORIGAMI_URL, signed as $IDENTITY"
-else
-  codesign --force --sign - "$APP"
-  echo "Built $APP for $ORIGAMI_URL, signed ad hoc (run scripts/make-signing-identity.sh once to keep permissions across rebuilds)"
+if ! security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
+  if [[ -f "$FINAL/Contents/MacOS/Origami" ]] && codesign -dr- "$FINAL" 2>&1 | grep -q "certificate leaf"; then
+    echo "Cannot find $IDENTITY. Keeping your signed build to preserve its permissions." >&2
+    exit 1
+  fi
+  echo "Using ad hoc signing. Run scripts/make-signing-identity.sh once to keep permissions across rebuilds."
+  IDENTITY="-"
 fi
+bash scripts/widget.sh "$APP" "$IDENTITY"
+codesign --force --sign "$IDENTITY" "$APP"
+codesign --verify --deep --strict "$APP"
+# Leave the existing app in place until the entire bundle passes verification.
+rm -rf "$FINAL"
+mv "$APP" "$FINAL"
+echo "Built $FINAL for $ORIGAMI_URL, signed as $IDENTITY"
