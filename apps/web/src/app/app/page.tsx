@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { buildFromSources, type StartProgress, startApp } from "@/lib/client/start";
 import { announce, useApi, useOnChange } from "@/lib/client/useApi";
 import type { ApiAppSummary } from "@/lib/rows";
+import { workspace, notifyWorkspace } from "@/lib/client/workspace";
 import { ago } from "@/lib/time";
 
 const examples = [
@@ -118,6 +119,8 @@ function Library() {
 }
 
 export default function Home() {
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => setDesktop(!!workspace()), []);
   const router = useRouter();
   const [recovered, setRecovered] = useState<StartProgress["preview"]>();
   const [progress, setProgress] = useState<StartProgress | null>(null);
@@ -184,7 +187,18 @@ export default function Home() {
         <SidebarTrigger />
       </header>
       <main className="mx-auto w-full max-w-[820px] px-4 pt-[6vh] pb-24 sm:px-8">
-        {progress ? (
+        {desktop ? (
+          <>
+            <div className="mb-10 flex flex-wrap items-center justify-between gap-5">
+              <div>
+                <h1 className="text-3xl tracking-tight">Your library</h1>
+                <p className="mt-2 text-sm text-muted-foreground">Select text or open a document, then press ⌃⌥Space.</p>
+              </div>
+              <Button onClick={() => notifyWorkspace({ type: "capture" })}>Choose sources</Button>
+            </div>
+            <Library />
+          </>
+        ) : progress ? (
           <Building
             {...progress}
             title={progress.title ?? "Your app"}

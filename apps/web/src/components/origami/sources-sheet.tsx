@@ -5,6 +5,7 @@ import { SiteIcon } from "@origami/core/kit";
 import { ArrowUpRight, Library } from "lucide-react";
 
 import { toast } from "sonner";
+import { workspace } from "@/lib/client/workspace";
 import { sourceLink } from "@/lib/sourceLink";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -14,6 +15,12 @@ import type { SourceClick } from "./sandbox-app";
 export function openWebSource(source: SourceClick) {
   const win = windowOf(source.url);
   if (win) {
+    const host = workspace();
+    if (host && win.app !== "Imported file") {
+      host.postMessage({ type: "focus", app: win.app, title: win.title, quote: source.quote, value: source.value })
+        .catch(error => toast.error(error instanceof Error ? error.message : String(error)));
+      return;
+    }
     toast(win.app + " · " + win.title, {
       description: source.quote || source.value || "Open the original window on your Mac.",
       duration: 10000,
@@ -44,7 +51,7 @@ export function SourcesSheet({ data, openSource, readAt }: { data: AppData; read
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label="Sources">
+        <Button variant="ghost" size="sm" aria-label="Sources" data-workspace-action="sources">
           <Library /> <span className="hidden sm:inline">Sources</span>
           {!!issues.length && <span title="Checks to review" className="rounded-md bg-amber-500/15 px-1.5 text-xs tabular-nums">{issues.length}</span>}
         </Button>
@@ -73,11 +80,11 @@ export function SourcesSheet({ data, openSource, readAt }: { data: AppData; read
                     {values > confirmed ? `, ${values - confirmed} not confirmed` : ""}
                   </p>
                 </div>
-                {!win && (
+                {(!win || (workspace() && win.app !== "Imported file")) && (
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`Open ${siteOf(tab.url)}`}
+                    aria-label={`Open ${win ? win.app + " · " + win.title : siteOf(tab.url)}`}
                     onClick={() => openSource({ url: tab.url, quote: null, value: null })}
                   >
                     <ArrowUpRight />

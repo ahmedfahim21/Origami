@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, call, json, whenSignedOut } from "@/lib/client/api";
 import { syncApp } from "@/lib/client/sync";
 import { changeApp } from "@/lib/client/build";
-import { appendScreen, clipForm, linkedCard, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac, type WidgetRequest } from "@/lib/notch";
+import { appendScreen, clipForm, linkedCard, inMacApp, type NotchApi, sourceMessage, toMac, type WidgetRequest, type MacDestination } from "@/lib/notch";
 import type { ApiApp, ApiAppSummary } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 import { browserClient } from "@/lib/supabase/browser";
@@ -25,7 +25,7 @@ interface Shown {
   state: Record<string, unknown>;
 }
 
-/** Capture here, open the build in the browser, and only mount completed tools on request. */
+/** Handle the Mac session, approved updates and explicit quick looks. */
 export function NotchView() {
   const [mac, setMac] = useState<boolean | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -35,29 +35,6 @@ export function NotchView() {
   latest.current = shown;
   const previous = useRef<Pick<Shown, "data" | "program"> | null>(null);
   const saveTimer = useRef<number | undefined>(undefined);
-
-  const make = useCallback(async ({ sources, goal, question }: MakeAsk) => {
-    stop.current?.abort();
-    const ctl = new AbortController();
-    stop.current = ctl;
-    previous.current = null;
-    setShown(null);
-    try {
-      const { docs, pictures, toRead } = partsOf(sources);
-      if (!docs.length && !pictures.length && !toRead.length) throw new Error("Select some readable text, a tab or a screenshot.");
-      const { ticket } = await json<{ ticket: string }>("transfer", {
-        body: { kind: "build", docs, pictures, toRead, goal, question }, signal: ctl.signal,
-      });
-      ctl.signal.throwIfAborted();
-      toMac({ type: "handoff", ticket });
-    } catch (err) {
-      if (ctl.signal.aborted) return;
-      // Being signed out has its own message, from whenSignedOut.
-      if (err instanceof ApiError && err.status === 401) return;
-      console.error("Opening the browser build failed:", err);
-      toMac({ type: "failed", message: message(err) });
-    }
-  }, []);
 
   const change = useCallback(async (request: string) => {
     const current = latest.current;
@@ -116,11 +93,11 @@ export function NotchView() {
       async widget(ticket) {
         let taken = false;
         try {
-          const request = await json<WidgetRequest>("transfer", { body: { kind: "take", ticket, purpose: "widget" } });
+          const request = await json<WidgetRequest & { destination: MacDestination }>("transfer", { body: { kind: "take", ticket, purpose: "widget" } });
           taken = true;
           const app = await json<ApiApp>("apps/" + request.appId);
           if (!app.data || !app.program) throw new Error("This app is still being built.");
-          toMac({ type: "widget", ticket, destination: request.destination ?? (request.gallery ? "checklist" : "floating"), card: linkedCard(app.id, app.title, app.data, request) });
+          toMac({ type: "widget", ticket, destination: request.destination, card: linkedCard(app.id, app.title, app.data, request) });
         } catch (err) {
           console.error("Creating the desktop widget failed", err);
           toMac({ type: "widgetFailed", ticket, message: message(err) });
@@ -185,7 +162,6 @@ export function NotchView() {
           report(err);
         }
       },
-      make: (ask) => void make(ask),
       change: (request) => void change(request),
       stop: () => stop.current?.abort(),
       reset: () => {
@@ -215,7 +191,7 @@ export function NotchView() {
     // Inside the panel, being signed out is the Mac app's to show: no redirect to /login.
     whenSignedOut(() => toMac({ type: "signedOut" }));
     void check();
-  }, [make, change]);
+  }, [change]);
 
   const cardId = shown?.id;
   const cardData = shown?.data;

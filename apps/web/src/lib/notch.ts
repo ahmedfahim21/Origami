@@ -21,7 +21,6 @@ export type ScreenSource =
 export interface MakeAsk {
   sources: ScreenSource[];
   goal: string;
-  interactive?: boolean;
   question?: string;
 }
 
@@ -156,7 +155,7 @@ export type SyncRequest = {
 };
 
 export type MacDestination = "review" | "checklist" | "floating";
-export type WidgetRequest = { destination?: MacDestination; gallery?: boolean; appId: string; title: string } & (
+export type WidgetRequest = { destination?: MacDestination; appId: string; title: string } & (
   | { items: string[]; tasks?: never }
   | { tasks: string[]; items?: never }
 );
@@ -174,7 +173,6 @@ export function widgetCard(request: WidgetRequest, data: AppData) {
 export type MacMessage =
   | { type: "widget"; destination: MacDestination; ticket: string; card: ReturnType<typeof desktopCard> }
   | { type: "widgetFailed"; ticket: string; message: string }
-  | { type: "handoff"; ticket: string }
   | { type: "card"; appId: string; card: ReturnType<typeof desktopCard> }
   | { type: "clarify"; question: string; choices: string[] }
   | { type: "preview"; rows: string[] }
@@ -221,7 +219,6 @@ export interface NotchApi {
   sync(request: SyncRequest): Promise<unknown>;
   widget(ticket: string): void;
   widgetResult(ticket: string, added: boolean): Promise<void>;
-  make(ask: MakeAsk): void;
   append(sources: ScreenSource[]): void;
   recent(): void;
   resume(id: string): void;

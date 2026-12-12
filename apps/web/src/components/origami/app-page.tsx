@@ -27,6 +27,8 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, call, json } from "@/lib/client/api";
 import { type BuildProgress, addSource, buildApp, changeApp, refreshApp } from "@/lib/client/build";
+import { shareTarget } from "@/lib/client/share";
+import { workspace, notifyWorkspace } from "@/lib/client/workspace";
 import { announce } from "@/lib/client/useApi";
 import type { ApiApp } from "@/lib/rows";
 
@@ -52,7 +54,8 @@ function ShareDialog({
   onChange: (shareId: string | null) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const link = app.shareId ? `${location.origin}/s/${app.shareId}` : null;
+  const target = shareTarget(location.origin);
+  const link = app.shareId && target.origin ? `${target.origin}/s/${app.shareId}` : null;
   async function run(method: "POST" | "DELETE") {
     setBusy(true);
     try {
@@ -78,19 +81,33 @@ function ShareDialog({
             sharing. Your personal interactions stay private.
           </DialogDescription>
         </DialogHeader>
-        {link ? (
+        {target.error && <p role="alert" className="text-sm text-destructive">{target.error}</p>}
+        {target.local && (
+          <p className="rounded-xl bg-muted p-3 text-sm">
+            This address only opens on this device. Creating a link still enables access by link on the server.
+            Use a hosted Origami address to send it to someone else.
+          </p>
+        )}
+        {app.shareId ? (
           <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Input readOnly value={link} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
-              <CopyButton value={link} variant="outline" tooltip="Copy link" />
-            </div>
+            {link && (
+              <>
+                <div className="flex items-center gap-2">
+                  <Input readOnly value={link} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
+                  <CopyButton value={link} variant="outline" tooltip="Copy link" />
+                </div>
+                <Button asChild variant="outline" size="sm">
+                  <a href={link} target="_blank" rel="noopener noreferrer">Preview as a visitor</a>
+                </Button>
+              </>
+            )}
             <Button variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={() => run("DELETE")}>
               Stop sharing
             </Button>
           </div>
         ) : (
-          <Button disabled={busy} onClick={() => run("POST")}>
-            {busy ? <LoaderCircle className="animate-spin" /> : <Link2 />} Make a link
+          <Button disabled={busy || !!target.error} onClick={() => run("POST")}>
+            {busy ? <LoaderCircle className="animate-spin" /> : <Link2 />} {target.local ? "Enable sharing and preview here" : "Make a link"}
           </Button>
         )}
       </DialogContent>
@@ -101,6 +118,8 @@ function ShareDialog({
 /** One app: built here the first time it's opened, then used, changed, refreshed and shared. */
 export function AppPage({ id }: { id: string }) {
   const router = useRouter();
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => setDesktop(!!workspace()), []);
   const [app, setApp] = useState<ApiApp | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [progress, setProgress] = useState<BuildProgress | null>(null);
@@ -115,6 +134,8 @@ export function AppPage({ id }: { id: string }) {
   const latest = useRef<ApiApp | null>(null);
   const stopper = useRef<AbortController | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingState = useRef<ApiApp["state"] | null>(null);
+  const saving = useRef<Promise<void> | null>(null);
 
   const patch = useCallback(
     async (change: Partial<Pick<ApiApp, "program" | "data" | "state" | "readAt" | "docs" | "title">>, version?: string) => {
@@ -195,6 +216,33 @@ export function AppPage({ id }: { id: string }) {
     return () => { ctl.abort(); window.removeEventListener("focus", check); window.clearInterval(timer); };
   }, [id, busy]);
 
+  // A workspace can close during the debounce. Serialize writes and let AppKit await the last one.
+  const flush = useCallback(async () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    if (saving.current) return saving.current;
+    if (!pendingState.current) return;
+    saving.current = (async () => {
+      try {
+        while (pendingState.current) {
+          const state = pendingState.current;
+          await patch({ state });
+          if (state === pendingState.current) pendingState.current = null;
+        }
+      } finally { saving.current = null; }
+    })();
+    return saving.current;
+  }, [patch]);
+
+  useEffect(() => {
+    if (!workspace()) return;
+    window.origamiFlush = flush;
+    return () => {
+      delete window.origamiFlush;
+      void flush().catch(err => toast.error("Couldn’t save changes. " + message(err)));
+    };
+  }, [flush]);
+
   /** What the user does in the app is saved a moment after they stop. */
   const save = useCallback(
     (key: string, value: unknown) => {
@@ -202,9 +250,10 @@ export function AppPage({ id }: { id: string }) {
       latest.current = { ...latest.current!, state };
       setApp(latest.current);
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => void patch({ state }).catch((err) => toast.error(`Couldn't save: ${message(err)}`)), 600);
+      pendingState.current = state;
+      saveTimer.current = setTimeout(() => void flush().catch(err => toast.error("Couldn’t save changes. " + message(err))), 600);
     },
-    [patch],
+    [flush],
   );
 
   async function change(request: string) {
@@ -277,6 +326,12 @@ export function AppPage({ id }: { id: string }) {
     router.replace("/app");
   }
 
+  useEffect(() => {
+    notifyWorkspace({ type: "state", title: app?.title ?? "Opening app",
+      busy: !!busy || (!!app && !app.program && !buildError), built: !!app?.program && !!app.data,
+      widget: !!app?.data?.items.length });
+  }, [id, app?.title, app?.program, app?.data, busy, buildError]);
+
   if (loadError) return <p className="p-8 text-sm text-destructive">{loadError}</p>;
   const built = app?.program !== null && app?.data !== null && app !== null;
   const lines = progress?.program ? progress.program.split("\n").length : 0;
@@ -299,11 +354,13 @@ export function AppPage({ id }: { id: string }) {
                 <RotateCw className={busy === "Reading the pages again" ? "animate-spin" : undefined} /> <span className="hidden sm:inline">Refresh</span>
               </Button>
             )}
-            <DesktopWidget app={app} disabled={!!busy} />
-            <SourcesSheet readAt={app.readAt} data={app.data!} openSource={openWebSource} />
-            <Button variant="outline" size="sm" onClick={() => setSharing(true)}>
-              <Share2 /> {app.shareId ? "Shared" : "Share"}
-            </Button>
+            <div className={desktop ? "hidden" : "flex items-center gap-1"}>
+              <DesktopWidget app={app} disabled={!!busy} />
+              <SourcesSheet readAt={app.readAt} data={app.data!} openSource={openWebSource} />
+              <Button variant="outline" size="sm" data-workspace-action="share" onClick={() => setSharing(true)}>
+                <Share2 /> {app.shareId ? "Shared" : "Share"}
+              </Button>
+            </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="More">
@@ -378,7 +435,7 @@ export function AppPage({ id }: { id: string }) {
             </div>}
             <Composer
               compact
-              placeholder={app.idea.suggestions?.length ? `Change it: "${app.idea.suggestions.slice(0, 2).join('", "')}"` : "Say what to change"}
+              placeholder="What would you like to change?"
               busy={busy}
               onSend={change}
             />
