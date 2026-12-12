@@ -28,8 +28,10 @@ final class NotchPanel: NSPanel {
 final class NotchShape: NSView {
     let host: NSView
     let page: NSView
-    /// Height above the page: the notch and the header.
-    var top: CGFloat = 0
+    /// Height of the header that wraps the camera.
+    var top: CGFloat = 0 {
+        didSet { page.frame = Self.pageFrame(in: bounds, top: top) }
+    }
 
     init(host: NSView, page: NSView) {
         self.host = host
@@ -51,7 +53,7 @@ final class NotchShape: NSView {
         page.frame = Self.pageFrame(in: bounds, top: top)
     }
 
-    /// Below the notch and header, above the change box.
+    /// Between the split header and the change box.
     static func pageFrame(in bounds: NSRect, top: CGFloat) -> NSRect {
         NSRect(x: 0, y: NotchLayout.changeBar, width: bounds.width, height: max(0, bounds.height - top - NotchLayout.changeBar))
     }
@@ -94,7 +96,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
         host = NSHostingView(rootView: root())
         shape = NotchShape(host: host, page: webView)
-        shape.top = geometry.notch.height + NotchLayout.header
+        shape.top = geometry.headerHeight
         panel.contentView = shape
         panel.onCancel = { [weak self] in self?.close(byKeyboard: true, why: "Esc") }
 
@@ -110,7 +112,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     }
 
     private func root() -> NotchRoot {
-        NotchRoot(model: model, notchHeight: geometry.notch.height, openSize: geometry.open.size, actions: NotchActions(
+        NotchRoot(model: model, geometry: geometry, actions: NotchActions(
             close: { [weak self] in self?.close(why: "close button") },
             closeByKey: { [weak self] in self?.close(byKeyboard: true, why: "key") },
             selectOnScreen: { [weak self] in self?.selectOnScreen() },
@@ -135,7 +137,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     private func screensChanged() {
         geometry = NotchGeometry.current()
-        shape.top = geometry.notch.height + NotchLayout.header
+        shape.top = geometry.headerHeight
         host.rootView = root()
         if isOpen { panel.setFrame(targetFrame(), display: true) }
     }

@@ -3,7 +3,6 @@ import SwiftUI
 /// Sizes the controller and the views agree on.
 enum NotchLayout {
     static let compactWidth: CGFloat = 560
-    static let header: CGFloat = 50
     static let changeBar: CGFloat = 80
 }
 
@@ -25,13 +24,11 @@ struct NotchActions {
 /// in the space `showing` leaves clear.
 struct NotchRoot: View {
     @ObservedObject var model: NotchModel
-    let notchHeight: CGFloat
-    let openSize: CGSize
+    let geometry: NotchGeometry
     let actions: NotchActions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: notchHeight)
             header
             // Each screen fades in as the panel resizes to fit it. The old one leaves at once, so the
             // panel is only ever measured with one screen in it.
@@ -42,7 +39,7 @@ struct NotchRoot: View {
             }
             .animation(Motion.contentIn, value: contentKey)
         }
-        .frame(width: expanded ? openSize.width : NotchLayout.compactWidth, height: expanded ? openSize.height : nil, alignment: .top)
+        .frame(width: panelWidth, height: expanded ? geometry.open.height : nil, alignment: .top)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .onExitCommand(perform: actions.closeByKey)
@@ -50,64 +47,93 @@ struct NotchRoot: View {
 
     private var expanded: Bool { !model.pointing && model.phase == .showing && model.account == .signedIn }
 
+    private var panelWidth: CGFloat {
+        expanded ? geometry.open.width : min(geometry.open.width, NotchLayout.compactWidth)
+    }
+
+    private var sideWidth: CGFloat { geometry.headerSideWidth(panelWidth: panelWidth) }
+
+    private var showsModes: Bool { model.canPoint && (model.pointing || model.phase == .asking) }
+
     private func mode(_ title: String, _ symbol: String, active: Bool, color: Color) -> some View {
         Button(action: actions.togglePoint) {
-            HStack(spacing: 5) { Image(systemName: symbol); Text(title) }.font(.system(size: 12)).fixedSize()
-                .padding(.horizontal, 13).frame(height: 27)
-                .foregroundStyle(active ? Color.black : Color.white.opacity(0.72))
-                .background(Capsule().fill(active ? color : .clear))
-                .contentShape(Capsule())
-        }.buttonStyle(PressStyle()).disabled(active).fixedSize()
+            HStack(spacing: 5) {
+                if sideWidth >= 170 { Image(systemName: symbol) }
+                Text(title)
+            }
+            .font(.system(size: 12)).fixedSize()
+            .frame(width: sideWidth >= 170 ? 70 : 52, height: 26)
+            .foregroundStyle(active ? Color.black : Color.white.opacity(0.8))
+            .background(Capsule().fill(active ? color : .white.opacity(0.10)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle()).disabled(active)
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
-            Ori(flavor: flavor ?? .lemon, mood: oriMood, size: 19).rotationEffect(.degrees(-9))
-            Text(expanded ? (model.ideaTitle ?? "Origami") : "Origami")
-                .font(.system(size: 14, design: .rounded)).lineLimit(1)
-            Spacer()
-            if !model.pointing && model.phase == .asking && !model.adding && !model.recent.isEmpty {
-                Menu {
-                    ForEach(model.recent) { app in
-                        Button(app.title) { model.resume(app) }
-                    }
-                } label: {
-                    Image(systemName: "clock.arrow.circlepath").accessibilityLabel("Recent apps")
+        HStack(spacing: 0) {
+            HStack(spacing: 5) {
+                Ori(flavor: flavor ?? .lemon, mood: oriMood, size: 18).rotationEffect(.degrees(-9))
+                if !showsModes || sideWidth >= 157 {
+                    Text(expanded ? (model.ideaTitle ?? "Origami") : "Origami")
+                        .font(.system(size: 13, design: .rounded)).lineLimit(1).truncationMode(.middle)
                 }
-                .menuStyle(.borderlessButton).fixedSize().font(.system(size: 11))
-                .disabled(model.readingScreen || model.talk != .idle)
-            }
-            if expanded && model.appId != nil {
-                if model.canUndo {
-                    HeaderButton(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo).disabled(model.changing)
-                }
-                HeaderButton(symbol: "plus.rectangle.on.rectangle", label: "Add from screen", action: actions.addFromScreen)
-                    .disabled(model.changing || model.talk != .idle)
-            }
-            if expanded || (isFailed && !model.pointing) {
-                HeaderButton(symbol: "plus", label: "New", action: actions.newApp).disabled(model.changing || model.talk != .idle)
-            }
-            if model.account == .signedIn || model.pointing {
-                HeaderButton(symbol: model.pinned ? "pin.fill" : "pin", label: nil) { model.pinned.toggle() }
-                    .accessibilityLabel(model.pinned ? "Unpin" : "Pin")
-                    .help(model.pinned ? "Close when you click away" : "Keep open while you work in other apps")
-            }
-            if expanded && model.appId != nil {
-                HeaderButton(symbol: "arrow.up.right.square", label: "Open on web", action: model.openInOrigami)
-            }
-            HeaderButton(symbol: "xmark", label: nil, action: actions.close).help("Close (Esc)")
-        }
-        .padding(.horizontal, 14)
-        .frame(height: NotchLayout.header)
-        .overlay {
-            if model.canPoint && (model.pointing || model.phase == .asking) {
-                HStack(spacing: 2) {
+                Spacer(minLength: 0)
+                if showsModes {
                     mode("Make", "sparkles", active: !model.pointing, color: Flavor.lavender.color)
+                        .help("Make an app from your screen")
+                } else if expanded && model.appId != nil && model.canUndo {
+                    HeaderButton(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
+                        .fixedSize().disabled(model.changing)
+                }
+            }
+            .padding(.leading, 15)
+            .frame(width: sideWidth)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 2) {
+                if showsModes {
                     mode("Point", "scope", active: model.pointing, color: Flavor.mint.color)
                         .help("Find text in visible windows (\(Config.pointLabel))")
-                }.padding(3).background(Capsule().fill(.white.opacity(0.10)))
+                }
+                Spacer(minLength: 0)
+                if model.account == .signedIn && !model.pointing && model.phase == .asking && !model.adding && !model.recent.isEmpty {
+                    Menu {
+                        ForEach(model.recent) { app in
+                            Button(app.title) { model.resume(app) }
+                        }
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath").accessibilityLabel("Recent apps")
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 26)
+                    .help("Recent apps")
+                    .disabled(model.readingScreen || model.talk != .idle)
+                }
+                if expanded && model.appId != nil {
+                    HeaderButton(symbol: "plus.rectangle.on.rectangle", label: sideWidth >= 245 ? "Add from screen" : nil, action: actions.addFromScreen)
+                        .accessibilityLabel("Add from screen").help("Add from screen")
+                        .disabled(model.changing || model.talk != .idle)
+                }
+                if expanded || (isFailed && !model.pointing) {
+                    HeaderButton(symbol: "plus", label: "New", action: actions.newApp).disabled(model.changing || model.talk != .idle)
+                }
+                if expanded && model.appId != nil {
+                    HeaderButton(symbol: "arrow.up.right.square", label: nil, action: model.openInOrigami)
+                        .accessibilityLabel("Open on web").help("Open on web")
+                }
+                if model.account == .signedIn || model.pointing {
+                    HeaderButton(symbol: model.pinned ? "pin.fill" : "pin", label: nil) { model.pinned.toggle() }
+                        .accessibilityLabel(model.pinned ? "Unpin" : "Pin")
+                        .help(model.pinned ? "Close when you click away" : "Keep open while you work in other apps")
+                }
+                HeaderButton(symbol: "xmark", label: nil, action: actions.close)
+                    .accessibilityLabel("Close").help("Close (Esc)")
             }
+            .padding(.trailing, 9)
+            .frame(width: sideWidth)
         }
+        .frame(width: panelWidth, height: geometry.headerHeight)
     }
 
     /// Which screen is showing; a change fades the new one in.

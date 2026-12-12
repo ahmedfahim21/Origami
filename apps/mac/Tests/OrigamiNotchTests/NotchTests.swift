@@ -11,12 +11,21 @@ import Testing
     @Test func findsTheNotchBetweenTheMenuBarAreas() {
         let g = NotchGeometry.compute(screenFrame: frame, visibleFrame: visible, topInset: 32, leftArea: NSRect(x: 0, y: 950, width: 663.5, height: 32), rightArea: NSRect(x: 848.5, y: 950, width: 663.5, height: 32))
         #expect(g.notch == NSRect(x: 663.5, y: 950, width: 185, height: 32))
+        #expect(g.headerHeight == 42)
+        for width in [NotchLayout.compactWidth, g.open.width] {
+            let frame = g.frame(for: NSSize(width: width, height: g.headerHeight))
+            let side = g.headerSideWidth(panelWidth: width)
+            #expect(frame.minX + side == g.notch.minX - 8)
+            #expect(frame.maxX - side == g.notch.maxX + 8)
+        }
         #expect(g.open == NSRect(x: 366, y: 362, width: 780, height: 620))
     }
 
     @Test func usesAStripUnderTheMenuBarWithoutANotch() {
         let g = NotchGeometry.compute(screenFrame: NSRect(x: 0, y: 0, width: 2560, height: 1440), visibleFrame: NSRect(x: 0, y: 0, width: 2560, height: 1415), topInset: 0, leftArea: nil, rightArea: nil)
         #expect(g.notch == NSRect(x: 1180, y: 1415, width: 200, height: 25))
+        #expect(g.headerSideWidth(panelWidth: 560) == 278)
+        #expect(g.headerHeight == 42)
         #expect(g.open.maxY == 1440)
         #expect(g.open.midX == 1280)
     }
@@ -59,21 +68,23 @@ import Testing
 
 @Suite struct ShapeTests {
     @Test func putsThePageBetweenTheHeaderAndTheChangeBox() {
-        let r = NotchShape.pageFrame(in: NSRect(x: 0, y: 0, width: 780, height: 620), top: 72)
-        #expect(r == NSRect(x: 0, y: NotchLayout.changeBar, width: 780, height: 620 - 72 - NotchLayout.changeBar))
+        let r = NotchShape.pageFrame(in: NSRect(x: 0, y: 0, width: 780, height: 620), top: 42)
+        #expect(r == NSRect(x: 0, y: NotchLayout.changeBar, width: 780, height: 620 - 42 - NotchLayout.changeBar))
     }
 
     @Test func neverGivesThePageANegativeHeight() {
-        #expect(NotchShape.pageFrame(in: NSRect(x: 0, y: 0, width: 185, height: 32), top: 72).height == 0)
+        #expect(NotchShape.pageFrame(in: NSRect(x: 0, y: 0, width: 185, height: 32), top: 42).height == 0)
     }
 
     @Test func laysOutBothLayersWhenResized() {
         let host = NSView(), page = NSView()
         let shape = NotchShape(host: host, page: page)
-        shape.top = 72
+        shape.top = 42
         shape.setFrameSize(NSSize(width: 780, height: 620))
         #expect(host.frame == NSRect(x: 0, y: 0, width: 780, height: 620))
-        #expect(page.frame == NotchShape.pageFrame(in: shape.bounds, top: 72))
+        #expect(page.frame == NotchShape.pageFrame(in: shape.bounds, top: 42))
+        shape.top = 48
+        #expect(page.frame == NotchShape.pageFrame(in: shape.bounds, top: 48))
     }
 
     @Test func hangsAPanelOfAnySizeFromTheNotch() {
@@ -295,11 +306,29 @@ import Testing
         for search in [nil, WindowSearch(query: "Zen")] {
             model.point = search
             model.point?.receive(context())
-            let root = NotchRoot(model: model, notchHeight: 32, openSize: NotchGeometry.openSize, actions: actions)
+            let geometry = NotchGeometry(notch: NSRect(x: 0, y: 0, width: 185, height: 32), open: NSRect(origin: .zero, size: NotchGeometry.openSize), hasCameraCutout: true)
+            let root = NotchRoot(model: model, geometry: geometry, actions: actions)
             let size = NSHostingView(rootView: root).fittingSize
             #expect(size.width == NotchLayout.compactWidth)
             #expect(size.height > 140 && size.height < 500)
         }
+    }
+
+    @Test func offlinePanelUsesOneHeaderRowWithOrWithoutACamera() {
+        let model = NotchModel()
+        model.account = .unreachable("Start it with pnpm dev, then try again.")
+        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, togglePoint: {}, find: { _ in }, refreshPoint: {})
+        let sizes = [0, 185, 230].map { width in
+            let geometry = NotchGeometry(
+                notch: NSRect(x: 0, y: 0, width: CGFloat(width), height: width == 0 ? 25 : 32),
+                open: NSRect(origin: .zero, size: NotchGeometry.openSize),
+                hasCameraCutout: width > 0
+            )
+            let root = NotchRoot(model: model, geometry: geometry, actions: actions)
+            return NSHostingView(rootView: root).fittingSize
+        }
+        #expect(sizes[0].width == NotchLayout.compactWidth)
+        #expect(sizes[0] == sizes[1] && sizes[1] == sizes[2])
     }
 
     @Test func togglesOnlyTheOneClicked() {
