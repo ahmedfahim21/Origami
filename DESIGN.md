@@ -8,7 +8,7 @@ Five states, nothing else.
 
 1. **Hidden.** Just the notch. It never opens on hover; that would open by accident while you work.
 2. **Ask** (560 pt wide).
-   - One input line. Hold ⌃⌥ and talk (the words appear live), release to send, or type.
+   - One input line. Hold ⌃⌥ alone and talk (a level meter moves while it listens), let go and it's heard and made, or type. Speech goes to Sarvam's Saaras through Origami's server, so English mixed into Hindi or Tamil stays as said. ⌃⌥Space and ⌃⌥X still win: a shortcut during the hold is never talk.
    - Under it, chips for what it will use: the front window, your selection, or an area dragged with ⌃⌥X.
    - One suggested app in muted text ("Compare these 4 laptops"). Return accepts it.
 3. **Building.** The panel grows to full size at once and fills in honestly:
@@ -21,8 +21,8 @@ Five states, nothing else.
    - A thin bar above holds the title, Pin (stays open when you click away), Open full window and Share.
    - One line below takes changes, by voice or text.
 5. **Pointing.**
-   - Hovering a value in the app highlights the real place on screen it came from, when that window is visible. Clicking brings the window forward at that spot.
-   - A spoken question ("which is lightest?") highlights the answer in the app and its source on screen.
+   - Clicking a value that came from a window on this Mac brings that window forward and rings the value in it, with Ori at the ring's corner, for 2.4 s. It's found through Accessibility, value first, then its quote. If it's gone, the notch says so.
+   - Not built yet: hovering to point without clicking, and a spoken question ("which is lightest?") pointing at the answer.
    - Clicky points to help you click; Origami points to prove where a number came from.
 
 Shortcuts: ⌃⌥Space opens and closes instantly; ⌃⌥X selects an area. Esc closes. Keyboard-opened states never animate. Other openings grow out of the notch with a strong ease-out, and with Reduce Motion they only fade.
@@ -77,6 +77,7 @@ The model writes each app as one React file, built from the component catalog in
 | 2026-12-12 | Ink on paper with ice-cream flavours and Ori the folded-paper mascot replace the orange | Matches Spatial Agents' look; colour belongs to the apps, not the chrome |
 | 2026-12-12 | Pointing at the screen proves provenance | Beats Clicky's pointing by tying it to trust in the numbers |
 | 2026-12-12 | No hover-to-open | Opening by accident while working costs more than a keypress |
+| 2026-12-12 | Voice goes through Sarvam (Saaras v4, code-mix), not Apple's recogniser | Indian users mix languages in one sentence; the key stays on the server |
 | 2026-12-12 | Slower, better output is acceptable | The output moment is the product |### Motion (Emil Kowalski's rules, for the site, the notch and every generated app)
 - Animate only for orientation, feedback or continuity. When in doubt, don't.
 - Ease-out (cubic-bezier(0.23, 1, 0.32, 1)) to enter and exit, ease-in-out (cubic-bezier(0.77, 0, 0.175, 1)) to move, never ease-in. Springs with bounce 0.
@@ -101,4 +102,5 @@ The model writes each app as one React file, built from the component catalog in
 | 2026-12-12 | Ink on paper with ice-cream flavours and Ori the folded-paper mascot replace the orange | Matches Spatial Agents' look; colour belongs to the apps, not the chrome |
 | 2026-12-12 | Pointing at the screen proves provenance | Beats Clicky's pointing by tying it to trust in the numbers |
 | 2026-12-12 | No hover-to-open | Opening by accident while working costs more than a keypress |
+| 2026-12-12 | Voice goes through Sarvam (Saaras v4, code-mix), not Apple's recogniser | Indian users mix languages in one sentence; the key stays on the server |
 | 2026-12-12 | Slower, better output is acceptable | The output moment is the product |
