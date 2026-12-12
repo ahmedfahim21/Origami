@@ -130,6 +130,27 @@ final class NotchModel: ObservableObject {
         didSet { if oldValue != appId { card = nil } }
     }
     @Published private(set) var card: DesktopCard?
+    private var widgetTickets = Set<String>()
+
+    static func widgetTicket(_ url: URL) -> String? {
+        guard url.scheme == "origami-widget", url.host == "add", url.query == nil, url.fragment == nil,
+              url.user == nil, url.password == nil, url.port == nil, url.pathComponents.count == 2,
+              UUID(uuidString: url.lastPathComponent) != nil else { return nil }
+        return url.lastPathComponent
+    }
+
+    func requestWidget(_ ticket: String) {
+        guard UUID(uuidString: ticket) != nil, widgetTickets.insert(ticket).inserted else { return }
+        callPage("window.origami.widget(ticket)", ["ticket": ticket])
+    }
+
+    var widgetError: (String) -> Void = { message in
+        let alert = NSAlert()
+        alert.messageText = "Couldn’t add this widget"
+        alert.informativeText = message
+        alert.runModal()
+    }
+
     var showCard: (DesktopCard) -> Void = { CardWindows.shared.show($0) }
 
     var selectedChecklist: DesktopCard? {
@@ -459,16 +480,30 @@ final class NotchModel: ObservableObject {
             startOver()
             sources = []
             openURL(url)
-        case "card":
-            guard let id = body["appId"] as? String, id == appId, account == .signedIn else { return }
+        case "widgetFailed":
+            guard let ticket = body["ticket"] as? String, widgetTickets.remove(ticket) != nil else { return }
+            widgetError(body["message"] as? String ?? "Sign in with the same account and try again.")
+        case "card", "widget":
+            let addingWidget = type == "widget"
+            if addingWidget {
+                guard let ticket = body["ticket"] as? String, widgetTickets.remove(ticket) != nil, account == .signedIn else { return }
+            } else {
+                guard let id = body["appId"] as? String, id == appId, account == .signedIn else { return }
+            }
             do {
                 guard let payload = body["card"] as? [String: Any], JSONSerialization.isValidJSONObject(payload) else {
                     throw CocoaError(.coderReadCorrupt)
                 }
                 let json = try JSONSerialization.data(withJSONObject: payload)
                 let snapshot = try JSONDecoder().decode(DesktopCard.self, from: json)
-                card = (1...96).contains(snapshot.rows.count) ? snapshot : nil
+                guard (1...96).contains(snapshot.rows.count) else { throw CocoaError(.coderReadCorrupt) }
+                if addingWidget { showCard(snapshot) } else { card = snapshot }
             } catch {
+                if addingWidget {
+                    log("Origami: invalid widget: \(error)")
+                    widgetError("The selected items couldn’t be displayed.")
+                    return
+                }
                 card = nil
                 log("Origami: invalid desktop card: \(error)")
                 notice = "Couldn’t read the desktop card."

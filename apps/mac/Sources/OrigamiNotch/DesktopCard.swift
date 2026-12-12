@@ -84,11 +84,19 @@ struct DesktopCard: Decodable, Equatable {
             panel?.level = pinned ? .floating : .normal
         }))
         panel.minSize = NSSize(width: 322, height: 238)
-        panel.center()
-        if panels.isEmpty { cascade = NSPoint(x: panel.frame.minX, y: panel.frame.maxY) }
-        cascade = panel.cascadeTopLeft(from: cascade)
+        let area = NSScreen.main?.visibleFrame ?? panel.screen?.visibleFrame ?? panel.frame
+        let origin = NSPoint(x: area.maxX - panel.frame.width - 18, y: area.maxY - 18)
+        if panels.isEmpty || cascade.y - panel.frame.height < area.minY { cascade = origin }
+        panel.setFrameTopLeftPoint(cascade)
+        cascade = NSPoint(x: max(area.minX, cascade.x - 24), y: cascade.y - 32)
         panels.append(panel)
-        panel.makeKeyAndOrderFront(nil)
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { animation in
+            animation.duration = Motion.reduceMotion ? 0 : Motion.openDuration
+            animation.timingFunction = Motion.easeOut
+            panel.animator().alphaValue = 1
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -129,6 +137,17 @@ struct CardView: View {
                 } label: { Image(systemName: floating ? "pin.fill" : "pin") }
                     .help(floating ? "Stop floating above other windows" : "Keep on top")
                     .accessibilityLabel(floating ? "Unpin" : "Pin")
+                if done.count < card.rows.count {
+                    Menu {
+                        Button("Copy list for Apple’s widget gallery") {
+                            NSPasteboard.general.clearContents()
+                            message = NSPasteboard.general.setString(card.remaining(done).text, forType: .string)
+                                ? "In Edit Widgets, add Origami Checklist. Edit its List to paste." : "Couldn’t copy the list."
+                        }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 23)
+                    .accessibilityLabel("More options")
+                }
                 ShareLink(item: card.summary(done)) { Image(systemName: "square.and.arrow.up") }
                     .help("Share a text summary")
             }.buttonStyle(.borderless).frame(height: 18)
@@ -165,20 +184,9 @@ struct CardView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 }
             }
-            Divider()
-            HStack {
-                if !done.isEmpty {
-                    Button("Reset") { done.removeAll(); message = nil }.buttonStyle(.borderless)
-                }
-                Spacer()
-                if done.count < card.rows.count {
-                    Button("Copy for Widget", systemImage: "square.on.square") {
-                        NSPasteboard.general.clearContents()
-                        message = NSPasteboard.general.setString(card.remaining(done).text, forType: .string)
-                            ? "Paste into Edit Widget → List." : "Couldn’t copy the list."
-                    }.help("Copy remaining item names for the Origami checklist widget")
-                }
-            }.controlSize(.small)
+            if !done.isEmpty {
+                Button("Reset checklist") { done.removeAll(); message = nil }.buttonStyle(.borderless).controlSize(.small)
+            }
             if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(.horizontal, 18).padding(.top, 7).padding(.bottom, 14)

@@ -4,6 +4,27 @@ import Testing
 @testable import OrigamiNotch
 
 @Suite struct DesktopCardTests {
+    @MainActor @Test func onlyARequestedMacWidgetCanOpenAMatchingCard() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        let ticket = UUID().uuidString
+        #expect(NotchModel.widgetTicket(URL(string: "origami-widget://add/" + ticket)!) == ticket)
+        #expect(NotchModel.widgetTicket(URL(string: "origami-widget://add/other")!) == nil)
+        #expect(NotchModel.widgetTicket(URL(string: "origami://session/" + ticket)!) == nil)
+        #expect(NotchModel.widgetTicket(URL(string: "origami-widget://add/" + ticket + "?title=ignore")!) == nil)
+        var cards: [DesktopCard] = []
+        model.showCard = { cards.append($0) }
+        let body: [String: Any] = ["type": "widget", "ticket": ticket,
+            "card": ["title": "Prep", "kind": "plan", "rows": [["name": "Study graphs", "details": []]] as [[String:Any]]] as [String:Any]]
+        model.handle(body)
+        #expect(cards.isEmpty)
+        model.requestWidget(ticket)
+        model.handle(body)
+        model.handle(body)
+        #expect(cards == [try DesktopCard.checklist("Study graphs", title: "Prep")])
+        #expect(model.card == nil && model.phase == .asking)
+    }
+
     @Test func selectedTextMakesAnOfflineChecklist() throws {
         let card = try DesktopCard.checklist("• Book train\r\n- [ ] Check in\n\n2. Pack\n₹1,200", title: " Travel ")
         #expect(card == DesktopCard(title: "Travel", kind: .plan, rows: ["Book train", "Check in", "Pack", "₹1,200"].map { .init(name: $0, details: []) }))

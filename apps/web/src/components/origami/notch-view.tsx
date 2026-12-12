@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, call, json, whenSignedOut } from "@/lib/client/api";
 import { changeApp } from "@/lib/client/build";
-import { appendScreen, clipForm, desktopCard, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac } from "@/lib/notch";
+import { appendScreen, clipForm, desktopCard, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac, type WidgetRequest, widgetCard } from "@/lib/notch";
 import type { ApiApp, ApiAppSummary } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 import { browserClient } from "@/lib/supabase/browser";
@@ -98,6 +98,17 @@ export function NotchView() {
       toMac({ type: "failed", message: message(err) });
     };
     const api: NotchApi = {
+      async widget(ticket) {
+        try {
+          const request = await json<WidgetRequest>("transfer", { body: { kind: "take", ticket, purpose: "widget" } });
+          const app = await json<ApiApp>("apps/" + request.appId);
+          if (!app.data || !app.program) throw new Error("This app is still being built.");
+          toMac({ type: "widget", ticket, card: widgetCard(request, app.data) });
+        } catch (err) {
+          console.error("Creating the desktop widget failed", err);
+          toMac({ type: "widgetFailed", ticket, message: message(err) });
+        }
+      },
       recent() {
         json<{ apps: ApiAppSummary[] }>("apps")
           .then(({ apps }) =>

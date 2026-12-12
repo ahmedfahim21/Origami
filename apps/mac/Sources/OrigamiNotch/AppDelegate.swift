@@ -10,10 +10,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hotKeyProblems: [String] = []
     private var progress: AnyCancellable?
     private var statusItem: NSStatusItem!
+    private var pendingWidgets: [String] = []
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard let ticket = NotchModel.widgetTicket(url) else { continue }
+            if let notch { notch.model.requestWidget(ticket) }
+            else { pendingWidgets.append(ticket) }
+        }
+    }
+
     private var talkKeys: TalkKeys!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         notch = NotchController()
+        for ticket in pendingWidgets { notch.model.requestWidget(ticket) }
+        pendingWidgets.removeAll()
         NSApp.servicesProvider = self
         talkKeys = TalkKeys { [weak self] in self?.notch.talk($0) }
         // A shortcut starts with the same two keys as talking: it wins, and the hold isn't talk.

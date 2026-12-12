@@ -2,7 +2,7 @@
 
 import "./maps";
 import { siteOf, windowOf } from "@origami/core";
-import { Link2, LoaderCircle, MoreHorizontal, Plus, RotateCw, Share2, Sparkles, Trash2 } from "lucide-react";
+import { PanelsTopLeft, Link2, LoaderCircle, MoreHorizontal, Plus, RotateCw, Share2, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -97,6 +97,68 @@ function ShareDialog({
 }
 
 /** One app: built here the first time it's opened, then used, changed, refreshed and shared. */
+function DesktopWidget({ app, disabled }: { app: ApiApp; disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [items, setItems] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2), []);
+  const data = app.data;
+  if (!mac || !data?.items.length) return null;
+
+  async function add() {
+    setSending(true);
+    try {
+      const { ticket } = await json<{ ticket: string }>("transfer", { body: { kind: "widget", appId: app.id, title: title.trim(), items } });
+      window.location.assign("origami-widget://add/" + ticket);
+      setOpen(false);
+      toast("Open Origami when prompted", { description: "If nothing opens, launch the latest Origami Mac app and sign in with this account." });
+    } catch (err) {
+      toast.error(message(err));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return <>
+    <Button variant="outline" size="sm" disabled={disabled} aria-label="Create desktop widget" onClick={() => {
+      setTitle(app.title.slice(0, 100));
+      setItems(data.items.map(item => item.id));
+      setOpen(true);
+    }}>
+      <PanelsTopLeft /> <span className="hidden sm:inline">Widget</span>
+    </Button>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Make a desktop widget</DialogTitle>
+          <DialogDescription>Choose the source items for a {data.idea.kind === "plan" ? "checklist" : data.idea.kind === "learn" ? "study deck" : "comparison"}. This snapshot runs in Origami for Mac. Changes stay on this Mac.</DialogDescription>
+        </DialogHeader>
+        <label className="space-y-2 text-sm">Widget name
+          <Input value={title} maxLength={100} onChange={e => setTitle(e.target.value)} />
+        </label>
+        <div className="flex items-center justify-between text-sm">
+          <span>{items.length} of {data.items.length} selected</span>
+          <Button size="sm" variant="ghost" onClick={() => setItems(items.length === data.items.length ? [] : data.items.map(i => i.id))}>
+            {items.length === data.items.length ? "Clear" : "Select all"}
+          </Button>
+        </div>
+        <div className="max-h-[38vh] divide-y overflow-auto rounded-xl border">
+          {data.items.map(item => <label key={item.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+            <input type="checkbox" className="size-4 shrink-0" checked={items.includes(item.id)}
+              onChange={e => setItems(e.target.checked ? [...items, item.id] : items.filter(id => id !== item.id))} />
+            {item.name}
+          </label>)}
+        </div>
+        <Button disabled={sending || !items.length || !title.trim()} onClick={add}>
+          {sending ? <LoaderCircle className="animate-spin" /> : <PanelsTopLeft />} Add to Mac desktop
+        </Button>
+      </DialogContent>
+    </Dialog>
+  </>;
+}
+
 export function AppPage({ id }: { id: string }) {
   const router = useRouter();
   const [app, setApp] = useState<ApiApp | null>(null);
@@ -252,6 +314,7 @@ export function AppPage({ id }: { id: string }) {
                 <RotateCw className={busy === "Reading the pages again" ? "animate-spin" : undefined} /> <span className="hidden sm:inline">Refresh</span>
               </Button>
             )}
+            <DesktopWidget app={app} disabled={!!busy} />
             <SourcesSheet data={app.data!} openSource={openWebSource} />
             <Button variant="outline" size="sm" onClick={() => setSharing(true)}>
               <Share2 /> {app.shareId ? "Shared" : "Share"}
