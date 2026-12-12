@@ -108,7 +108,7 @@ export function NotchView() {
           taken = true;
           const app = await json<ApiApp>("apps/" + request.appId);
           if (!app.data || !app.program) throw new Error("This app is still being built.");
-          toMac({ type: "widget", ticket, card: widgetCard(request, app.data) });
+          toMac({ type: "widget", ticket, gallery: request.gallery === true, card: widgetCard(request, app.data) });
         } catch (err) {
           console.error("Creating the desktop widget failed", err);
           toMac({ type: "widgetFailed", ticket, message: message(err) });

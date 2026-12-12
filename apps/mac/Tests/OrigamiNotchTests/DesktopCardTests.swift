@@ -36,6 +36,18 @@ import Testing
         model.requestWidget(ticket)
         model.handle(body)
         #expect(delivered == [true, false])
+        var copies: [WidgetList] = []
+        model.confirmWidgetCopy = { copies.append($0); return true }
+        model.showCard = { _ in Issue.record("Gallery transfer opened a window"); return false }
+        var gallery = body
+        gallery["gallery"] = true
+        model.handle(gallery)
+        #expect(copies.isEmpty)
+        model.requestWidget(ticket)
+        model.handle(gallery)
+        model.handle(gallery)
+        #expect(copies == [WidgetList(title: "Prep", items: ["Study graphs"])])
+        #expect(delivered == [true, false, true])
     }
 
     @Test func widgetImportIsExplicitAndNumbersRowsCannotInjectFormulas() throws {

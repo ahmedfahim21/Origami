@@ -151,6 +151,17 @@ final class NotchModel: ObservableObject {
         alert.runModal()
     }
 
+    var confirmWidgetCopy: (WidgetList) -> Bool = { list in
+        // A custom URL alone must never replace the clipboard.
+        let alert = NSAlert()
+        alert.messageText = "Copy for Widget?"
+        alert.informativeText = "\(list.title) · \(list.items.count) items\nThis replaces your clipboard. Click Import list on Origami Checklist to use it."
+        alert.addButton(withTitle: "Copy for Widget")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        return WidgetExport.copy(list)
+    }
     var showCard: (DesktopCard) -> Bool = { CardWindows.shared.show($0, fromAccount: true) }
 
     @Published var widgetDraft: WidgetDraft?
@@ -554,7 +565,10 @@ final class NotchModel: ObservableObject {
                 let snapshot = try JSONDecoder().decode(DesktopCard.self, from: json)
                 guard (1...96).contains(snapshot.rows.count) else { throw CocoaError(.coderReadCorrupt) }
                 if let ticket, type == "widget" {
-                    callPage("await window.origami.widgetResult(ticket, added)", ["ticket": ticket, "added": showCard(snapshot)])
+                    let delivered = body["gallery"] as? Bool == true
+                        ? confirmWidgetCopy(snapshot.remaining(snapshot.initiallyDone))
+                        : showCard(snapshot)
+                    callPage("await window.origami.widgetResult(ticket, added)", ["ticket": ticket, "added": delivered])
                 } else { card = snapshot }
             } catch {
                 if let ticket, type == "widget" {
