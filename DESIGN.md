@@ -29,9 +29,9 @@ Shortcuts: ⌃⌥Space opens and closes instantly; ⌃⌥X selects an area. Esc 
 
 ## The web app
 
-- **Library:** your apps as a grid of live previews.
-- **App view:** the app, with a sources panel that opens on the right when you click a value and scrolls to the quote, highlighted. Share link.
-- **New app:** one input that takes a prompt or links.
+- **New app:** the home page is one box. Say what you want and Origami finds the pages (Claude's web search); paste links and it uses those instead, with the rest of the text as the goal. Then it reads them and makes the app in one stream, the same path as the notch, with Ori folding and each source ticking off. No ideas to pick from. A failure keeps what you typed and says why.
+- **Library:** under the box, your apps as cards in their flavour, newest first; the sidebar lists them too. Not yet: live previews in the cards.
+- **App view:** the app, with a Sources panel listing each page and how many values came from it. Share link.
 
 ## Generated apps
 
@@ -78,6 +78,7 @@ The model writes each app as one React file, built from the component catalog in
 | 2026-12-12 | Pointing at the screen proves provenance | Beats Clicky's pointing by tying it to trust in the numbers |
 | 2026-12-12 | No hover-to-open | Opening by accident while working costs more than a keypress |
 | 2026-12-12 | Voice goes through Sarvam (Saaras v4, code-mix), not Apple's recogniser | Indian users mix languages in one sentence; the key stays on the server |
+| 2026-12-12 | The web goes straight from one box to an app; the task conversation and idea picking are gone | Five steps before anything appeared was what made it feel slow and flat |
 | 2026-12-12 | Slower, better output is acceptable | The output moment is the product |### Motion (Emil Kowalski's rules, for the site, the notch and every generated app)
 - Animate only for orientation, feedback or continuity. When in doubt, don't.
 - Ease-out (cubic-bezier(0.23, 1, 0.32, 1)) to enter and exit, ease-in-out (cubic-bezier(0.77, 0, 0.175, 1)) to move, never ease-in. Springs with bounce 0.
@@ -103,4 +104,5 @@ The model writes each app as one React file, built from the component catalog in
 | 2026-12-12 | Pointing at the screen proves provenance | Beats Clicky's pointing by tying it to trust in the numbers |
 | 2026-12-12 | No hover-to-open | Opening by accident while working costs more than a keypress |
 | 2026-12-12 | Voice goes through Sarvam (Saaras v4, code-mix), not Apple's recogniser | Indian users mix languages in one sentence; the key stays on the server |
+| 2026-12-12 | The web goes straight from one box to an app; the task conversation and idea picking are gone | Five steps before anything appeared was what made it feel slow and flat |
 | 2026-12-12 | Slower, better output is acceptable | The output moment is the product |
