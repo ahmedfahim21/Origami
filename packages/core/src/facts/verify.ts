@@ -54,7 +54,7 @@ export function says(source: string, text: string): boolean {
   if (contains(from, claim)) return true;
   const available = numbersIn(source);
   const numbers = numbersIn(text);
-  if (!numbers.every((n) => available.some((a) => close(a, n)))) return false;
+  if (!numbers.every((n) => available.some((a) => Math.abs(a - n) <= Number.EPSILON * Math.max(1, n)))) return false;
   const wanted = words(text);
   if (wanted.length === 0) return numbers.length > 0;
   const have = new Set(words(source));
@@ -77,7 +77,7 @@ export interface Claim {
 /** A claim checked against the tab's blocks. A wrong citation is repaired when another block says it. */
 export function verifyClaim(claim: Claim, blocks: Block[]): Fact {
   const byId = new Map(blocks.map((b) => [b.id, b]));
-  const cited = claim.blocks.map((id) => byId.get(id)).filter((b): b is Block => b !== undefined);
+  const cited = [...new Set(claim.blocks)].map((id) => byId.get(id)).filter((b): b is Block => b !== undefined);
   let source: Block[] | null = cited.length > 0 && says(cited.map((b) => b.text).join(" "), claim.text) ? cited : null;
   // A bare number turns up by chance all over a page, so it has to be where it was cited.
   if (!source && words(claim.text).length > 0) {
@@ -89,7 +89,7 @@ export function verifyClaim(claim: Claim, blocks: Block[]): Fact {
     text: claim.text,
     num: confirmed && claim.num !== null && numberFits(claim.num, claim.text) ? claim.num : null,
     blockIds: source ? source.map((b) => b.id) : [],
-    quote: source ? source[0]!.text : null,
+    quote: source ? source.map((block) => block.text).join(" ").slice(0, 5000) : null,
     confirmed,
   };
 }

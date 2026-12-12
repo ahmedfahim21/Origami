@@ -23,9 +23,6 @@ const data = buildAppData(idea, tabs, [
   { tabId: "t2", name: "Zen", facts: { price: fact("₹84,990", 84990, "t2.1") } },
 ]);
 
-const GOOD = 'root = App("Pick", [rank, take])\nrank = Ranker(["i1", "i2"], [c])\nc = Criterion("price", 5)\ntake = Take("Get i2.", ["i2"])';
-const BAD = 'root = App("Pick", [table])\ntable = CompareTable(["i7"], ["price"])';
-
 const calls: ChatRequest[] = [];
 /** Replies in order; a stream comes out in two chunks. */
 const fakes = (...replies: (string | Error)[]): Deps => {
@@ -66,6 +63,13 @@ describe("parseIdeas", () => {
 
 describe("extractItems", () => {
   const reply = (text: string, num: number | null) => JSON.stringify({ items: [{ name: " Air ", facts: [{ field: "price", text, num, blocks: ["t1.1"] }] }] });
+  it("prefers verified duplicates and drops empty items", async () => {
+    const facts = ["₹12", "₹99,900"].map((text) => ({ field: "price", text, num: 99900, blocks: ["t1.1"] }));
+    const items = [{name: "Air", facts}, {name: "", facts}, {name: "Empty", facts: []}];
+    expect(await extractItems(tabs[0]!, idea, { deps: fakes(JSON.stringify({items})) })).toEqual([
+      { tabId: "t1", name: "Air", facts: { price: { text: "₹99,900", num: 99900, blockIds: ["t1.1"], quote: "Price ₹99,900", confirmed: true } } },
+    ]);
+  });
   it("returns checked facts", async () => {
     expect(await extractItems(tabs[0]!, idea, { deps: fakes(reply("₹99,900", 99900)) })).toEqual([
       { tabId: "t1", name: "Air", facts: { price: { text: "₹99,900", num: 99900, blockIds: ["t1.1"], quote: "Price ₹99,900", confirmed: true } } },

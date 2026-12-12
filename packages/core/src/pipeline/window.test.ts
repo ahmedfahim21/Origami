@@ -34,6 +34,13 @@ describe("readText", () => {
       ],
     });
   });
+  it("retains repeated prices, single digits and long unpunctuated text", () => {
+    const text = "z".repeat(7000);
+    const blocks = readText(["First", "₹120", "2", "Second", "₹120", "2", text], tab).blocks;
+    expect(blocks.slice(0,6).map((b) => b.text)).toEqual(["First", "₹120", "2", "Second", "₹120", "2"]);
+    expect(blocks.slice(6).map((b) => b.text).join("")).toBe(text);
+    expect(blocks.every((b) => b.text.length <= 500)).toBe(true);
+  });
   it("stops at the size cap", () => {
     expect(readText(["aaaa", "bbbb", "cccc"], tab, { maxChars: 9 }).blocks.map((b) => b.text)).toEqual(["aaaa", "bbbb"]);
   });

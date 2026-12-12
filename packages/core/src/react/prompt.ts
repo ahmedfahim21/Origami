@@ -43,6 +43,7 @@ export function writeSystem(catalog: string): string {
 - Read everything from "origami": const { idea, fields, items } = useApp(). Never type a fact, price, rating, date or name from the data into the code; the data is shown below only so you know its shape and scale.
 - Show every value a person reads with <Fact item={item} field="key" />, which links to its source. Compute with num(item, key) and handle null (the page didn't say): show "Not listed" in muted text and leave it out of scores rather than guessing.
 - Any opinion or verdict you write must be derived in code from the data (e.g. the top of a computed ranking), or phrased as a suggestion. Don't claim things the data doesn't say. Explain how scores are calculated. Only compare equivalent units, scopes and periods. Show uncertainty when data is missing.
+- For a budget control derive its min, max, step and default from the current items. Format computed amounts at runtime. Never include literal currency amounts, even in hints, labels, comments, examples or empty states.
 - Fields marked better: higher/lower tell you which direction is good when scoring.
 
 # Code rules

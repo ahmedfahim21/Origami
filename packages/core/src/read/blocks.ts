@@ -35,7 +35,8 @@ function pieces(text: string): string[] {
     } else current = current ? `${current} ${sentence}` : sentence;
   }
   if (current) out.push(current);
-  return out;
+  // Long pasted rows, logs and OCR can have no sentence separators at all.
+  return out.flatMap((part) => part.match(/.{1,500}/gu) ?? []);
 }
 
 /** A page's machine-readable data (schema.org), as "path: value" lines. Shops put price and rating here. */
@@ -160,13 +161,15 @@ export function readBlocks(doc: Document, tabId: string, { maxChars = 48_000, is
 /** A page from plain text, such as a window's text read through macOS accessibility: one block per line. */
 export function readText(lines: string[], tab: { id: string; url: string; title: string }, { maxChars = 48_000 } = {}): TabDoc {
   const blocks: Block[] = [];
-  const seen = new Set<string>();
   let total = 0;
+  let previous = "";
   for (const line of lines) {
-    for (const piece of pieces(line.replace(/\s+/g, " ").trim())) {
-      if (piece.length < 2 || seen.has(piece)) continue;
-      if (total + piece.length > maxChars) return { ...tab, blocks };
-      seen.add(piece);
+    const row = clean(line);
+    if (row === previous && /\p{L}/u.test(row)) continue;
+    previous = row;
+    for (const piece of pieces(row)) {
+      if (!piece || (piece.length === 1 && !/\p{N}/u.test(piece))) continue;
+      if (total + piece.length > maxChars || blocks.length === 4000) return { ...tab, blocks };
       total += piece.length;
       blocks.push({ id: `${tab.id}.${blocks.length + 1}`, text: piece });
     }
