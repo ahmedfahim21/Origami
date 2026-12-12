@@ -397,7 +397,11 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
                 self.open(reading: false)
             case .failure(let failure):
                 log("Origami: \(failure)")
-                self.alert("Couldn't use what you selected", failure.description)
+                if case .notAllowed = failure {
+                    ScreenAccess.showSetup()
+                } else {
+                    self.alert("Couldn't use what you selected", failure.description)
+                }
                 if wasOpen { self.open(reading: false) }
             }
         }

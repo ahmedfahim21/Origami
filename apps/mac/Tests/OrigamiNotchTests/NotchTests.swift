@@ -122,6 +122,28 @@ import Testing
     }
 }
 
+@Suite struct ScreenAccessTests {
+    @Test func grantedAccessSkipsTheSystemDialog() {
+        #expect(ScreenAccess.request(check: { true }, prompt: { Issue.record("Unexpected prompt"); return false }))
+    }
+
+    @Test func requestsBeforeOpeningSettingsAndAcceptsImmediateConsent() {
+        var calls = [String]()
+        let granted = ScreenAccess.request(check: { calls.append("check"); return false },
+                                           prompt: { calls.append("prompt"); return true })
+        #expect(granted)
+        #expect(calls == ["check", "prompt"])
+    }
+
+    @Test(arguments: [true, false]) func rechecksAfterTheSystemPrompt(allowed: Bool) {
+        var calls = [String]()
+        let granted = ScreenAccess.request(check: { calls.append("check"); return calls.count > 1 && allowed },
+                                           prompt: { calls.append("prompt"); return false })
+        #expect(granted == allowed)
+        #expect(calls == ["check", "prompt", "check"])
+    }
+}
+
 @Suite struct ReadingOrderTests {
     @Test func readsTopToBottomThenLeftToRight() {
         // Vision's boxes: y grows upward, so the top line has the largest y.

@@ -2,6 +2,42 @@ import AppKit
 import ScreenCaptureKit
 import Vision
 
+/// Both the menu and the picker ask macOS from the running application bundle.
+/// A consent dialog can finish after the first call, so recheck before each capture.
+enum ScreenAccess {
+    static func request(check: () -> Bool = CGPreflightScreenCaptureAccess,
+                        prompt: () -> Bool = CGRequestScreenCaptureAccess) -> Bool {
+        check() || prompt() || check()
+    }
+
+    @MainActor static func showSetup() {
+        let bundle = Bundle.main.bundleURL
+        log("Origami: Screen Recording is unavailable for \(bundle.path)")
+        let alert = NSAlert()
+        alert.messageText = "Allow screen capture for Origami"
+        alert.informativeText = """
+        In Privacy & Security → Screen & System Audio Recording, turn on Origami. If it’s missing, click + and select this copy of Origami.app.
+
+        \(bundle.path)
+
+        Quit and reopen Origami if macOS asks. Origami captures the area you select without system audio.
+        """
+        alert.addButton(withTitle: "Open Settings")
+        alert.addButton(withTitle: "Show in Finder")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            if !NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) {
+                log("Origami: unable to open Screen Recording settings")
+                NSWorkspace.shared.activateFileViewerSelecting([bundle])
+            }
+        case .alertSecondButtonReturn:
+            NSWorkspace.shared.activateFileViewerSelecting([bundle])
+        default: break
+        }
+    }
+}
+
 /// Something the person boxed on screen: a picture of it, and its text read on this Mac.
 struct Shot {
     let id = UUID()
@@ -41,11 +77,7 @@ final class RegionPicker {
 
     /// Shows the crosshair on every screen. `done` gets nil when the person cancels with Esc or a click.
     func pick(done: @escaping (Result<Shot, Failure>?) -> Void) {
-        guard CGPreflightScreenCaptureAccess() else {
-            // Shows macOS's own prompt the first time; the permission applies after a relaunch.
-            CGRequestScreenCaptureAccess()
-            return done(.failure(.notAllowed))
-        }
+        guard ScreenAccess.request() else { return done(.failure(.notAllowed)) }
         self.done = done
         overlays = NSScreen.screens.map { screen in
             let w = SelectionWindow(screen: screen) { [weak self] rect in self?.finish(rect: rect, on: screen) }
@@ -86,6 +118,7 @@ final class RegionPicker {
             config.width = Int(rect.width * scale)
             config.height = Int(rect.height * scale)
             config.showsCursor = false
+            config.capturesAudio = false
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
             let app = appUnder(point: NSPoint(x: rect.midX, y: rect.midY)) ?? "Screen"
             return .success(Shot(app: app, image: image, png: png(of: image, maxSide: Shot.maxSide), lines: recognise(image)))

@@ -111,7 +111,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         if !AXIsProcessTrusted() { add(menu, "Allow Reading Windows…", #selector(openAccessibilitySettings)) }
-        if !CGPreflightScreenCaptureAccess() { add(menu, "Allow Seeing Selections…", #selector(openScreenRecordingSettings)) }
+        if !CGPreflightScreenCaptureAccess() {
+            add(menu, "Allow Screen Capture…", #selector(requestScreenCapture))
+            add(menu, "Show Origami in Finder", #selector(revealApp))
+        }
         if notch.model.account == .signedOut { add(menu, "Sign In…", #selector(signIn)) }
         add(menu, "Reload", #selector(reload), key: "r")
         menu.addItem(.separator())
@@ -134,7 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
 
-    @objc private func openScreenRecordingSettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+    @objc private func requestScreenCapture() {
+        NSApp.activate()
+        if !ScreenAccess.request() { ScreenAccess.showSetup() }
+    }
+
+    @objc private func revealApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 }
