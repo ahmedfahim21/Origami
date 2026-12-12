@@ -398,6 +398,8 @@ describe("POST /api/make", () => {
     expect(claudeBody.model).toBe("claude-haiku-5-5");
     expect(claudeBody.messages[0]!.content[0]!.type).toBe("image");
     const made = got.find((e) => e.type === "data")!.data!;
+    expect(got[0]).toEqual({ type: "pictures", docs: [{ id: "p1", url: "origami-window://app/Preview/Picture%20from%20Preview", title: "Picture from Preview", blocks: [{ id: "p1.1", text: "Air laptop" }, { id: "p1.2", text: "Price ₹99,900" }] }] });
+    expect(got.map((e) => e.type)).toEqual(["pictures", "idea", "found", "data", "delta", "done"]);
     expect(made.tabs).toEqual([{ id: "p1", url: "origami-window://app/Preview/Picture%20from%20Preview", title: "Picture from Preview" }]);
     expect(made.items[0]!.facts.price!.confirmed).toBe(true);
     expect(got.at(-1)!.type).toBe("done");

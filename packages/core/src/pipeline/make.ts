@@ -15,6 +15,8 @@ import { ideasSchema, parseIdeas, toJsonSchema } from "./schemas";
  */
 
 export type MakeEvent =
+  /** Pictures turned into pages before anything else, so the caller has every page the app is made from. */
+  | { type: "pictures"; docs: TabDoc[] }
   | { type: "idea"; idea: Idea }
   /** One source has been read for the idea; `error` if reading it failed, which doesn't stop the rest. */
   | { type: "found"; tabId: string; count: number; error?: string }

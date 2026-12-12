@@ -41,11 +41,19 @@ export async function json<T>(path: string, init?: Parameters<typeof call>[1]): 
 /** One JSON value per line, as they arrive. */
 export async function* lines<T>(res: Response): AsyncGenerator<T> {
   if (!res.body) throw new Error("Origami's server sent nothing back.");
+  // A reader loop, not `for await`: Safari and the Mac app's WebKit can't iterate a stream.
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
-  for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
-    buffer += chunk;
-    const parts = buffer.split("\n");
-    buffer = parts.pop()!;
-    for (const line of parts) if (line) yield JSON.parse(line) as T;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const parts = buffer.split("\n");
+      buffer = parts.pop()!;
+      for (const line of parts) if (line) yield JSON.parse(line) as T;
+    }
+  } finally {
+    reader.releaseLock();
   }
 }

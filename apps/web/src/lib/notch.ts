@@ -2,90 +2,85 @@ import { readText, type TabDoc, windowUrl } from "@origami/core";
 
 /**
  * The Mac notch app and its page. The app reads what's on screen when the person asks
- * (through macOS accessibility and the browsers' own scripting) and hands it to this page,
- * which builds the app through this site's API.
+ * (accessibility, the browsers' own scripting, and boxes they drag over the screen), shows
+ * it natively, and hands what they chose to this page, which makes the app through this
+ * site's API and shows it.
  */
 
-/** A window's text, read through accessibility. */
-export interface DesktopWindow {
-  app: string;
-  title: string;
-  lines: string[];
-  /** The window the person was in when they asked. */
-  front: boolean;
+/** Something on screen the person chose to make an app from. `id` is the Mac app's, echoed back in progress. */
+export type ScreenSource =
+  /** A window's text, read through accessibility. */
+  | { id: string; kind: "window"; app: string; title: string; lines: string[] }
+  /** Text selected in an app. */
+  | { id: string; kind: "selection"; app: string; text: string }
+  /** A browser tab, read on the server like any web page (so public pages only). */
+  | { id: string; kind: "tab"; app: string; url: string; title: string }
+  /** A box dragged over the screen: its text, recognised on the Mac, and the picture, PNG as base64. */
+  | { id: string; kind: "shot"; app: string; lines: string[]; png: string };
+
+export interface MakeAsk {
+  sources: ScreenSource[];
+  goal: string;
 }
 
-/** A browser tab, read on the server like any web page. */
-export interface BrowserTab {
-  app: string;
-  url: string;
-  title: string;
+/** Most sources an app is made from (the make route takes 12 pages and 4 pictures). */
+export const MAX_PAGES = 12;
+export const MAX_PICTURES = 4;
+/** Below this much recognised text, a box is sent as a picture for the server to describe. */
+const PICTURE_BELOW_CHARS = 60;
+
+export interface MakeParts {
+  docs: TabDoc[];
+  pictures: { tabId: string; app: string; png: string }[];
+  toRead: { id: string; url: string }[];
+  /** Page id (t1…) to the Mac's source id, to report progress on the right chip. */
+  keys: Record<string, string>;
 }
 
-export interface DesktopContext {
-  windows: DesktopWindow[];
-  tabs: BrowserTab[];
-  /** Text selected in the front app, if any. */
-  selection: string | null;
-  /** What couldn't be read, and why: a permission not granted, an app that didn't answer. */
-  problems: string[];
-}
-
-/** One thing that will be read, shown to the person before anything is sent. */
-export interface ContextSource {
-  key: string;
-  kind: "window" | "tab" | "selection";
-  app: string;
-  title: string;
-}
-
-/** Most windows read at once, and most pages an app is made from (the ideas route takes 12). */
-const MAX_WINDOWS = 4;
-const MAX_TABS = 8;
-export const MAX_SOURCES = 12;
-
-export function sourcesOf(ctx: DesktopContext): ContextSource[] {
-  const front = ctx.windows.find((w) => w.front);
-  const out: ContextSource[] = [];
-  if (ctx.selection?.trim()) out.push({ key: "selection", kind: "selection", app: front?.app ?? "Selection", title: "Selected text" });
-  for (const w of ctx.windows.filter((w) => w.lines.length > 0).slice(0, MAX_WINDOWS)) {
-    out.push({ key: `window:${w.app}:${w.title}`, kind: "window", app: w.app, title: w.title || w.app });
-  }
-  for (const t of ctx.tabs.filter((t) => /^https?:/.test(t.url)).slice(0, MAX_TABS)) {
-    out.push({ key: `tab:${t.url}`, kind: "tab", app: t.app, title: t.title || t.url });
-  }
-  return out.slice(0, MAX_SOURCES);
-}
-
-/**
- * The pages an app is made from: windows and the selection become pages here, numbered t1, t2…;
- * tabs are left for the server to read (it fetches public pages only). `skip` holds the keys of
- * sources the person turned off.
- */
-export function pagesOf(ctx: DesktopContext, skip: ReadonlySet<string>): { docs: TabDoc[]; toRead: { id: string; url: string }[] } {
-  const keep = sourcesOf(ctx).filter((s) => !skip.has(s.key));
-  const docs: TabDoc[] = [];
-  const toRead: { id: string; url: string }[] = [];
+/** What to send: pages made here, pictures to describe, tabs for the server to read. Numbered t1, t2… in the order given. */
+export function partsOf(sources: ScreenSource[]): MakeParts {
+  const out: MakeParts = { docs: [], pictures: [], toRead: [], keys: {} };
   let n = 0;
-  for (const s of keep) {
-    const id = `t${++n}`;
-    if (s.kind === "selection") {
-      docs.push(readText(ctx.selection!.split("\n"), { id, url: windowUrl(s.app, "Selected text"), title: `Selected in ${s.app}` }));
-    } else if (s.kind === "window") {
-      const w = ctx.windows.find((w) => `window:${w.app}:${w.title}` === s.key)!;
-      docs.push(readText(w.lines, { id, url: windowUrl(w.app, w.title), title: w.title || w.app }));
+  for (const s of sources) {
+    const id = `t${n + 1}`;
+    let used = true;
+    if (s.kind === "window") {
+      const doc = readText(s.lines, { id, url: windowUrl(s.app, s.title), title: s.title || s.app });
+      if (doc.blocks.length) out.docs.push(doc);
+      else used = false;
+    } else if (s.kind === "selection") {
+      const doc = readText(s.text.split("\n"), { id, url: windowUrl(s.app, "Selected text"), title: `Selected in ${s.app}` });
+      if (doc.blocks.length) out.docs.push(doc);
+      else used = false;
+    } else if (s.kind === "tab") {
+      if (/^https?:\/\//.test(s.url)) out.toRead.push({ id, url: s.url });
+      else used = false;
+    } else if (s.lines.join(" ").length < PICTURE_BELOW_CHARS) {
+      if (out.pictures.length < MAX_PICTURES) out.pictures.push({ tabId: id, app: s.app, png: s.png });
+      else used = false;
     } else {
-      toRead.push({ id, url: s.key.slice("tab:".length) });
+      out.docs.push(readText(s.lines, { id, url: windowUrl(s.app, `Selection in ${s.app}`), title: `Selection in ${s.app}` }));
     }
+    if (!used) continue;
+    out.keys[id] = s.id;
+    if (++n >= MAX_PAGES) break;
   }
-  return { docs: docs.filter((d) => d.blocks.length > 0), toRead };
+  return out;
 }
 
-/** Messages to the Mac app. */
+/** Messages to the Mac app, which shows progress natively until the app itself starts to appear. */
 export type MacMessage =
-  | { type: "ready" }
-  | { type: "signin" }
-  | { type: "close" }
+  | { type: "ready"; signedIn: boolean }
+  | { type: "signedOut" }
+  | { type: "stage"; text: string }
+  | { type: "idea"; title: string }
+  /** `key` is the Mac's source id. */
+  | { type: "source"; key: string; state: "reading" | "done" | "failed"; note?: string }
+  /** The app has started to appear: time to show the page. */
+  | { type: "showing" }
+  | { type: "built"; appId: string; title: string; suggestions: string[] }
+  | { type: "changed" }
+  | { type: "failed"; message: string }
   | { type: "open"; url: string }
   | { type: "focus"; app: string; title: string };
 
@@ -107,7 +102,9 @@ export function toMac(message: MacMessage) {
 
 /** What the Mac app calls on this page. */
 export interface NotchApi {
-  /** null while the app is still reading the screen. */
-  capture(ctx: DesktopContext | null): void;
+  make(ask: MakeAsk): void;
+  change(request: string): void;
+  stop(): void;
+  reset(): void;
   session(tokens: { accessToken: string; refreshToken: string }): Promise<void>;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { type AppData, buildAppData, type ComposeEvent, type FoundItem, type Idea, refreshTab, siteOf, type TabDoc, withPictures } from "@origami/core";
+import { type AppData, buildAppData, type ComposeEvent, type FoundItem, type Idea, type MakeEvent, refreshTab, siteOf, type TabDoc, withPictures } from "@origami/core";
 
 import { call, json, lines } from "./api";
 
@@ -132,4 +132,47 @@ export async function refreshApp(data: AppData): Promise<RefreshResult> {
   }
   const changed = next.items.flatMap((i) => Object.values(i.facts)).filter((f) => f.was !== undefined).length;
   return { data: next, changed, problems };
+}
+
+export interface MakeBody {
+  docs: TabDoc[];
+  pictures: { tabId: string; app: string; png: string }[];
+  goal?: string;
+  about?: string;
+}
+
+export interface MakeHandlers {
+  idea(idea: Idea): void;
+  found(tabId: string, count: number, error?: string): void;
+  /** The facts are in; the app is about to be written. */
+  data(data: AppData): void;
+  /** The app so far, while it's first written (a repair isn't shown half-done). */
+  program(text: string): void;
+}
+
+/** Everything in one request (the Mac notch's path): the idea, each page as it's read, then the app as it's written. */
+export async function makeApp(body: MakeBody, on: MakeHandlers, signal: AbortSignal): Promise<{ idea: Idea; data: AppData; program: string; docs: TabDoc[] }> {
+  const docs = [...body.docs];
+  let idea: Idea | null = null;
+  let data: AppData | null = null;
+  let text = "";
+  let repairing = false;
+  const res = await call("make", { body, signal });
+  for await (const e of lines<MakeEvent>(res)) {
+    if (e.type === "pictures") docs.push(...e.docs);
+    else if (e.type === "idea") on.idea((idea = e.idea));
+    else if (e.type === "found") on.found(e.tabId, e.count, e.error);
+    else if (e.type === "data") on.data((data = e.data));
+    else if (e.type === "repairing") repairing = true;
+    else if (e.type === "delta") {
+      if (repairing) continue;
+      text += e.text;
+      on.program(text);
+    } else if (e.type === "error") throw new Error(e.message);
+    else if (e.type === "done") {
+      if (!idea || !data) throw new Error("Origami's server finished the app without saying what it was made from.");
+      return { idea, data, program: e.program, docs: docs.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })) };
+    }
+  }
+  throw new Error("Origami's server stopped before the app was finished.");
 }

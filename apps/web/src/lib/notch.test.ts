@@ -2,50 +2,39 @@ import { windowUrl } from "@origami/core";
 import { describe, expect, it } from "vitest";
 
 import { macCallback } from "./macConnect";
-import { type DesktopContext, pagesOf, sourcesOf } from "./notch";
+import { partsOf, type ScreenSource } from "./notch";
 
-const ctx: DesktopContext = {
-  selection: "Battery: 18 h\nPrice: ₹89,990",
-  windows: [
-    { app: "Preview", title: "specs.pdf", lines: ["Zen 13", "Battery 18 h"], front: true },
-    { app: "Notes", title: "Shortlist", lines: ["Zen 13 or Aero 14"], front: false },
-    { app: "Finder", title: "Downloads", lines: [], front: false },
-  ],
-  tabs: [
-    { app: "Google Chrome", url: "https://example.com/aero", title: "Aero 14 review" },
-    { app: "Safari", url: "file:///Users/me/secret.html", title: "local file" },
-  ],
-  problems: [],
-};
+const sources: ScreenSource[] = [
+  { id: "s1", kind: "selection", app: "Preview", text: "Battery: 18 h\nPrice: ₹89,990" },
+  { id: "w1", kind: "window", app: "Preview", title: "specs.pdf", lines: ["Zen 13", "Battery 18 h"] },
+  { id: "w2", kind: "window", app: "Finder", title: "Downloads", lines: [] },
+  { id: "b1", kind: "tab", app: "Google Chrome", url: "https://example.com/aero", title: "Aero 14 review" },
+  { id: "b2", kind: "tab", app: "Safari", url: "file:///Users/me/secret.html", title: "local file" },
+  { id: "x1", kind: "shot", app: "Numbers", lines: ["Model", "Price", "Zen 13", "₹89,990", "Aero 14", "₹1,04,990", "Forge 16", "₹1,49,990"], png: "AAAA" },
+  { id: "x2", kind: "shot", app: "Photos", lines: ["Q3"], png: "iVBORw0KGgo=" },
+];
 
-describe("sourcesOf", () => {
-  it("lists the selection, windows with text, and web tabs, in that order, leaving out empty windows and non-web tabs", () => {
-    expect(sourcesOf(ctx)).toEqual([
-      { key: "selection", kind: "selection", app: "Preview", title: "Selected text" },
-      { key: "window:Preview:specs.pdf", kind: "window", app: "Preview", title: "specs.pdf" },
-      { key: "window:Notes:Shortlist", kind: "window", app: "Notes", title: "Shortlist" },
-      { key: "tab:https://example.com/aero", kind: "tab", app: "Google Chrome", title: "Aero 14 review" },
+describe("partsOf", () => {
+  it("makes pages here, leaves web tabs for the server and sends boxes with little text as pictures, numbered in order", () => {
+    const parts = partsOf(sources);
+    expect(parts.docs.map((d) => [d.id, d.url, d.title, d.blocks.map((b) => b.text)])).toEqual([
+      ["t1", windowUrl("Preview", "Selected text"), "Selected in Preview", ["Battery: 18 h", "Price: ₹89,990"]],
+      ["t2", windowUrl("Preview", "specs.pdf"), "specs.pdf", ["Zen 13", "Battery 18 h"]],
+      ["t4", windowUrl("Numbers", "Selection in Numbers"), "Selection in Numbers", ["Model", "Price", "Zen 13", "₹89,990", "Aero 14", "₹1,04,990", "Forge 16", "₹1,49,990"]],
     ]);
+    expect(parts.toRead).toEqual([{ id: "t3", url: "https://example.com/aero" }]);
+    expect(parts.pictures).toEqual([{ tabId: "t5", app: "Photos", png: "iVBORw0KGgo=" }]);
+    // An empty window and a file:// tab are left out, and don't use up a number.
+    expect(parts.keys).toEqual({ t1: "s1", t2: "w1", t3: "b1", t4: "x1", t5: "x2" });
   });
-});
 
-describe("pagesOf", () => {
-  it("makes pages of the selection and windows, and leaves web tabs for the server to read", () => {
-    const { docs, toRead } = pagesOf(ctx, new Set());
-    expect(docs).toEqual([
-      { id: "t1", url: windowUrl("Preview", "Selected text"), title: "Selected in Preview", blocks: [{ id: "t1.1", text: "Battery: 18 h" }, { id: "t1.2", text: "Price: ₹89,990" }] },
-      { id: "t2", url: windowUrl("Preview", "specs.pdf"), title: "specs.pdf", blocks: [{ id: "t2.1", text: "Zen 13" }, { id: "t2.2", text: "Battery 18 h" }] },
-      { id: "t3", url: windowUrl("Notes", "Shortlist"), title: "Shortlist", blocks: [{ id: "t3.1", text: "Zen 13 or Aero 14" }] },
-    ]);
-    expect(toRead).toEqual([{ id: "t4", url: "https://example.com/aero" }]);
-  });
-  it("leaves out what the person turned off, numbering the rest from t1", () => {
-    const { docs, toRead } = pagesOf(ctx, new Set(["selection", "window:Notes:Shortlist"]));
-    expect(docs.map((d) => [d.id, d.title])).toEqual([["t1", "specs.pdf"]]);
-    expect(toRead).toEqual([{ id: "t2", url: "https://example.com/aero" }]);
-  });
-  it("sends nothing when everything is off", () => {
-    expect(pagesOf(ctx, new Set(sourcesOf(ctx).map((s) => s.key)))).toEqual({ docs: [], toRead: [] });
+  it("stops at 12 pages and 4 pictures", () => {
+    const many: ScreenSource[] = Array.from({ length: 20 }, (_, i) => ({ id: `w${i}`, kind: "window", app: "Notes", title: `n${i}`, lines: [`note ${i}`] }));
+    expect(partsOf(many).docs).toHaveLength(12);
+    const pics: ScreenSource[] = Array.from({ length: 6 }, (_, i) => ({ id: `x${i}`, kind: "shot", app: "Photos", lines: [], png: "AAAA" }));
+    const parts = partsOf(pics);
+    expect(parts.pictures.map((p) => p.tabId)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(Object.values(parts.keys)).toEqual(["x0", "x1", "x2", "x3"]);
   });
 });
 
