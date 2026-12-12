@@ -202,9 +202,7 @@ final class NotchModel: ObservableObject {
     func beginWidget() {
         guard canStartWidget else { return }
         if included.count == 1, case .file(let file) = included[0].kind {
-            var draft = WidgetDraft(text: file.table ?? file.lines.joined(separator: "\n"), title: file.name)
-            if file.table != nil { draft.format = .table }
-            widgetDraft = draft
+            widgetDraft = WidgetDraft(file: file)
         } else if let selected = selectedWidget {
             widgetDraft = selected
         } else if !readingScreen, included.count == 1, case .window(let title, let lines) = included[0].kind {

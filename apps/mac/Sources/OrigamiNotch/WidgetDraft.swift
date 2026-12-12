@@ -34,6 +34,17 @@ struct WidgetDraft: Identifiable, Equatable {
     var text: String
     var format: Format
     var loading: Bool
+    private var importedTable: [String] = []
+    private var originalName = ""
+
+    init(file: FileSource) {
+        self.init(text: file.table ?? file.lines.joined(separator: "\n"), title: file.name)
+        if let table = file.table {
+            format = .table
+            importedTable = Self.lines(table)
+            originalName = file.name
+        }
+    }
 
     init(text: String = "", title: String = "", loading: Bool = false) {
         self.title = title
@@ -83,8 +94,16 @@ struct WidgetDraft: Identifiable, Equatable {
         }
         let rows = try table.dropFirst().enumerated().map { i, cells -> DesktopCard.Row in
             guard cells.count == headers.count, !cells[0].isEmpty else { throw InputError.invalidRow(i + 2) }
-            let details = cells.indices.dropFirst().compactMap { j -> DesktopCard.Detail? in
+            var details = cells.indices.dropFirst().compactMap { j -> DesktopCard.Detail? in
                 cells[j].isEmpty ? nil : .init(label: headers[j], value: cells[j])
+            }
+            // Cite the original filename even if the card is renamed. A changed
+            // heading or row can no longer substantiate the imported values.
+            if importedTable.first == lines.first, importedTable.indices.contains(i + 1),
+               importedTable[i + 1] == lines[i + 1] {
+                var label = "Source"
+                while headers.contains(label) { label = "File " + label }
+                details.append(.init(label: label, value: "\(originalName) · Row \(i + 2)"))
             }
             return .init(name: cells[0], details: details)
         }
