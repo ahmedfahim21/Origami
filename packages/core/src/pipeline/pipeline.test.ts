@@ -224,6 +224,9 @@ it("requires a surface on the wire and preserves only usable OpenUI instructions
   const schema = JSON.stringify(toJsonSchema(ideasSchema));
   expect(schema).toMatch(/"required":\[[^\]]*"suggestions","surface"\]/);
   const surface = 'root = Workspace("compare", "price")';
-  expect(parseIdeas({ ideas: [{ ...idea, surface }] })).toEqual([{ ...idea, surface }]);
+  for (const value of [surface, 'Workspace("compare", "price")', 'root=Workspace("compare","price")']) {
+    expect(parseIdeas({ ideas: [{ ...idea, surface: value }] })).toEqual([{ ...idea, surface }]);
+  }
+  expect(parseIdeas({ ideas: [{ ...idea, surface: surface + "\ncall = Run()" }] })).toEqual([idea]);
   expect(parseIdeas({ ideas: [{ ...idea, surface: 'root = Workspace("compare", "unknown")' }] })).toEqual([idea]);
 });
