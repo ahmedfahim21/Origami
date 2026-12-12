@@ -18,6 +18,15 @@ import Testing
         #expect(list.key == WidgetList(text: list.text).key)
     }
 
+    @Test func preservesCheckedRowsAndCopiesOnlyRemainingTasks() throws {
+        let card = try DesktopCard.checklist("- [x] Book train\n- [ ] Pack\n☑ Book hotel\n✓ Charge phone\n1. [X] Pack\n☐ Keys\n[Email] Sam\n1.2 kg", title: "Trip")
+        #expect(card.rows.map(\.name) == ["Book train", "Pack", "Book hotel", "Charge phone", "Pack", "Keys", "[Email] Sam", "1.2 kg"])
+        #expect(card.initiallyDone == [0, 2, 3, 4])
+        #expect(card.remaining(card.initiallyDone).text == "Trip :: Pack | Keys | [Email] Sam | 1.2 kg")
+        #expect(card.summary(card.initiallyDone) == "Trip\n☑ Book train\n☐ Pack\n☑ Book hotel\n☑ Charge phone\n☑ Pack\n☐ Keys\n☐ [Email] Sam\n☐ 1.2 kg")
+        #expect(throws: DesktopCard.InputError.empty) { try DesktopCard.checklist("- [x]\n☐") }
+    }
+
     @Test func handlesEmptyOversizedAndPastedLists() {
         #expect(throws: DesktopCard.InputError.empty) { try DesktopCard.checklist(" \n") }
         #expect(throws: DesktopCard.InputError.tooLong) { try DesktopCard.checklist(String(repeating: "x\n", count: 97)) }

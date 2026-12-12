@@ -13,6 +13,9 @@ struct DesktopCard: Decodable, Equatable {
     let title: String
     let kind: Kind
     let rows: [Row]
+    // Imported completion belongs to the local card. A page message cannot set it.
+    private(set) var initiallyDone: Set<Int> = []
+    private enum CodingKeys: CodingKey { case title, kind, rows }
 
     enum InputError: LocalizedError {
         case empty, tooLong
@@ -26,15 +29,24 @@ struct DesktopCard: Decodable, Equatable {
 
     static func checklist(_ text: String, title: String = "Checklist") throws -> DesktopCard {
         guard text.utf16.count <= 32_000 else { throw InputError.tooLong }
-        let rows = text.split(whereSeparator: \.isNewline).compactMap { line -> Row? in
-            let name = String(line).trimmingCharacters(in: .whitespaces)
-                .replacingOccurrences(of: #"^(?:[-*•☐]\s+|\d+[.)]\s+)?(?:\[ \]\s+)?"#, with: "", options: .regularExpression)
-            return name.isEmpty ? nil : Row(name: name, details: [])
+        var rows: [Row] = []
+        var checked: Set<Int> = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            let item = line.trimmingCharacters(in: .whitespaces)
+            let prefix = item.prefixMatch(of: #/(?:(?:[-*•]|\d+[.)])\s+)?(?:([☐☑✓✔]|\[[ xX]\])(?:\s+|$))?/#)
+            let name = String(item[(prefix?.range.upperBound ?? item.startIndex)...])
+            guard !name.isEmpty else { continue }
+            guard rows.count < 96 else { throw InputError.tooLong }
+            if let marker = prefix?.output.1, marker != "[ ]", marker != "☐" {
+                checked.insert(rows.count)
+            }
+            rows.append(Row(name: name, details: []))
         }
         guard !rows.isEmpty else { throw InputError.empty }
-        guard rows.count <= 96 else { throw InputError.tooLong }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return DesktopCard(title: trimmed.isEmpty ? "Checklist" : trimmed, kind: .plan, rows: rows)
+        var card = DesktopCard(title: trimmed.isEmpty ? "Checklist" : trimmed, kind: .plan, rows: rows)
+        card.initiallyDone = checked
+        return card
     }
 
     func remaining(_ done: Set<Int>) -> WidgetList {
@@ -96,10 +108,16 @@ struct CardView: View {
     let card: DesktopCard
     let setFloating: (Bool) -> Void
     @State private var floating = true
-    @State private var done: Set<Int> = []
+    @State private var done: Set<Int>
     @State private var index = 0
     @State private var revealed = false
     @State private var message: String?
+
+    init(card: DesktopCard, setFloating: @escaping (Bool) -> Void) {
+        self.card = card
+        self.setFloating = setFloating
+        _done = State(initialValue: card.initiallyDone)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -166,6 +184,7 @@ struct CardView: View {
         .padding(.horizontal, 18).padding(.top, 7).padding(.bottom, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.regularMaterial)
+        .onChange(of: done) { message = nil }
     }
 
     private func details(_ row: DesktopCard.Row) -> some View {
