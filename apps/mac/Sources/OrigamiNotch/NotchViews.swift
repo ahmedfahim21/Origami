@@ -103,8 +103,16 @@ struct NotchRoot: View {
                 }
                 if model.widgetDraft == nil && model.account == .signedIn && !model.pointing && model.phase == .asking && !model.adding && !model.recent.isEmpty && (sideWidth >= 188 || !model.included.isEmpty) {
                     Menu {
+                        if model.recent.contains(where: { !$0.pending }) {
+                            Menu("Preview in notch") {
+                                ForEach(model.recent.filter { !$0.pending }) { app in
+                                    Button(app.title) { model.previewInNotch(app) }
+                                }
+                            }
+                            Divider()
+                        }
                         ForEach(model.recent) { app in
-                            Button(app.pending ? "Finish in browser · " + app.title : app.title) { model.resume(app) }
+                            Button(app.pending ? "Finish · " + app.title : app.title) { model.resume(app) }
                         }
                     } label: {
                         Image(systemName: "clock.arrow.circlepath").accessibilityLabel("Recent apps")
@@ -133,7 +141,7 @@ struct NotchRoot: View {
                 }
                 if expanded && model.appId != nil {
                     HeaderButton(symbol: "arrow.up.right.square", label: nil, action: model.openInOrigami)
-                        .accessibilityLabel("Open on web").help("Open on web")
+                        .accessibilityLabel("Open workspace").help("Open workspace")
                 }
                 if model.account == .signedIn || model.pointing {
                     HeaderButton(symbol: model.pinned ? "pin.fill" : "pin", label: nil) { model.pinned.toggle() }
@@ -430,8 +438,8 @@ private struct AskView: View {
                             .foregroundStyle(.white, model.canMake ? tint : Color.secondary.opacity(0.4))
                     }
                     .buttonStyle(.plain).disabled(!model.canMake)
-                    .accessibilityLabel("Build in browser")
-                    .help(model.included.isEmpty ? "Choose a source first" : "Open in browser (Return)")
+                    .accessibilityLabel("Build in workspace")
+                    .help(model.included.isEmpty ? "Choose a source first" : "Open workspace (Return)")
                 }.modifier(InputSurface())
                 if model.question == nil { suggestions }
                 if !model.choices.isEmpty {
@@ -539,7 +547,7 @@ private struct AskView: View {
             } else if actions.isEmpty {
                 Text(model.included.isEmpty ? "Choose sources to get suggestions" :
                     model.goal.isEmpty ? "Add context to your selection" :
-                        model.reviewing ? "Review the selected sources, then press Return" : "Return to build in your browser")
+                        model.reviewing ? "Review the selected sources, then press Return" : "Return to build in a workspace")
                     .font(.callout).foregroundStyle(.secondary)
             }
             ForEach(actions, id: \.label) { action in
@@ -559,7 +567,7 @@ private struct AskView: View {
             Spacer(minLength: 0)
             if !actions.isEmpty {
                 if match.related.isEmpty {
-                    Label("Browser", systemImage: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                    Label("Workspace", systemImage: "macwindow").font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text("Related sources").font(.caption).foregroundStyle(.secondary)
                 }
@@ -659,7 +667,7 @@ private struct WorkingView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(model.ideaTitle ?? (model.goal.isEmpty ? "From your Mac" : model.goal))
                     .font(.title3).lineLimit(1)
-                Text(model.stage ?? "Opening in your browser").font(.callout).foregroundStyle(.secondary)
+                Text(model.stage ?? "Opening workspace").font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
             Button("Stop", action: model.stop).controlSize(.small)

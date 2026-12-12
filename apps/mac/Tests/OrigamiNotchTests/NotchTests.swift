@@ -283,7 +283,7 @@ import Testing
             #expect(js == "window.origami.resume(id)")
             request = body
         }
-        model.resume(try #require(model.recent.first))
+        model.previewInNotch(try #require(model.recent.first))
         #expect(request.keys.count == 1 && request["id"] as? String == "saved")
         #expect(model.included.isEmpty && model.phase == .working)
         model.handle(["type": "built", "appId": "saved", "title": "Dinner"])
@@ -310,40 +310,35 @@ import Testing
         m.account = .signedIn
         m.screenRead(context(selection: true))
         var sent: [[String: Any]] = []
-        m.callPage = { _, body in sent.append(body) }
+        m.presentWorkspace = { destination in
+            guard case .build(let ask) = destination else { return false }
+            sent.append(ask)
+            return true
+        }
         m.make()
         #expect(sent.isEmpty && m.phase == .asking)
         #expect(m.question?.contains("Battery 18 h") == true)
         m.add(shot: try shot())
         #expect(m.included.count == 2)
         m.spoke("Compare runtimes")
-        #expect(sent.count == 1 && m.phase == .working)
-        m.handle(["type": "clarify", "question": "Which matters most?", "choices": ["Battery life", "Price"]])
-        #expect(m.question == "Which matters most?" && m.choices == ["Battery life", "Price"])
-        #expect(m.phase == .asking && m.included.count == 2)
-        m.goal = "Battery life"
-        m.make()
-        let ask = try #require(sent.last?["ask"] as? [String: Any])
-        #expect(ask["goal"] as? String == "Compare runtimes\nBattery life")
-        #expect(ask["question"] as? String == "Which matters most?")
-        #expect(ask["interactive"] as? Bool == true)
-        #expect(m.question == nil && m.phase == .working)
+        #expect(sent.count == 1 && m.phase == .asking)
+        let ask = try #require(sent.first)
+        #expect(ask["goal"] as? String == "Compare runtimes")
+        #expect((ask["sources"] as? [[String: Any]])?.count == 2)
+        #expect(m.question == nil && m.sources.isEmpty)
     }
 
     @Test func backRestoresTheRequestWithoutResending() {
         let m = NotchModel()
         m.account = .signedIn
-        m.screenRead(context())
-        m.goal = "Help me decide"
-        var calls = 0
-        m.callPage = { _, _ in calls += 1 }
+        m.screenRead(context(selection: true))
+        let ids = m.included.map(\.id)
+        m.presentWorkspace = { _ in Issue.record("Unexpected submission"); return false }
         m.make()
-        m.handle(["type":"clarify", "question":"Which matters more?", "choices":["Price"]])
-        m.make()
+        #expect(m.question != nil)
         m.dismissQuestion()
-        #expect(calls == 1 && m.goal == "Help me decide")
-        #expect(m.question == nil && m.notice == nil && m.choices.isEmpty && m.phase == .asking)
-        #expect(m.included.map(\.id) == ["w0"])
+        #expect(m.goal.isEmpty && m.question == nil && m.phase == .asking)
+        #expect(m.included.map(\.id) == ids)
     }
 
     @Test func pointIsLocalEvenWhenSignedOutAndIgnoresBackgroundTabs() {
@@ -463,7 +458,7 @@ import Testing
         #expect(model.suggested.actions.map(\.label).isEmpty)
     }
 
-    @Test func suggestsFromTheSelectionAndHandsOffOnlyAnOpaqueTicket() throws {
+    @Test func suggestsFromSelectionAndOpensExactlyOneDesktopBuild() throws {
         let model = NotchModel()
         model.account = .signedIn
         var ctx = context()
@@ -472,40 +467,46 @@ import Testing
         #expect(model.suggested.actions.map(\.label) == ["Compare colleges", "Track deadlines"])
         model.goal = "Compare colleges"
         #expect(model.suggested.actions.map(\.label).isEmpty)
-        var urls: [URL] = []
         var closes = 0
-        model.openURL = { urls.append($0); return true }
-        model.closeForBrowser = { closes += 1 }
+        var builds = 0
+        model.openURL = { _ in Issue.record("Build opened a browser"); return false }
+        model.callPage = { _,_ in Issue.record("Selection left through the notch page") }
+        model.presentWorkspace = { destination in
+            guard case .build(let ask) = destination else { return false }
+            #expect(ask["goal"] as? String == "Compare colleges")
+            #expect(destination.url.path == "/app/from-mac" && destination.url.query == nil)
+            builds += 1
+            return true
+        }
+        model.closeForWorkspace = { closes += 1 }
         model.make()
-        model.handle(["type":"handoff", "ticket":"https://other.test"])
-        #expect(urls.isEmpty && closes == 0)
-        let ticket = UUID().uuidString
-        model.handle(["type":"handoff", "ticket":ticket])
-        model.handle(["type":"handoff", "ticket":ticket])
-        #expect(urls == [Config.origin.appendingPathComponent("app/from-mac").appending(queryItems: [.init(name:"ticket", value:ticket)])])
-        #expect(closes == 1 && model.phase == .asking && model.goal.isEmpty && model.included.isEmpty)
+        model.make()
+        #expect(builds == 1 && closes == 1 && model.phase == .asking && model.goal.isEmpty && model.included.isEmpty)
     }
 
-    @Test func keepsSourcesWhenTheBrowserCannotOpen() {
+    @Test func keepsSourcesWhenTheWorkspaceCannotOpen() {
         let m = NotchModel()
         m.account = .signedIn
         m.screenRead(context())
         m.goal = "Make a plan"
         let ids = m.included.map(\.id)
         m.openURL = { _ in false }
-        m.closeForBrowser = { Issue.record("The notch should stay open") }
+        m.closeForWorkspace = { Issue.record("The notch should stay open") }
         m.make()
-        m.handle(["type": "handoff", "ticket": UUID().uuidString])
-        guard case .failed(let message) = m.phase else { Issue.record("Missing browser error"); return }
-        #expect(message.contains("default browser"))
+        guard case .failed(let message) = m.phase else { Issue.record("Missing workspace error"); return }
+        #expect(message.contains("workspace"))
         #expect(m.included.map(\.id) == ids && !ids.isEmpty)
         #expect(m.goal == "Make a plan")
     }
 
     @Test func sendsWhatIsUsedAndTheRequestToThePage() throws {
         let m = NotchModel()
-        var sent: [(String, [String: Any])] = []
-        m.callPage = { sent.append(($0, $1)) }
+        var sent: [[String: Any]] = []
+        m.presentWorkspace = { destination in
+            guard case .build(let ask) = destination else { return false }
+            sent.append(ask)
+            return true
+        }
         m.account = .signedIn
         m.screenRead(context())
         m.toggle("b1")
@@ -514,10 +515,10 @@ import Testing
         m.goal = "cheapest"
         #expect(m.canMake)
         m.make()
-        #expect(m.phase == .working)
+        #expect(m.phase == .asking)
         #expect(sent.count == 1)
-        #expect(sent[0].0 == "window.origami.make(ask)")
-        let ask = try #require(sent[0].1["ask"] as? [String: Any])
+        let ask = try #require(sent.first)
+        #expect(Set(ask.keys) == ["goal", "question", "sources"])
         #expect(ask["goal"] as? String == "cheapest")
         let sources = try #require(ask["sources"] as? [[String: Any]])
         #expect(sources.map { $0["kind"] as? String } == ["shot", "window"])
@@ -547,15 +548,10 @@ import Testing
         m.callPage = { _, _ in }
         m.handle(["type": "ready", "signedIn": true])
         #expect(m.account == .signedIn)
-        m.screenRead(context())
-        m.make()
-        m.handle(["type": "source", "key": "w0", "state": "reading"])
-        #expect(m.sources[0].reading == .reading)
+        m.previewInNotch(.init(id: "a1", title: "Laptops"))
+        #expect(m.sources.isEmpty)
         m.handle(["type": "idea", "title": "Compare laptops"])
         m.handle(["type": "stage", "text": "Writing the app"])
-        m.handle(["type": "source", "key": "w0", "state": "done", "note": "2 found"])
-        #expect(m.sources[0].reading == .done)
-        #expect(m.sources[0].note == "2 found")
         #expect(m.ideaTitle == "Compare laptops")
         #expect(m.stage == "Writing the app")
         #expect(m.phase == .working)
@@ -573,7 +569,7 @@ import Testing
         m.callPage = { js, _ in sent.append(js) }
         m.handle(["type": "ready", "signedIn": true])
         m.screenRead(context())
-        m.make()
+        m.previewInNotch(.init(id: "a1", title: "T"))
         m.handle(["type": "built", "appId": "a1", "title": "T", "suggestions": []])
         m.change = "add a map"
         m.sendChange()
@@ -592,8 +588,7 @@ import Testing
         m.handle(["type": "ready", "signedIn": true])
         m.screenRead(context())
         m.make()
-        m.handle(["type": "failed", "message": "Nothing to build"])
-        #expect(m.phase == .failed("Nothing to build"))
+        if case .failed = m.phase {} else { Issue.record("Expected workspace failure") }
         m.startOver()
         #expect(m.phase == .asking)
         #expect(sent.last == "window.origami.reset()")

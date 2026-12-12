@@ -22,7 +22,7 @@ import Testing
             }
         }
         model.showCard = { cards.append($0); return true }
-        let body: [String: Any] = ["type": "widget", "ticket": ticket,
+        let body: [String: Any] = ["type": "widget", "ticket": ticket, "destination": "floating",
             "card": ["title": "Prep", "kind": "plan", "rows": [["name": "Study graphs", "details": []]] as [[String:Any]]] as [String:Any]]
         model.handle(body)
         #expect(cards.isEmpty)
@@ -40,7 +40,7 @@ import Testing
         model.confirmWidgetCopy = { copies.append($0); return true }
         model.showCard = { _ in Issue.record("Gallery transfer opened a window"); return false }
         var gallery = body
-        gallery["gallery"] = true
+        gallery["destination"] = "checklist"
         model.handle(gallery)
         #expect(copies.isEmpty)
         model.requestWidget(ticket)

@@ -22,7 +22,11 @@ import Testing
         let m = NotchModel()
         m.account = .signedIn
         var requests: [[String: Any]] = []
-        m.callPage = { _, args in requests.append(args) }
+        m.presentWorkspace = { destination in
+            guard case .build(let ask) = destination else { return false }
+            requests.append(ask)
+            return true
+        }
         m.screenRead(ctx)
         #expect(m.suggested.related == ["w1", "b0"])
         #expect(m.included.map(\.id) == ["sel"])
@@ -31,7 +35,7 @@ import Testing
         #expect(m.included.map(\.id) == ["sel", "w1", "b0"])
         m.toggle("b0")
         m.make()
-        let request = try #require(requests.first?["ask"] as? [String: Any])
+        let request = try #require(requests.first)
         let sources = try #require(request["sources"] as? [[String: Any]])
         #expect(sources.compactMap { $0["id"] as? String } == ["sel", "w1"])
         #expect(requests.count == 1)

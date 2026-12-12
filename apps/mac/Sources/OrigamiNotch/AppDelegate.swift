@@ -171,6 +171,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Rebuilt each time it opens, so it only offers what works right now.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        if notch.model.account == .signedIn {
+            add(menu, "Open Workspace", #selector(openWorkspace))
+            for session in notch.workspaces.sessions {
+                let item = NSMenuItem(title: "Show " + session.title, action: #selector(showWorkspace(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = session
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+        }
         if !notch.isOpen && notch.model.hasDraft && notch.model.phase == .asking && !notch.model.readingScreen && !notch.model.adding && notch.model.question == nil {
             add(menu, "Continue draft", #selector(continueDraft))
             add(menu, "Discard draft", #selector(discardDraft))
@@ -178,7 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let hint, canSuggest { add(menu, "\(hint.action.label) · Review \(hint.titles.count) sources…", #selector(useHint)) }
         if !notch.isOpen && notch.model.account == .signedIn && notch.model.phase == .asking && !notch.model.readingScreen {
             for recent in notch.model.recent.prefix(3) {
-                add(menu, (recent.pending ? "Finish in browser · " : "Resume ") + String(recent.title.prefix(46)), #selector(resumeRecent(_:)))
+                add(menu, (recent.pending ? "Finish · " : "Resume ") + String(recent.title.prefix(46)), #selector(resumeRecent(_:)))
                 menu.items.last?.representedObject = recent.id
             }
         }
@@ -255,10 +265,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func discardDraft() { notch.model.discardDraft() }
 
+    @objc private func openWorkspace() {
+        if notch.workspaces.open(.library) { notch.close(why: "menu") }
+    }
+
+    @objc private func showWorkspace(_ sender: NSMenuItem) {
+        (sender.representedObject as? WorkspaceWindow)?.present()
+    }
+
     @objc private func resumeRecent(_ sender: NSMenuItem) {
         guard let item = notch.model.recent.first(where: { $0.id == sender.representedObject as? String }) else { return }
-        notch.open(reading: false)
         notch.model.resume(item)
+        if notch.model.notice != nil { notch.open(reading: false) }
     }
 
     @objc private func newWidget() { notch.newWidget() }

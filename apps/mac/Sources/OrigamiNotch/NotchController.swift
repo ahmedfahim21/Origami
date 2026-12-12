@@ -139,6 +139,7 @@ final class NotchShape: NSView {
 @MainActor
 final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     let model = NotchModel()
+    lazy var workspaces = WorkspaceWindows(notch: self)
     private let panel = NotchPanel()
     private let webView: WKWebView
     private var host: NSHostingView<NotchRoot>!
@@ -200,7 +201,8 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             return try JSONDecoder().decode(LiveUpdates.Reply.self, from: JSONSerialization.data(withJSONObject: result))
         }
         model.chooseFile = { [weak self] in self?.chooseFile() }
-        model.closeForBrowser = { [weak self] in self?.close(why: "continuing in browser") }
+        model.presentWorkspace = { [weak self] destination in self?.workspaces.open(destination) == true }
+        model.closeForWorkspace = { [weak self] in self?.close(why: "continuing in workspace") }
         model.callPage = { [weak self] js, args in self?.callPage(js, args) }
         watching = model.objectWillChange.sink { [weak self] _ in
             // A screen read publishes several fields together. Measure the finished update once.
@@ -380,6 +382,17 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         }
     }
 
+    func importFromWorkspace(_ file: URL? = nil) {
+        if model.phase == .showing && !model.changing { model.startOver() }
+        guard model.account == .signedIn, model.phase == .asking, !model.pointing,
+              !picking, !model.readingScreen, !model.readingFile, model.widgetDraft == nil else {
+            alert("Finish the current request", "Return to Make in the notch, then choose your file.")
+            return
+        }
+        open(reading: false)
+        if let file { reviewFile(file) } else { chooseFile() }
+    }
+
     private func chooseFile() {
         guard isOpen, !picking, !model.readingScreen, !model.readingFile, model.phase == .asking else { return }
         let picker = NSOpenPanel()
@@ -396,14 +409,18 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             guard self.isOpen else { return }
             self.panel.makeKey()
             guard response == .OK, let url = picker.url else { return }
-            self.model.readingFile = true
-            self.fileRead = Task {
-                let job = Task.detached(priority: .userInitiated) { try FileSource.read(url) }
-                let result = await withTaskCancellationHandler(operation: { await job.result }, onCancel: { job.cancel() })
-                guard !Task.isCancelled else { return }
-                self.fileRead = nil
-                self.model.receiveFile(result)
-            }
+            self.reviewFile(url)
+        }
+    }
+
+    private func reviewFile(_ url: URL) {
+        model.readingFile = true
+        fileRead = Task {
+            let job = Task.detached(priority: .userInitiated) { try FileSource.read(url) }
+            let result = await withTaskCancellationHandler(operation: { await job.result }, onCancel: { job.cancel() })
+            guard !Task.isCancelled else { return }
+            self.fileRead = nil
+            self.model.receiveFile(result)
         }
     }
     private var fileRead: Task<Void, Never>?
@@ -511,6 +528,16 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     func reload() { load() }
 
+    func workspaceSignedOut() {
+        workspaces.setAccount(nil)
+        CardWindows.shared.setAccount(nil)
+        LiveUpdates.shared.setAccount(nil)
+        queued.removeAll()
+        model.handle(["type": "signedOut"])
+        open(reading: false)
+        reload()
+    }
+
     private func callPage(_ js: String, _ args: [String: Any]) {
         guard pageReady else { return queued.append((js, args)) }
         webView.callAsyncJavaScript(js, arguments: args, in: nil, in: .page) { [weak self] result in
@@ -554,11 +581,13 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         let wasSignedIn = model.account == .signedIn
         model.handle(body)
         if model.account == .signedOut {
+            workspaces.setAccount(nil)
             LiveUpdates.shared.setAccount(nil)
             if wasSignedIn { CardWindows.shared.setAccount(nil) }
         }
         guard body["type"] as? String == "ready" else { return }
         if model.account == .signedIn, let owner = body["userId"] as? String {
+            workspaces.setAccount(owner)
             CardWindows.shared.setAccount(owner)
             if !isOpen { model.loadRecent() }
         }
