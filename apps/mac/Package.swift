@@ -8,7 +8,10 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "OrigamiNotch",
-            dependencies: [.product(name: "OpenUIApple", package: "OpenUIApple")],
+            dependencies: [
+                .product(name: "OpenUIApple", package: "OpenUIApple"),
+                .product(name: "OpenUIAppleWidgets", package: "OpenUIApple")
+            ],
             path: "Sources/OrigamiNotch",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
