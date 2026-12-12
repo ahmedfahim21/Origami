@@ -1,6 +1,7 @@
 "use client";
 
 import { Monitor, Moon, Sun } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { ThemeProvider as Themes, useTheme } from "next-themes";
 import type { ReactNode } from "react";
 
@@ -16,10 +17,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-/** Puts class "light" or "dark" on <html>, which core's theme follows. Starts from the system's choice. */
+/**
+ * Puts class "light" or "dark" on <html>, which core's theme follows. Starts from the system's choice.
+ * The Mac notch is always dark: it grows out of the black notch.
+ */
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const notch = usePathname().startsWith("/notch");
   return (
-    <Themes attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    <Themes attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange forcedTheme={notch ? "dark" : undefined}>
       {children}
     </Themes>
   );

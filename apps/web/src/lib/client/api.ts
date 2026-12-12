@@ -13,6 +13,12 @@ export class ApiError extends Error {
   }
 }
 
+/** What happens when the session is gone. Pages that can't send people to /login (the Mac notch) replace it. */
+let onSignedOut = () => window.location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+export function whenSignedOut(handler: () => void) {
+  onSignedOut = handler;
+}
+
 export async function call(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<Response> {
   const res = await fetch(`/api/${path}`, {
     method: init.method ?? (init.body === undefined ? "GET" : "POST"),
@@ -21,9 +27,7 @@ export async function call(path: string, init: { method?: string; body?: unknown
     signal: init.signal,
   });
   if (res.ok) return res;
-  if (res.status === 401) {
-    window.location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
-  }
+  if (res.status === 401) onSignedOut();
   const type = res.headers.get("content-type") ?? "";
   if (!type.includes("json")) throw new ApiError(`Origami's server failed (HTTP ${res.status}).`, res.status);
   const body = (await res.json()) as { error: string; kind?: string };

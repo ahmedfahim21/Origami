@@ -4,11 +4,11 @@ import { PromptComposer } from "@origami/core/ui";
 import { useState } from "react";
 
 /** The one box everything starts from. Sends on Enter (⌘/Ctrl+Enter in multi-line). */
-export function Composer({ placeholder, busy, onSend, autoFocus, rows = 1, compact = false }: { placeholder: string; busy: string | null; onSend: (text: string) => void; autoFocus?: boolean; rows?: number; compact?: boolean }) {
+export function Composer({ placeholder, busy, onSend, autoFocus, rows = 1, compact = false, minLength = 3 }: { placeholder: string; busy: string | null; onSend: (text: string) => void; autoFocus?: boolean; rows?: number; compact?: boolean; minLength?: number }) {
   const [draft, setDraft] = useState("");
   const send = () => {
     const text = draft.trim();
-    if (text.length < 3 || busy) return;
+    if (text.length < minLength || busy) return;
     onSend(text);
     setDraft("");
   };
