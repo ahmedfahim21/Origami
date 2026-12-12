@@ -19,6 +19,14 @@ enum TextMatch {
         return nil
     }
 
+    static func anchored(in text: String, needles: [String], anchor: String?) -> Range<String.Index>? {
+        guard let anchor, let line = range(in: text, needles: [anchor]) else { return nil }
+        for needle in needles {
+            if let hit = text.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive], range: line) { return hit }
+        }
+        return nil
+    }
+
     /// Accessibility gives rectangles from the top-left of the main screen; AppKit wants them
     /// from the bottom-left.
     static func cocoaRect(fromAX r: CGRect, mainScreenHeight h: CGFloat) -> CGRect {
@@ -32,17 +40,23 @@ enum ScreenFinder {
 
     /// The on-screen rectangle (AX coordinates) of the best match: the smallest element holding
     /// it, narrowed to the exact characters when the element can say where they are.
-    static func find(_ needles: [String], in window: AXUIElement) -> CGRect? {
-        var best: (rect: CGRect, area: CGFloat)?
+    static func find(_ needles: [String], in window: AXUIElement, anchor: String? = nil) -> CGRect? {
+        var best: (rect: CGRect, area: CGFloat, anchored: Bool)?
         var visited = 0
         func walk(_ el: AXUIElement, depth: Int) {
             guard depth < 40, visited < 6000 else { return }
             visited += 1
             let role = string(el, kAXRoleAttribute) ?? ""
-            if textRoles.contains(role), let text = string(el, kAXValueAttribute) ?? string(el, kAXTitleAttribute) ?? string(el, kAXDescriptionAttribute),
-               let r = TextMatch.range(in: text, needles: needles), let rect = bounds(of: r, in: text, el) ?? frame(el), rect.width > 0, rect.height > 0 {
-                let area = rect.width * rect.height
-                if best == nil || area < best!.area { best = (rect, area) }
+            if textRoles.contains(role), let text = string(el, kAXValueAttribute) ?? string(el, kAXTitleAttribute) ?? string(el, kAXDescriptionAttribute) {
+                let exact = TextMatch.anchored(in: text, needles: needles, anchor: anchor)
+                if let range = exact ?? TextMatch.range(in: text, needles: needles),
+                   let rect = bounds(of: range, in: text, el) ?? frame(el), rect.width > 0, rect.height > 0 {
+                    let area = rect.width * rect.height
+                    let anchored = exact != nil
+                    if best == nil || (anchored && !best!.anchored) || (anchored == best!.anchored && area < best!.area) {
+                        best = (rect, area, anchored)
+                    }
+                }
             }
             for child in value(el, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child, depth: depth + 1) }
         }
@@ -91,7 +105,7 @@ enum Pointing {
     static let settle: TimeInterval = 0.3
 
     /// `missed` says, in the person's words, why nothing could be ringed.
-    static func point(app name: String, title: String?, needles: [String], flavor: Flavor?, missed: @escaping (String) -> Void) {
+    static func point(app name: String, title: String?, needles: [String], flavor: Flavor?, anchor: String? = nil, missed: @escaping (String) -> Void) {
         WindowFocus.bring(app: name, title: title)
         guard !needles.isEmpty else { return }
         guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else { return missed("That window has closed.") }
@@ -101,7 +115,7 @@ enum Pointing {
         }
         let pid = app.processIdentifier
         queue.asyncAfter(deadline: .now() + settle) {
-            let rect = ScreenFinder.frontWindow(of: pid, titled: title).flatMap { ScreenFinder.find(needles, in: $0) }
+            let rect = ScreenFinder.frontWindow(of: pid, titled: title).flatMap { ScreenFinder.find(needles, in: $0, anchor: anchor) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     if let rect {

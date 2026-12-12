@@ -24,6 +24,10 @@ enum Suggestions {
     }
 
     private static let topics: [Topic] = [
+        Topic(terms: #/\b(?:workouts?|gym|running|strength training|reps|cycling)\b/#,
+              actions: [Idea("Log a workout", "Build an editable training log from the exercises shown, with sets, reps and rest timers where specified."), Idea("Track sessions")]),
+        Topic(terms: #/\b(?:playlist|albums?|songs?|setlist|guitar)\b/#,
+              actions: [Idea("Order a setlist", "Reorder the tracks and total known durations. Let me fill in missing times."), Idea("Make a practice plan")]),
         Topic(terms: #/\b(?:iphone|galaxy s\d+|oneplus|pixel \d+|smartphones?|mobile phones?)\b/#,
               actions: [Idea("Compare phones", "Compare the phone models by storage, size, price and trade-offs. Let me enter missing offers and discounts in rupees."),
                         Idea("Compare deals", "Compare net prices for equivalent variants. Let me change discounts and exchange values.")]),
@@ -73,7 +77,10 @@ enum Suggestions {
             case .tab: return ""
             }
         }
-        let focus = picked.compactMap { topic(in: $0.title) }.first ?? details.compactMap { topic(in: $0) }.first
+        let selected = zip(picked, details).compactMap { item, text -> Int? in
+            switch item.kind { case .selection, .shot: return topic(in: text); default: return nil }
+        }.first
+        let focus = selected ?? picked.compactMap { topic(in: $0.title) }.first ?? details.compactMap { topic(in: $0) }.first
         let candidates = sources.filter { item in
             guard !item.included, !skipped.contains(item.id) else { return false }
             switch item.kind {
@@ -99,6 +106,12 @@ enum Suggestions {
             actions = [Idea("Chart trends"), Idea("Compare totals"), Idea("Find outliers")]
         } else if !apps.isDisjoint(with: ["Xcode", "Code", "Terminal"]) {
             actions = [Idea("Triage errors"), Idea("Make a test plan")]
+        } else if apps.contains("Maps") {
+            actions = [Idea("Organise stops"), Idea("Compare routes", "Compare listed routes using only visible distances and journey times.")]
+        } else if apps.contains("Music") {
+            actions = [Idea("Build a setlist"), Idea("Group by artist")]
+        } else if !apps.isDisjoint(with: ["Keynote", "Pages", "Freeform"]) {
+            actions = [Idea("Turn ideas into tasks"), Idea("Make speaker notes"), Idea("Quiz me")]
         } else if apps.contains("Finder") {
             actions = [Idea("Group files", "Group the selected filenames by project and type. Let me review the groups without assuming file contents."),
                        Idea("Plan renames", "Suggest a set of consistent filenames. Show old and new names side by side, without modifying files.")]

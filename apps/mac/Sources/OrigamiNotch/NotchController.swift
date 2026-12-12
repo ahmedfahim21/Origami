@@ -352,7 +352,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     }
 
     private func readWindows() {
-        let search = WindowSearch(query: model.point?.query ?? "")
+        let search = WindowSearch(query: model.point?.query ?? "", filter: model.point?.filter ?? .text, collected: model.point?.collected ?? [])
         model.point = search
         reader.read(front: NSWorkspace.shared.frontmostApplication, windowsOnly: true) { [weak self] context in
             guard let self, self.model.point?.id == search.id else { return }
@@ -362,7 +362,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     private func find(_ match: WindowSearch.Match) {
         close(byKeyboard: true, why: "point")
-        Pointing.point(app: match.window.app, title: match.window.title, needles: [match.hit], flavor: .mint) { [weak self] why in
+        Pointing.point(app: match.window.app, title: match.window.title, needles: [match.hit], flavor: .mint, anchor: match.line) { [weak self] why in
             self?.alert("Couldn’t point to the text", why)
         }
     }
