@@ -1,3 +1,5 @@
+"use client";
+
 import { defineComponent } from "@openuidev/react-lang";
 import { cn } from "cn";
 import { Check, Copy, ImageOff, MapPin, Minus, Plus } from "lucide-react";

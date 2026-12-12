@@ -1,3 +1,5 @@
+"use client";
+
 import { defineComponent } from "@openuidev/react-lang";
 import { isElementNode } from "@openuidev/lang-core";
 import { cn } from "cn";

@@ -1,3 +1,5 @@
+"use client";
+
 import { createLibrary, defineComponent, Renderer } from "@openuidev/react-lang";
 import type { z } from "zod";
 

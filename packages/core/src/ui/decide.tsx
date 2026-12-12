@@ -1,3 +1,5 @@
+"use client";
+
 import { defineComponent } from "@openuidev/react-lang";
 import { cn } from "cn";
 import { ArrowDown, ArrowUp, ArrowUpDown, Sparkles } from "lucide-react";

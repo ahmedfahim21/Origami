@@ -1,3 +1,5 @@
+"use client";
+
 import { type FilterState, isActive, NO_FILTERS, passes } from "./filters";
 import { isElementNode } from "@openuidev/lang-core";
 import { cn } from "cn";

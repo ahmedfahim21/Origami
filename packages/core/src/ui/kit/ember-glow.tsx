@@ -1,3 +1,5 @@
+"use client";
+
 import { MeshGradient } from "@paper-design/shaders-react";
 import { cn } from "cn";
 import { useEffect, useState } from "react";

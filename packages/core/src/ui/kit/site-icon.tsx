@@ -1,3 +1,5 @@
+"use client";
+
 import { cn } from "cn";
 
 /** A site's icon from Chrome's own cache (the "favicon" permission), so no other server learns what was open. */

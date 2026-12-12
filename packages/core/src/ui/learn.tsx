@@ -1,3 +1,5 @@
+"use client";
+
 import { defineComponent } from "@openuidev/react-lang";
 import { cn } from "cn";
 import { ArrowLeft, ArrowRight, Check, RotateCcw, X } from "lucide-react";
