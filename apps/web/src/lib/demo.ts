@@ -122,3 +122,12 @@ export default function App() {
   );
 }
 `;
+
+/** Prices in paise. Accept copied Indian currency without accidentally turning ₹100.50 into ₹10,050. */
+export function offerInPaise(raw: string) {
+  const value = raw.trim().replace(/^₹\s*/, "");
+  if (!/^(?:\d+|\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.replaceAll(",", "").split(".");
+  const paise = Number(whole + fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(paise) && paise > 0 ? paise : null;
+}

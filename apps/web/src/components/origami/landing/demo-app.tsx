@@ -1,14 +1,15 @@
 "use client";
 
-import { ArrowUpRight, Check, ChevronRight, Clock3, GraduationCap, Languages, Smartphone, MapPin, Minus, Plus, RotateCcw } from "lucide-react";
+import { ArrowUpRight, PanelsTopLeft, Check, ChevronRight, Clock3, GraduationCap, Languages, Smartphone, MapPin, Minus, Plus, RotateCcw } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
-import { DEMO_CODE, DEMO_DATA } from "@/lib/demo";
+import { DEMO_CODE, DEMO_DATA, offerInPaise } from "@/lib/demo";
 import { SandboxApp, type SourceClick } from "../sandbox-app";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const samples = [
+  { name: "Widget", icon: PanelsTopLeft, shot: "compose", title: "A checklist from Notes", context: "Select a packing list in Notes and press ⌃⌥W. The Mac keeps checked items and lets you edit the list before adding it.", action: "Add to desktop" },
   { name: "Phones", icon: Smartphone, shot: "phones", title: "Which phone fits my budget?", context: "Apple India and Samsung India specs, plus two Amazon.in offers.", action: "Compare phones" },
   { name: "Colleges", icon: GraduationCap, shot: "colleges", title: "Which branch would I choose?", context: "IIT Madras, NIT Trichy, BITS Pilani and JoSAA tabs.", action: "Compare colleges" },
   { name: "Jaipur", icon: MapPin, shot: "trip", title: "Three days in Jaipur", context: "Tourism pages, a bazaar guide and train tickets.", action: "Plan each day" },
@@ -208,9 +209,9 @@ const phones = [
 
 function Phones() {
   const [offers, setOffers] = useState(["", ""]);
-  const prices = offers.map(Number);
-  const valid = prices.every(p => Number.isSafeInteger(p) && p > 0);
-  const delta = Math.abs(prices[0] - prices[1]);
+  const prices = offers.map(offerInPaise);
+  const valid = prices.every(p => p !== null);
+  const delta = valid ? Math.abs(prices[0] - prices[1]) / 100 : 0;
   return (
     <div className="grid gap-4 p-2 sm:grid-cols-2 sm:p-4">
       {phones.map((phone, i) => (
@@ -225,18 +226,44 @@ function Phones() {
           <label className="mt-6 block text-sm">
             Your final price for 256 GB
             <span className="mt-2 flex items-center gap-2 rounded-xl border bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
-              ₹ <input className="h-11 w-full min-w-0 bg-transparent tabular-nums outline-none" inputMode="numeric" aria-label={phone.name + " offer in rupees"} placeholder="Enter offer" maxLength={9}
-                value={offers[i]} onChange={e => setOffers(offers.map((v, index) => index === i ? e.target.value.replace(/[^0-9]/g, "") : v))} />
+              ₹ <input className="h-11 w-full min-w-0 bg-transparent tabular-nums outline-none" inputMode="decimal" aria-label={phone.name + " offer in rupees"} placeholder="Enter offer" maxLength={16}
+                value={offers[i]} onChange={e => setOffers(offers.map((v, index) => index === i ? e.target.value : v))} />
             </span>
+            {offers[i] && prices[i] === null && <span className="mt-1 block text-xs text-destructive">Enter a price like ₹64,999.</span>}
           </label>
         </section>
       ))}
       <p aria-live="polite" className="rounded-xl bg-blueberry px-5 py-4 text-blueberry-ink sm:col-span-2">
-        {valid ? delta ? phones[prices[0] < prices[1] ? 0 : 1].name + " saves you ₹" + delta.toLocaleString("en-IN") + "." : "Both offers cost the same." :
+        {valid ? delta ? phones[prices[0] < prices[1] ? 0 : 1].name + " saves you ₹" + delta.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(delta) ? 0 : 2, maximumFractionDigits: 2 }) + "." : "Both offers cost the same." :
           "Enter both offers after exchange and card discounts to see the difference."}
       </p>
     </div>
   );
+}
+
+const packing = ["Download train tickets", "Charge the power bank", "Pack walking shoes", "Check in at the hotel"];
+function WidgetExample() {
+  const [checked, setChecked] = useState([0]);
+  return <div className="relative grid min-h-96 place-items-center overflow-hidden rounded-2xl p-4">
+    <Image fill src="/art/jaipur.webp" sizes="(max-width: 1100px) 98vw, 1030px" alt="" className="object-cover" />
+    <section className="relative w-full max-w-[356px] rounded-[20px] bg-neutral-900 p-5 text-white shadow-xl">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-lg tracking-tight">Jaipur weekend</h3>
+        <span role="status" className="text-sm text-neutral-300 tabular-nums">{checked.length} of {packing.length}</span>
+      </div>
+      <div className="mt-4 mb-2 h-1.5 overflow-hidden rounded-full bg-white/15">
+        <div style={{ transform: 'scaleX(' + checked.length / packing.length + ')' }} className="h-full origin-left rounded-full bg-blue-400 motion-safe:transition-transform motion-safe:duration-200" />
+      </div>
+      <div className="divide-y divide-white/10">
+        {packing.map((item, i) => <label key={item} className="flex cursor-pointer items-center gap-3 py-3 text-sm">
+          <input type="checkbox" className="size-4 accent-blue-400" checked={checked.includes(i)}
+            onChange={e => setChecked(e.target.checked ? [...checked, i] : checked.filter(j => i !== j))} />
+          <span className={checked.includes(i) ? "text-neutral-400 line-through" : ""}>{item}</span>
+        </label>)}
+      </div>
+      <button className="mt-2 text-sm text-blue-300 hover:underline disabled:text-neutral-500" disabled={!checked.length} onClick={() => setChecked([])}>Reset checklist</button>
+    </section>
+  </div>;
 }
 
 export function Playground() {
@@ -246,9 +273,9 @@ export function Playground() {
     <>
       <section className="mx-auto grid max-w-[1100px] items-center gap-8 pt-8 pb-12 sm:pt-14 lg:grid-cols-[.88fr_1.12fr] lg:gap-12 lg:pb-20">
         <div className="max-w-xl">
-          <h1 className="text-[clamp(2.8rem,5.1vw,4.6rem)] leading-[1.01] tracking-[-.065em] text-balance">Turn open tabs into tools.</h1>
+          <h1 className="text-[clamp(2.8rem,5.1vw,4.6rem)] leading-[1.01] tracking-[-.065em] text-balance">Make a tool from what’s open.</h1>
           <p className="mt-5 max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
-            Pick tabs, text or a screenshot from your Mac’s notch. Choose a suggestion and watch your tool take shape in the browser.
+            Select text in Notes, a PDF in Preview or a few tabs. Your Mac’s notch suggests what to make. Build it in your browser or keep a widget on your desktop.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <Button asChild size="lg" className="rounded-full"><a href="https://github.com/ahmedfahim21/Origami#run-it">Set up on Mac <ArrowUpRight /></a></Button>
@@ -257,15 +284,15 @@ export function Playground() {
           <p className="mt-4 text-sm text-muted-foreground">Already running? Press <kbd className="rounded-md border bg-card px-2 py-1 font-sans text-foreground">⌃ ⌥ Space</kbd></p>
         </div>
         <div className="relative mx-auto aspect-[1.28] w-full max-w-[640px] overflow-hidden rounded-[28px] bg-muted">
-          <Image src="/art/technology.webp" priority fill alt="" className="object-cover" sizes="(max-width: 800px) 95vw, 600px" />
-          <Image src="/guide/phones.webp" priority unoptimized width={1120} height={730} alt="Origami in the Mac notch with iPhone 16 and Galaxy S25 specs and two Amazon India offers selected in Safari"
+          <Image src="/art/study.webp" priority fill alt="" className="object-cover" sizes="(max-width: 800px) 95vw, 600px" />
+          <Image src="/guide/suggest.webp" priority unoptimized width={1120} height={730} alt="The Mac notch suggests a study plan from selected text in Notes and a related interview guide in Preview"
             className="absolute top-0 left-1/2 h-auto w-[85%] -translate-x-1/2 drop-shadow-xl" />
         </div>
       </section>
 
       <section id="examples" aria-label="Interactive examples" className="mx-auto max-w-[1060px] scroll-mt-6 border-t pt-9">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-3xl tracking-tight">From tabs to tools</h2>
+          <h2 className="text-3xl tracking-tight">Try a workflow</h2>
           <div className="flex flex-wrap gap-1 rounded-2xl bg-muted p-1">
             {samples.map(({ name, icon: Icon }, i) => (
               <button key={name} data-press onClick={() => setActive(i)} aria-pressed={active === i}
@@ -282,24 +309,25 @@ export function Playground() {
             <p className="mt-2 text-sm text-muted-foreground">{sample.context}</p>
             <p className="mt-4 text-sm">Choose “{sample.action}” in the notch.</p>
           </div>
-          <div className="relative aspect-[1.53]">
+          <div className="relative aspect-[1.52]">
             <Image unoptimized fill src={"/guide/" + sample.shot + ".webp"} alt={sample.context} className="object-contain object-top motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200" />
           </div>
         </div>
         <div className="rounded-[26px] border bg-card p-2 shadow-sm sm:p-3">
-          <div hidden={active !== 0}><Phones /></div>
-          {active === 1 && <Ranker />}
-          <div hidden={active !== 2}><Trip /></div>
-          <div hidden={active !== 3}><Quiz /></div>
+          <div hidden={active !== 0}><WidgetExample /></div>
+          <div hidden={active !== 1}><Phones /></div>
+          <div hidden={active !== 2}><Ranker /></div>
+          <div hidden={active !== 3}><Trip /></div>
+          <div hidden={active !== 4}><Quiz /></div>
         </div>
       </section>
 
       <section className="mx-auto mt-16 max-w-[1060px] border-t pt-10">
-        <h2 className="text-3xl tracking-tight">Keep it on your Mac</h2>
+        <h2 className="text-3xl tracking-tight">Back on your Mac</h2>
         <div className="mt-6 grid gap-6 sm:grid-cols-2">
           {[
             { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the finished schedule in the browser. Open it again from the clock in the notch." },
-            { shot: "checklist", title: "Add a desktop widget", text: "In the browser, choose Widget and pick the items you want. Click Add to Mac desktop to check them off while you work. No copying or pasting." },
+            { shot: "checklist", title: "Add a desktop widget", text: "In the browser, choose Widget, pick items or edit the list, then click Add to Mac desktop. For a local widget, select text in any supported app and press ⌃⌥W." },
           ].map(({ shot, title, text }) => (
             <article key={shot}>
               <div className="relative aspect-[1.5] overflow-hidden rounded-3xl bg-lavender">

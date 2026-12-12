@@ -21,11 +21,11 @@ const questions = [
   ],
   [
     "How do I make a widget?",
-    "In a saved app on your Mac, choose Widget, select the items and click Add to Mac desktop. Open Origami when prompted. The desktop widget is a separate snapshot that lasts until you close it or quit Origami.",
+    "Select text and press ⌃⌥W to make a checklist, table or study deck offline. In a saved app, choose Widget, preview the items and click Add to Mac desktop. Widgets reopen with Origami and keep their own progress on this Mac. Close a widget to remove it.",
   ],
   [
     "How does Origami choose sources?",
-    "Paste up to 12 public links to use just those pages. With a goal alone, Origami searches the web. Open Sources to inspect the pages, or select a value to check the passage behind it. Check important details in context.",
+    "When you open the notch, Origami looks for connections between your selection and the titles of open items. A +1 means one related source is available. You can review or deselect it before sending anything. Choose up to 12 sources.",
   ],
   ["Can I change an app later?", "Your apps are saved in your library. Ask for a new layout, add a page or refresh the original sources to check for changes."],
   [
