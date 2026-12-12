@@ -374,7 +374,8 @@ function Workspaces() {
   const [reads, setReads] = useState<Map<string, ReadState>>(new Map());
   const [framed, setFramed] = useState<string[]>([]);
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
-  const [shelf, setShelf] = useState(true);
+  // On a narrow window the shelf would squeeze the app; it starts closed there and opens from the bar.
+  const [shelf, setShelf] = useState(() => innerWidth >= 1024);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -610,7 +611,8 @@ function Workspaces() {
           )}
         </header>
 
-        <div className="relative flex min-h-0 flex-1">
+        {/* Clips the reading sheet, which waits just off the right edge while it's closed. */}
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <main className="relative min-w-0 flex-1 overflow-y-auto">
             {notice && (
               <p role="alert" className="sticky top-0 z-20 flex items-center gap-2 bg-destructive/5 px-4 py-2 text-sm text-destructive glass">
