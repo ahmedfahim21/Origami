@@ -38,7 +38,7 @@ struct CardExportSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             if let document {
-                CardActions(document: document)
+                CardActions(document: document, destination: card.proposedDate != nil ? .calendar : card.openActions ? .apps : .review)
             } else if let failure {
                 ContentUnavailableView("Couldn’t open this card", systemImage: "doc.badge.ellipsis", description: Text(failure))
             } else {
@@ -64,7 +64,7 @@ struct CardExportSheet: View {
 
 struct CardActions: View {
     enum Destination: String {
-        case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps", updates = "Updates"
+        case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps", updates = "Updates", apps = "Mac apps"
     }
     let document: CardDocument
     @State var destination = Destination.review
@@ -87,6 +87,7 @@ struct CardActions: View {
                 tab(.review, "doc.text")
                 tab(.widget, "widget.small")
                 tab(.calendar, "calendar")
+                tab(.apps, "square.and.arrow.up")
                 if places != nil { tab(.maps, "map") }
                 if document.card.live != nil { tab(.updates, "arrow.triangle.2.circlepath") }
                 Spacer()
@@ -141,6 +142,8 @@ struct CardActions: View {
                             }
                         }.buttonStyle(.borderedProminent)
                     }.disabled(included == 0)
+                case .apps:
+                    AppleActions(document: document)
                 case .updates:
                     if let live = document.card.live { UpdateEditor(live: live) }
                 case .widget:
@@ -197,9 +200,12 @@ private struct CalendarEditor: View {
     @State private var minutes = 30
     @State private var errorText: String?
     @State private var saved: URL?
+    @State private var addingReminder = false
+    @State private var reminded = false
 
     init(document: CardDocument) {
         self.document = document
+        if let date = document.card.proposedDate { _start = State(initialValue: date) }
         let indices = document.reviewedIndices
         let done = document.selected
         let next = document.card.kind == .plan ? indices.first { !done.contains($0) } : nil
@@ -217,9 +223,20 @@ private struct CalendarEditor: View {
                 DatePicker("Starts", selection: $start, displayedComponents: [.date, .hourAndMinute])
                 Stepper("\(minutes) minutes", value: $minutes, in: 5...240, step: 5)
                 LabeledContent("Time zone", value: TimeZone.current.identifier)
-            }.formStyle(.grouped)
+            }.formStyle(.grouped).disabled(addingReminder)
             if let errorText { Text(errorText).foregroundStyle(.red) }
             HStack {
+                Button(reminded ? "Reminder added" : "Add timed reminder") {
+                    addingReminder = true
+                    Task {
+                        defer { addingReminder = false }
+                        do {
+                            try await MacActions.reminders([document.card.rows[row].name], due: start)
+                            reminded = true
+                            errorText = nil
+                        } catch { errorText = error.localizedDescription }
+                    }
+                }.disabled(addingReminder || reminded || !document.reviewedIndices.contains(row) || start <= Date.now)
                 Spacer()
                 if let saved {
                     Button("Open event") {
@@ -238,8 +255,8 @@ private struct CalendarEditor: View {
                 }.disabled(!document.reviewedIndices.contains(row)).buttonStyle(.borderedProminent)
             }
         }
-        .onChange(of: row) { saved = nil }
-        .onChange(of: start) { saved = nil }
+        .onChange(of: row) { saved = nil; reminded = false }
+        .onChange(of: start) { saved = nil; reminded = false }
         .onChange(of: minutes) { saved = nil }
     }
 }
