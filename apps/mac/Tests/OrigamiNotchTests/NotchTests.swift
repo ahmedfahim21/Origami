@@ -3,6 +3,20 @@ import SwiftUI
 import Testing
 @testable import OrigamiNotch
 
+@Suite struct SiteTests {
+    @Test func hostedByDefaultWithExplicitDevelopmentOverrides() {
+        let hosted = Config.site(environment: nil, bundled: nil)
+        #expect(hosted.absoluteString == "https://origami.ahmedfahim.dev")
+        #expect(!Config.connectionHint(for: hosted).contains("pnpm"))
+        let local = "http://127.0.0.1:4747"
+        let dev = Config.site(environment: "", bundled: local)
+        #expect(dev.absoluteString == local)
+        #expect(Config.connectionHint(for: dev).contains("pnpm dev"))
+        #expect(Config.site(environment: local, bundled: hosted.absoluteString) == dev)
+        #expect(Config.site(environment: hosted.absoluteString, bundled: local) == hosted)
+    }
+}
+
 @Suite struct GeometryTests {
     // A 14" MacBook Pro at its default scale: 1512 × 982 points, a 32-point notch 185 points wide.
     let frame = NSRect(x: 0, y: 0, width: 1512, height: 982)
@@ -391,7 +405,7 @@ import Testing
 
     @Test func offlinePanelUsesOneHeaderRowWithOrWithoutACamera() {
         let model = NotchModel()
-        model.account = .unreachable("Start it with pnpm dev, then try again.")
+        model.account = .unreachable(Config.connectionHint(for: Config.origin))
         let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, togglePoint: {}, find: { _ in }, refreshPoint: {})
         let sizes = [0, 185, 230].map { width in
             let geometry = NotchGeometry(

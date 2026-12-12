@@ -630,7 +630,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     private func loadFailed(_ error: Error) {
         log("Origami: couldn't load \(Config.origin): \(error)")
-        model.account = .unreachable("Start it with pnpm dev, then try again.")
+        model.account = .unreachable(Config.connectionHint(for: Config.origin))
     }
 
     /// For `--open`: the panel's state in the log, to trace what it shows.

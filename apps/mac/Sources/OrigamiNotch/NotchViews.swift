@@ -210,7 +210,7 @@ struct NotchRoot: View {
                     button: ("Try Again", actions.reload), secondary: model.canPoint ? ("Use Point Offline", actions.togglePoint) : nil)
         case .signedOut:
             Message(symbol: "person.crop.circle", title: "Sign in to make apps",
-                    text: "Use your Origami account to save apps and open them on the web.",
+                    text: "Save your apps, reopen them on your Mac and share them with a link.",
                     button: ("Sign in with Google", actions.signIn), secondary: ("Use Point Offline", actions.togglePoint))
         case .signedIn:
             switch model.phase {

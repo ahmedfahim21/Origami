@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds Origami.app in apps/mac/build. ORIGAMI_URL sets the site it uses (default: the local dev server).
+# Builds Origami.app in apps/mac/build. ORIGAMI_URL sets the site it uses (default: the hosted app).
 # Signs with "Origami Development" if scripts/make-signing-identity.sh has made it, so macOS keeps
 # Origami's permissions across rebuilds. Without it the build is signed ad hoc, and macOS asks again
 # for Accessibility and Screen Recording after every rebuild.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ORIGAMI_URL="${ORIGAMI_URL:-http://127.0.0.1:4747}"
+ORIGAMI_URL="${ORIGAMI_URL:-https://origami.ahmedfahim.dev}"
 ORIGAMI_VERSION="${ORIGAMI_VERSION:-0.2.0}"
 ORIGAMI_BUILD="${ORIGAMI_BUILD:-2}"
 if ! [[ "$ORIGAMI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$ORIGAMI_BUILD" =~ ^[1-9][0-9]*$ ]]; then
