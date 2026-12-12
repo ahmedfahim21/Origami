@@ -1,10 +1,9 @@
-import { NextResponse } from "next/server";
-
+import { redirectTo } from "@/lib/redirect";
 import { serverClient } from "@/lib/supabase/server";
 
-export async function POST(req: Request) {
+export async function POST() {
   const db = await serverClient();
   const { error } = await db.auth.signOut();
   if (error) throw error;
-  return NextResponse.redirect(new URL("/", req.url), { status: 303 });
+  return redirectTo("/", 303);
 }
