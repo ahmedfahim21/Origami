@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppData } from "../types";
 import type { Allowed } from "./check";
-import { type StreamText, type Turn, type WriteEvent, writeApp } from "./write";
+import { type StreamText, type Turn, type WriteEvent, draftProfile, writeApp } from "./write";
 
 const allowed: Allowed = { react: { names: new Set(["useState"]), defaultName: "React" }, origami: { names: new Set(["useApp", "Fact"]) } };
 const data: AppData = {
@@ -32,6 +32,18 @@ beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
 
 describe("writeApp", () => {
+  it("uses the fast writer only for compact comparisons with verified prices", () => {
+    const compact = structuredClone(data);
+    compact.items.push({ ...structuredClone(compact.items[0]!), id: "i2", name: "Phone B" });
+    const standard = { model: "claude-opus-5-5", effort: "medium", maxTokens: 32000 };
+    expect(draftProfile(compact, false)).toEqual({ model: "claude-haiku-5-5", effort: "low", maxTokens: 16000 });
+    expect(draftProfile(compact, true)).toEqual(standard);
+    expect(draftProfile(data, false)).toEqual(standard);
+    expect(draftProfile({ ...compact, items: Array(5).fill(compact.items[0]) }, false)).toEqual(standard);
+    expect(draftProfile({ ...compact, idea: { ...compact.idea, kind: "plan" } }, false)).toEqual(standard);
+    compact.items[1]!.facts.price!.confirmed = false;
+    expect(draftProfile(compact, false)).toEqual(standard);
+  });
   it("streams the code and finishes with the checked app", async () => {
     const { turns, stream } = scripted(GOOD);
     const events = await run(writeApp(data, { allowed, catalog: "CATALOG", about: "I game a lot", stream }));
