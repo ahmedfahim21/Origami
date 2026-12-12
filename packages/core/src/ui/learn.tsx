@@ -27,7 +27,7 @@ export const Quiz = defineComponent({
                   <span className="mr-1 text-muted-foreground tabular-nums">{n + 1}.</span>
                   <RichText text={q.question} />
                 </p>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 @md:grid-cols-2">
                   {(q.options ?? []).map((option, o) => {
                     const state = pick === undefined ? null : o === q.answerIndex ? "right" : o === pick ? "wrong" : "faded";
                     return (

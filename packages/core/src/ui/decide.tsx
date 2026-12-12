@@ -70,8 +70,8 @@ export const Ranker = defineComponent({
     const inPlay = ranked.filter((r) => r.ruledOut.length === 0).length;
     return (
       <Part title="Ranked for you" aside={`${inPlay} of ${ranked.length} in the running`}>
-        <div className="grid gap-6 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-          <div className="space-y-5 md:border-r md:pr-6">
+        <div className="grid grid-cols-1 gap-6 @2xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-5 @2xl:border-r @2xl:pr-6">
             <p className="text-xs tracking-wide text-muted-foreground uppercase">What matters to you</p>
             {criteria.map(({ field: f, weight, limit }) => {
               const dir = f.better === "lower" ? "above" : "below";
@@ -92,7 +92,7 @@ export const Ranker = defineComponent({
                     onValueChange={([v]) => setChoices({ ...choices, weights: { ...choices.weights, [f.key]: v ?? 0 } })}
                   />
                   {f.kind === "number" && (
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span>
                         Rule out {dir}
                         {f.unit && ` (${f.unit})`}

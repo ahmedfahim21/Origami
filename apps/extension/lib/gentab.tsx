@@ -229,9 +229,10 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
   return (
     <div className={cn("flex min-h-full flex-col", className)}>
       {built && (
-        <div className="sticky top-0 z-10 px-4 py-2 glass scroll-edge">
-          <div className="flex items-center gap-2">
-            <div className="w-full max-w-sm shrink-0">
+        <div className="@container sticky top-0 z-10 px-4 py-2 glass scroll-edge">
+          {/* Sized by the column it's in, not the window: the shelf and reading sheet take space too. */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <div className="order-1 min-w-0 flex-1 basis-56 @3xl:max-w-sm">
               <PromptComposer
                 compact
                 value={changing ? "" : draft}
@@ -252,7 +253,7 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
                 }}
               />
             </div>
-            <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1">
+            <div className="order-3 flex w-full min-w-0 gap-1.5 overflow-x-auto py-1 @3xl:order-2 @3xl:w-auto @3xl:flex-1">
               {(built.data.idea.suggestions?.length ? built.data.idea.suggestions : SUGGESTIONS[built.data.idea.kind]).map((s) => (
                 <Button key={s} size="xs" variant="outline" className="shrink-0 rounded-full bg-background/60 font-normal" disabled={busy} onClick={() => void change(s, s.toLowerCase())}>
                   <Sparkles className="text-brand" />
@@ -260,6 +261,7 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
                 </Button>
               ))}
             </div>
+            <div className="order-2 ml-auto flex shrink-0 items-center @3xl:order-3">
             <IconAction label="Undo" disabled={busy || past.length === 0} onClick={undo}>
               <Undo2 />
             </IconAction>
@@ -269,6 +271,7 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
             <IconAction label={refreshing === null ? "Read the pages again" : `Reading ${refreshing} of ${built.data.tabs.length}`} disabled={busy} onClick={() => void refresh()}>
               <RefreshCw className={cn(refreshing !== null && "animate-spin")} />
             </IconAction>
+            </div>
           </div>
           <p className="mt-1 px-1 text-right text-xs text-muted-foreground">Pages read {new Date(built.readAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>
         </div>

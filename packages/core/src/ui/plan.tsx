@@ -49,7 +49,7 @@ export const Itinerary = defineComponent({
       },
     });
     return (
-      <div className="grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-4">
         {board.map(({ day, stops: keys }, n) => (
           <Part
             key={day}

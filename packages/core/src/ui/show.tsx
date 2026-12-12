@@ -38,7 +38,7 @@ export const Gallery = defineComponent({
     });
     return (
       <Part title={props.title} data-part="gallery">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">
           {tiles.map(({ it, note }) => (
             <article key={it.id} data-tile="" className="group overflow-hidden rounded-xl surface-inset">
               <Picture item={it} className="aspect-[4/3] w-full transition-transform duration-500 ease-out group-hover:scale-[1.03]" />
@@ -158,8 +158,8 @@ export const MapPart = defineComponent({
     const unplaced = places.filter((p) => spots.find((s) => s.id === p.id && "missing" in s));
     return (
       <Part title={props.title} aside={todo.length > 0 && !error ? "Finding places…" : `${pinned.length} of ${places.length} on the map`} data-part="map" className="overflow-hidden p-0 [&>header]:px-5 [&>header]:pt-5">
-        <div className="grid md:grid-cols-[minmax(0,1fr)_15rem]">
-          <div className="relative h-[22rem] bg-muted md:h-[26rem]">
+        <div className="grid grid-cols-1 @2xl:grid-cols-[minmax(0,1fr)_15rem]">
+          <div className="relative h-[22rem] bg-muted @2xl:h-[26rem]">
             <MapCanvas center={[0, 20]} zoom={1.2} attributionControl={{ compact: true }}>
               <FitTo spots={pinned} />
               <MapControls position="top-right" showZoom />
@@ -180,7 +180,7 @@ export const MapPart = defineComponent({
               ))}
             </MapCanvas>
           </div>
-          <ol className="max-h-[26rem] space-y-0.5 overflow-y-auto border-t p-2 md:border-t-0 md:border-l">
+          <ol className="max-h-[26rem] space-y-0.5 overflow-y-auto border-t p-2 @2xl:border-t-0 @2xl:border-l">
             {places.map((p, n) => (
               <li key={p.id}>
                 <button
@@ -327,7 +327,7 @@ export const ProsCons = defineComponent({
     );
     return (
       <Part title={<ItemName item={it} icon />} data-part="proscons">
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 @lg:grid-cols-2">
           {column("Good", props.pros ?? [], true)}
           {column("Not so good", props.cons ?? [], false)}
         </div>

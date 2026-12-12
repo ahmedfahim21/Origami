@@ -20,7 +20,7 @@ const COMPACT = new Set(["Stats", "BarChart", "ProsCons", "List", "Tips", "Check
 
 function Parts({ parts, renderNode }: { parts: unknown[]; renderNode: (node: unknown) => React.ReactNode }) {
   return (
-    <div className="grid grid-flow-dense gap-5 lg:grid-cols-2">
+    <div className="grid grid-flow-dense grid-cols-1 gap-5 @4xl:grid-cols-2">
       {parts.map((part, n) => (
         <div
           key={n}
@@ -54,7 +54,7 @@ function Provenance() {
 const App = defineComponent({
   ...AppSpec,
   component: ({ props, renderNode }) => (
-    <article className="space-y-8">
+    <article className="@container space-y-8" /* parts lay out by the width the app gets, not the window's */>
       <header className="space-y-3">
         <Provenance />
         <h1 className="max-w-3xl text-4xl text-balance">{props.title}</h1>
@@ -83,8 +83,8 @@ const Tabs = defineComponent({
     const open = Math.min(saved, Math.max(0, tabs.length - 1));
     const tab = tabs[open];
     return (
-      <div data-part="tabs" className="grid gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
-        <div role="tablist" aria-orientation="vertical" className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+      <div data-part="tabs" className="grid grid-cols-1 gap-5 @3xl:grid-cols-[13rem_minmax(0,1fr)]">
+        <div role="tablist" aria-orientation="vertical" className="flex gap-1 overflow-x-auto @3xl:flex-col @3xl:overflow-visible">
           {tabs.map((t, n) => (
             <button
               key={n}
