@@ -55,3 +55,26 @@ import Testing
         #expect(a.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })
     }
 }
+
+@Suite struct ShapeTests {
+    @Test func pinsThePageToTheTopCentreWhileThePanelIsSmall() {
+        // The panel starts as the notch: the page hangs below it, its top on the notch's top.
+        let r = NotchShape.pinned(NSSize(width: 780, height: 620), in: NSRect(x: 0, y: 0, width: 185, height: 32))
+        #expect(r == NSRect(x: -298, y: -588, width: 780, height: 620))
+    }
+
+    @Test func fillsThePanelOnceItIsOpen() {
+        #expect(NotchShape.pinned(NSSize(width: 780, height: 620), in: NSRect(x: 0, y: 0, width: 780, height: 620)) == NSRect(x: 0, y: 0, width: 780, height: 620))
+    }
+
+    @Test func keepsThePagePinnedAsTheShapeResizes() {
+        let shape = NotchShape(frame: .zero)
+        let page = NSView()
+        shape.contentSize = NSSize(width: 780, height: 620)
+        shape.content = page
+        shape.setFrameSize(NSSize(width: 780, height: 620))
+        #expect(page.frame == NSRect(x: 0, y: 0, width: 780, height: 620))
+        shape.setFrameSize(NSSize(width: 400, height: 300))
+        #expect(page.frame == NSRect(x: -190, y: -320, width: 780, height: 620))
+    }
+}

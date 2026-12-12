@@ -11,3 +11,9 @@ enum Config {
     /// The shortcut, shown in the menu: Control-Option-Space.
     static let shortcutLabel = "⌃⌥Space"
 }
+
+/// Logs to the system log and to stderr (NSLog alone doesn't reach stderr on recent macOS).
+func log(_ message: String) {
+    NSLog("%@", message)
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+}

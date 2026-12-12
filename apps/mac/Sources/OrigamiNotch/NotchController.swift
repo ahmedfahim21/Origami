@@ -20,10 +20,38 @@ final class NotchPanel: NSPanel {
     }
 }
 
+/// The black shape that grows out of the notch. It keeps the page at full size, pinned to its top
+/// centre, so as the panel grows the page is revealed rather than squashed.
+final class NotchShape: NSView {
+    var content: NSView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let content { addSubview(content) }
+            place()
+        }
+    }
+    var contentSize: NSSize = .zero {
+        didSet { place() }
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        place()
+    }
+
+    private func place() {
+        content?.frame = Self.pinned(contentSize, in: bounds)
+    }
+
+    /// `size` centred horizontally with its top edge on the top of `bounds` (AppKit's y grows upward).
+    static func pinned(_ size: NSSize, in bounds: NSRect) -> NSRect {
+        NSRect(x: (bounds.midX - size.width / 2).rounded(), y: bounds.maxY - size.height, width: size.width, height: size.height)
+    }
+}
+
 /// The notch: opens into a panel showing Origami's /notch page, and passes what's on screen to it.
 final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private let panel = NotchPanel()
-    private let shape = NSView()
+    private let shape = NotchShape()
     private let webView: WKWebView
     private var geometry = NotchGeometry.current()
     private var pageReady = false
@@ -49,7 +77,7 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         // Square top corners join the notch; the bottom ones round off.
         shape.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         shape.layer?.cornerRadius = 24
-        shape.addSubview(webView)
+        shape.content = webView
         panel.contentView = shape
         layout()
         load()
@@ -63,9 +91,7 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         let next = NotchGeometry.current()
         let reload = next.notch.height != geometry.notch.height
         geometry = next
-        // The page stays at full size and pinned to the top while the panel grows around it, so it unfolds rather than squashes.
-        webView.frame = NSRect(origin: .zero, size: geometry.open.size)
-        webView.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin]
+        shape.contentSize = geometry.open.size
         panel.setFrame(isOpen ? geometry.open : geometry.notch, display: false)
         if reload { load() }
     }
@@ -139,7 +165,7 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
             return
         }
         webView.callAsyncJavaScript("window.origami.capture(ctx)", arguments: ["ctx": context ?? NSNull()], in: nil, in: .page) { result in
-            if case .failure(let error) = result { NSLog("Origami: couldn't hand the screen to the page: \(error)") }
+            if case .failure(let error) = result { log("Origami: couldn't hand the screen to the page: \(error)") }
         }
     }
 
@@ -149,14 +175,14 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
             case .success(let tokens):
                 self?.webView.callAsyncJavaScript("await window.origami.session(t)", arguments: ["t": ["accessToken": tokens.access, "refreshToken": tokens.refresh]], in: nil, in: .page) { result in
                     if case .failure(let error) = result {
-                        NSLog("Origami: the page couldn't take the session: \(error)")
+                        log("Origami: the page couldn't take the session: \(error)")
                         self?.alert("Signed in, but Origami couldn't use the session", error.localizedDescription)
                     }
                 }
             case .failure(SignIn.Failure.cancelled):
                 break // They closed the sign-in sheet.
             case .failure(let error):
-                NSLog("Origami: sign-in failed: \(error)")
+                log("Origami: sign-in failed: \(error)")
                 self?.alert("Couldn't sign in", String(describing: error))
             }
         }
@@ -164,7 +190,7 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else {
-            NSLog("Origami: the page sent something unexpected: \(message.body)")
+            log("Origami: the page sent something unexpected: \(message.body)")
             return
         }
         switch type {
@@ -178,7 +204,7 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
             startSignIn()
         case "open":
             guard let raw = body["url"] as? String, let url = URL(string: raw), ["http", "https"].contains(url.scheme) else {
-                NSLog("Origami: refused to open \(body["url"] ?? "nothing")")
+                log("Origami: refused to open \(body["url"] ?? "nothing")")
                 return
             }
             NSWorkspace.shared.open(url)
@@ -186,7 +212,7 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
             guard let app = body["app"] as? String else { return }
             WindowFocus.bring(app: app, title: body["title"] as? String)
         default:
-            NSLog("Origami: unknown message from the page: \(type)")
+            log("Origami: unknown message from the page: \(type)")
         }
     }
 
@@ -210,7 +236,7 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { loadFailed(error) }
 
     private func loadFailed(_ error: Error) {
-        NSLog("Origami: couldn't load \(Config.origin): \(error)")
+        log("Origami: couldn't load \(Config.origin): \(error)")
         let html = """
         <body style="background:#000;color:#aaa;font:13px -apple-system;display:grid;place-items:center;height:100vh;margin:0;text-align:center">
         <div><p>Can't reach Origami at \(Config.origin.absoluteString).</p><p>Start it with <code>pnpm dev</code>, then choose Reload from the menu bar icon.</p></div></body>
@@ -219,6 +245,14 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
     }
 
     func reload() { load() }
+
+    /// For `--open`: what's on screen, in the log, so a blank panel can be traced.
+    func logState() {
+        log("Origami: panel \(NSStringFromRect(panel.frame)) visible=\(panel.isVisible) shape=\(NSStringFromRect(shape.frame)) page=\(NSStringFromRect(webView.frame)) alpha=\(webView.alphaValue) ready=\(pageReady) url=\(webView.url?.absoluteString ?? "none")")
+        webView.evaluateJavaScript("JSON.stringify({text: document.body.innerText.slice(0, 300), bg: getComputedStyle(document.body).backgroundColor, color: getComputedStyle(document.body).color, h: innerHeight, w: innerWidth})") { result, error in
+            log("Origami: page says \(result ?? "nothing") \(error.map { "error: \($0)" } ?? "")")
+        }
+    }
 
     private func alert(_ title: String, _ text: String) {
         let a = NSAlert()

@@ -13,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hotKey = try HotKey { [weak self] in self?.notch.toggle() }
         } catch {
             hotKeyProblem = String(describing: error)
-            NSLog("Origami: \(error)")
+            log("Origami: \(error)")
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -21,6 +21,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+
+        // `--open` opens the panel at launch, for checking it without pressing the shortcut.
+        if CommandLine.arguments.contains("--open") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.notch.open() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.notch.logState() }
+        }
 
         // Asks once; macOS shows its own prompt that leads to System Settings.
         if !AXIsProcessTrusted() {

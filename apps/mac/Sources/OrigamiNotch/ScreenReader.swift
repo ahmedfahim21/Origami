@@ -56,11 +56,11 @@ final class ScreenReader {
             let name = app.localizedName ?? app.bundleIdentifier ?? "App"
             let isFront = app.processIdentifier == front?.processIdentifier
             let browser = app.bundleIdentifier.flatMap { Self.browsers[$0] }
-            var activeURL: String?
+            var activeTab: Tab?
             if let browser {
                 switch tabs(of: app, browser: browser) {
                 case .success(let found):
-                    activeURL = found.active?.url
+                    activeTab = found.active
                     // The open tab is read from the screen below (it may be signed in); the rest go to the server.
                     ctx.tabs += found.tabs.filter { $0.url != found.active?.url }
                 case .failure(let problem):
@@ -68,7 +68,7 @@ final class ScreenReader {
                 }
             }
             guard trusted else {
-                if let activeURL { ctx.tabs.insert(Tab(app: name, url: activeURL, title: name), at: 0) }
+                if let activeTab { ctx.tabs.insert(activeTab, at: 0) }
                 continue
             }
             let element = AXUIElementCreateApplication(app.processIdentifier)
@@ -80,7 +80,7 @@ final class ScreenReader {
             let title = string(window, kAXTitleAttribute) ?? name
             let lines = text(of: window)
             if lines.isEmpty {
-                if let activeURL { ctx.tabs.insert(Tab(app: name, url: activeURL, title: title), at: 0) }
+                if let activeTab { ctx.tabs.insert(activeTab, at: 0) }
                 continue
             }
             ctx.windows.append(Window(app: name, title: title, lines: lines, front: isFront))
@@ -182,7 +182,7 @@ final class ScreenReader {
               set w to front window
               set out to {}
               repeat with t in tabs of w
-                set end of out to (URL of t) & tab & (title of t)
+                set end of out to (URL of t) & (character id 9) & (title of t)
               end repeat
               return {active tab index of w, out}
             end tell
@@ -194,7 +194,7 @@ final class ScreenReader {
               set w to front window
               set out to {}
               repeat with t in tabs of w
-                set end of out to (URL of t) & tab & (name of t)
+                set end of out to (URL of t) & (character id 9) & (name of t)
               end repeat
               return {index of current tab of w, out}
             end tell
@@ -229,7 +229,7 @@ final class ScreenReader {
 enum WindowFocus {
     static func bring(app name: String, title: String?) {
         guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else {
-            NSLog("Origami: \(name) isn't running any more")
+            log("Origami: \(name) isn't running any more")
             NSSound.beep()
             return
         }
