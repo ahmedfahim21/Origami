@@ -29,6 +29,8 @@ export default defineConfig({
     // Lets a GenTab show its source pages beside it. Only frames that Origami's own pages open lose the
     // headers that forbid framing; the same pages opened anywhere else are untouched.
     declarative_net_request: { rule_resources: [{ id: "frames", enabled: true, path: "frames.json" }] },
+    // Origami's site may hand the extension a signed-in session from its /connect page.
+    externally_connectable: { matches: [...new Set(["http://127.0.0.1:4747/*", "http://localhost:4747/*", ...(process.env.WXT_ORIGAMI_URL ? [`${new URL(process.env.WXT_ORIGAMI_URL).origin}/*`] : [])])] },
     commands: {
       "ask-pointer": { suggested_key: { default: "Alt+J", mac: "Alt+J" }, description: "Ask about this page at the pointer" },
     },

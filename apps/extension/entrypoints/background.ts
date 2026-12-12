@@ -4,6 +4,7 @@ import { defineBackground } from "wxt/utils/define-background";
 import { ask, findPages } from "../lib/api";
 import { type AskMessage, chatKey, type FindMoreReply, type HandedChat, type Message, type Reply } from "../lib/messages";
 import { openInGroup } from "../lib/search";
+import { takeSession } from "../lib/session";
 import { appPath, queueAdd } from "../lib/store";
 import { openWorkspace } from "../lib/workspaces";
 
@@ -28,6 +29,16 @@ export default defineBackground(() => {
         port.postMessage({ type: "error", message: message(err) });
       }
     });
+  });
+
+  // Origami's /connect page hands over the signed-in session (only its origins can: externally_connectable).
+  browser.runtime.onMessageExternal.addListener((msg: unknown, sender, reply: (r: unknown) => void) => {
+    const origin = sender.origin ?? (sender.url ? new URL(sender.url).origin : undefined);
+    void takeSession(msg, origin).then(reply, (err: unknown) => {
+      console.error("Couldn't take the session from Origami:", err);
+      reply({ ok: false, error: message(err) });
+    });
+    return true;
   });
 
   browser.runtime.onMessage.addListener((msg: Message, sender, reply: (r: Reply | FindMoreReply) => void) => {
