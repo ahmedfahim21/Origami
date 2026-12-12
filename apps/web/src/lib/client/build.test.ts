@@ -177,6 +177,21 @@ describe("live sources", () => {
   const request = { id: app.id, owner: "owner", sources: [source] };
   const fresh = { ...item, facts: { time: { ...fact, text: "8 am", quote: source.lines[0]! } } };
   function respond(...bodies: unknown[]) { for (const body of bodies) fetcher.mockResolvedValueOnce(Response.json(body)); }
+  it("polls only the widget revision and never skips a scheduled source check", async () => {
+    respond({ id: "owner" });
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const poll = { ...request, since: app.updatedAt, sources: [] };
+    expect(await syncApp(poll)).toBeNull();
+    respond({ id: "owner" }, app);
+    expect(await syncApp(poll)).toEqual({ app, warnings: [], card: {
+      kind: "decide", title, rows: [{ name: title, details: [] }],
+      live: { appId: app.id, itemIds: ["i1"], sources: [{ ...tab, app: "Notes" }] },
+    } });
+    respond({ id: "owner" }, { ...app, shareId: "published" });
+    await expect(syncApp({ ...request, since: app.updatedAt })).rejects.toThrow("private");
+    const check = "/api/apps/app?since=" + encodeURIComponent(app.updatedAt);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/me", check, "/api/me", check, "/api/me", "/api/apps/app"]);
+  });
   it("retries a conflicted write, then skips extraction for unchanged window text", async () => {
     const who = { id: "owner" };
     const updated = { ...app, data: buildAppData(idea, [tab], [fresh]) };

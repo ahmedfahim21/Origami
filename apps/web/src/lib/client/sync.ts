@@ -1,7 +1,7 @@
 import { readText, windowOf } from "@origami/core";
 import { linkedCard, type SyncRequest } from "../notch";
 import type { ApiApp } from "../rows";
-import { json } from "./api";
+import { call, json } from "./api";
 import { refreshApp } from "./build";
 
 import { localFingerprints } from "./fingerprints";
@@ -12,7 +12,10 @@ export async function syncApp(request: SyncRequest) {
   const account = await json<{ id: string }>("me");
   if (request.owner !== account.id) throw new Error("Sign in with the original account.");
   const path = "apps/" + request.id;
-  let app = await json<ApiApp>(path);
+  const since = request.sources.length ? undefined : request.since;
+  const response = await call(since ? path + "?since=" + encodeURIComponent(since) : path);
+  if (since && response.status === 204) return null;
+  let app: ApiApp = await response.json();
   if (!app.data || !app.program || app.shareId) throw new Error("Updates require a completed, private app.");
   const data = app.data;
   let warnings: string[] = [];
