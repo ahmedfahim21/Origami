@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         notch = NotchController()
+        NSApp.servicesProvider = self
         talkKeys = TalkKeys { [weak self] in self?.notch.talk($0) }
         // A shortcut starts with the same two keys as talking: it wins, and the hold isn't talk.
         register(kVK_Space, Config.shortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.toggle(byKeyboard: true) }
@@ -99,6 +100,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, notch.isOpen ? "Close Origami" : "Open Origami  \(Config.shortcutLabel)", #selector(toggle))
         if notch.model.canPoint { add(menu, "Find on Screen  \(Config.pointLabel)", #selector(point)) }
         if !notch.model.pointing && notch.model.phase != .working && !notch.model.changing && !notch.model.readingScreen { add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select)) }
+        if NSPasteboard.general.availableType(from: [.string]) != nil {
+            add(menu, "Checklist from Clipboard", #selector(clipboardList))
+        }
         let talkHint = NSMenuItem(title: "Talk: hold \(Config.talkLabel), let go to make", action: nil, keyEquivalent: "")
         talkHint.isEnabled = false
         menu.addItem(talkHint)
@@ -124,6 +128,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = self
         menu.addItem(item)
+    }
+
+    @objc private func clipboardList() {
+        do { try CardWindows.shared.makeList(NSPasteboard.general.string(forType: .string) ?? "") }
+        catch { NSAlert(error: error).runModal() }
+    }
+
+    @objc func makeChecklist(_ pasteboard: NSPasteboard, userData: String?, error outError: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        do { try CardWindows.shared.makeList(pasteboard.string(forType: .string) ?? "") }
+        catch { outError.pointee = error.localizedDescription as NSString }
     }
 
     @objc private func toggle() { notch.toggle(byKeyboard: false) }

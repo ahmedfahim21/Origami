@@ -110,7 +110,13 @@ struct NotchRoot: View {
                     .disabled(model.readingScreen || model.talk != .idle)
                 }
                 if expanded && model.appId != nil {
-                    HeaderButton(symbol: "plus.rectangle.on.rectangle", label: sideWidth >= 245 ? "Add from screen" : nil, action: actions.addFromScreen)
+                    if let card = model.card {
+                        HeaderButton(symbol: "macwindow.on.rectangle", label: sideWidth >= 265 ? "Desktop" : nil) {
+                            model.showCard(card)
+                        }.help("Open a floating desktop card").accessibilityLabel("Open desktop card")
+                        .disabled(model.changing)
+                    }
+                    HeaderButton(symbol: "plus.rectangle.on.rectangle", label: nil, action: actions.addFromScreen)
                         .accessibilityLabel("Add from screen").help("Add from screen")
                         .disabled(model.changing || model.talk != .idle)
                 }
@@ -246,7 +252,7 @@ private struct Message: View {
                 HStack {
                     Spacer()
                     if let secondary { Button(secondary.0, action: secondary.1) }
-                    Button(button.0, action: button.1).buttonStyle(.borderedProminent)
+                    Button(button.0, action: button.1).buttonStyle(.borderedProminent).tint(Color(nsColor: .systemBlue))
                 }.padding(.top, 9)
             }
         }
@@ -259,7 +265,6 @@ private struct InputSurface: ViewModifier {
     func body(content: Content) -> some View {
         content.padding(.horizontal, 14).frame(height: 56)
             .background(.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.09)))
     }
 }
 
@@ -482,6 +487,10 @@ private struct SourceList: View {
                 Text(model.included.isEmpty ? "Choose sources" : "Sources · \(model.included.count) selected")
                     .foregroundStyle(.secondary)
                 Spacer()
+                if let list = model.selectedChecklist {
+                    Button { model.showCard(list) } label: { Label("Checklist", systemImage: "checklist") }
+                        .help("Make a desktop checklist locally, one line per item")
+                }
                 if !model.included.isEmpty {
                     Button { model.reviewing.toggle() } label: {
                         Label(model.reviewing ? "Hide Preview" : "Review", systemImage: "eye")

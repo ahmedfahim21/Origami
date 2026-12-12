@@ -1,0 +1,60 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import OrigamiNotch
+
+@Suite struct DesktopCardTests {
+    @Test func selectedTextMakesAnOfflineChecklist() throws {
+        let card = try DesktopCard.checklist("• Book train\r\n- [ ] Check in\n\n2. Pack\n₹1,200", title: " Travel ")
+        #expect(card == DesktopCard(title: "Travel", kind: .plan, rows: ["Book train", "Check in", "Pack", "₹1,200"].map { .init(name: $0, details: []) }))
+        #expect(card.summary([1]) == "Travel\n☐ Book train\n☑ Check in\n☐ Pack\n☐ ₹1,200")
+        let list = card.remaining([1])
+        #expect(list.text == "Travel :: Book train | Pack | ₹1,200")
+        #expect(WidgetList(text: list.text) == list)
+        #expect(list.visible(done: [0, 2], limit: 2) == [1, 0])
+        #expect(list.visible(done: [0, 2], limit: 2, page: 1) == [2])
+        #expect(list.visible(done: [0, 2], limit: 2, page: 2) == [1, 0])
+        #expect(list.key != card.remaining([]).key)
+        #expect(list.key == WidgetList(text: list.text).key)
+    }
+
+    @Test func handlesEmptyOversizedAndPastedLists() {
+        #expect(throws: DesktopCard.InputError.empty) { try DesktopCard.checklist(" \n") }
+        #expect(throws: DesktopCard.InputError.tooLong) { try DesktopCard.checklist(String(repeating: "x\n", count: 97)) }
+        #expect(throws: DesktopCard.InputError.tooLong) { try DesktopCard.checklist(String(repeating: "a", count: 32_001)) }
+        #expect(WidgetList(text: "tea | coffee\n milk ") == WidgetList(title: "Checklist", items: ["tea", "coffee", "milk"]))
+        let escaped = WidgetList(title: "A :: B", items: ["one | two", "a\nb"])
+        #expect(WidgetList(text: escaped.text) == WidgetList(title: "A ∷ B", items: ["one ｜ two", "a b"]))
+    }
+
+    @MainActor @Test func ignoresStaleCardMessagesAndClearsOnSignOut() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        model.handle(["type": "built", "appId": "saved", "title": "Languages"])
+        let body: [String: Any] = ["title": "Languages", "kind": "learn", "rows": [
+            ["name": "Hola", "details": [["label": "English", "value": "Hello"]]]
+        ]]
+        model.handle(["type": "card", "appId": "other", "card": body])
+        #expect(model.card == nil)
+        model.handle(["type": "card", "appId": "saved", "card": body])
+        let card = try #require(model.card)
+        #expect(card == DesktopCard(title: "Languages", kind: .learn, rows: [.init(name: "Hola", details: [.init(label: "English", value: "Hello")])]))
+        #expect(card.summary([]) == "Languages\nHola · English Hello")
+        #expect(model.phase == .showing && model.appId == "saved")
+        model.handle(["type": "signedOut"])
+        #expect(model.card == nil && model.appId == nil)
+    }
+
+    @MainActor @Test func desktopListIncludesOnlyExplicitText() throws {
+        let model = NotchModel()
+        model.callPage = { _, _ in Issue.record("Local checklist must stay on this Mac") }
+        var context = ScreenReader.Context()
+        context.selection = .init(app: "Notes", bundle: nil, text: "First\nSecond")
+        context.windows = [.init(app: "Notes", bundle: nil, title: "Private", lines: ["Other"], front: true)]
+        model.screenRead(context)
+        #expect(model.selectedChecklist?.rows.map(\.name) == ["First", "Second"])
+        model.toggle("w0")
+        #expect(model.selectedChecklist == nil)
+        #expect(model.phase == .asking)
+    }
+}

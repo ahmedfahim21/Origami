@@ -121,7 +121,28 @@ final class NotchModel: ObservableObject {
     @Published var goal = ""
     @Published private(set) var stage: String?
     @Published private(set) var ideaTitle: String?
-    @Published private(set) var appId: String?
+    @Published private(set) var appId: String? {
+        didSet { if oldValue != appId { card = nil } }
+    }
+    @Published private(set) var card: DesktopCard?
+    var showCard: (DesktopCard) -> Void = { CardWindows.shared.show($0) }
+
+    var selectedChecklist: DesktopCard? {
+        guard !changing, !readingScreen, !adding, question == nil, !included.isEmpty else { return nil }
+        var parts: [String] = []
+        for source in included {
+            switch source.kind {
+            case .selection(let text): parts.append(text)
+            case .shot(let shot) where !shot.lines.isEmpty: parts.append(contentsOf: shot.lines)
+            default: return nil
+            }
+        }
+        let text = parts.joined(separator: "\n")
+        guard text.utf16.count <= 32_000, text.split(whereSeparator: \.isNewline).count <= 96,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        do { return try .checklist(text) }
+        catch { log("Origami: checklist unavailable: \(error.localizedDescription)"); return nil }
+    }
     @Published private(set) var suggestions: [String] = []
     @Published var change = ""
     @Published private(set) var changing = false
@@ -401,6 +422,20 @@ final class NotchModel: ObservableObject {
             appId = nil
             sources = []
             phase = .asking
+        case "card":
+            guard let id = body["appId"] as? String, id == appId, account == .signedIn else { return }
+            do {
+                guard let payload = body["card"] as? [String: Any], JSONSerialization.isValidJSONObject(payload) else {
+                    throw CocoaError(.coderReadCorrupt)
+                }
+                let json = try JSONSerialization.data(withJSONObject: payload)
+                let snapshot = try JSONDecoder().decode(DesktopCard.self, from: json)
+                card = (1...96).contains(snapshot.rows.count) ? snapshot : nil
+            } catch {
+                card = nil
+                log("Origami: invalid desktop card: \(error)")
+                notice = "Couldn’t read the desktop card."
+            }
         case "recent":
             recent = (body["apps"] as? [[String: String]] ?? []).compactMap { row in
                 guard let id = row["id"], let title = row["title"] else { return nil }

@@ -177,6 +177,10 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         panel.contentView = shape
         panel.onCancel = { [weak self] in self?.close(byKeyboard: true, why: "Esc") }
 
+        model.showCard = { [weak self] card in
+            self?.close(why: "desktop card")
+            CardWindows.shared.show(card)
+        }
         model.callPage = { [weak self] js, args in self?.callPage(js, args) }
         watching = model.objectWillChange.sink { [weak self] _ in
             // A screen read publishes several fields together. Measure the finished update once.
@@ -459,6 +463,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         }
         let wasSignedIn = model.account == .signedIn
         model.handle(body)
+        if wasSignedIn && model.account == .signedOut { CardWindows.shared.closeAll() }
         guard body["type"] as? String == "ready" else { return }
         pageReady = true
         let pending = queued
