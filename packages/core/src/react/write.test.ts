@@ -63,6 +63,20 @@ describe("writeApp", () => {
     expect(turns[1]!.messages[2]!.content).toContain("left-pad");
   });
 
+  it("repairs unknown literal field references but accepts computed fields", async () => {
+    const wrong = GOOD.replace('field="price"', 'field={"offerPrice"}');
+    const { stream } = scripted(wrong, GOOD);
+    expect(await run(writeApp(data, { allowed, catalog: "", stream }))).toEqual([
+      { type: "delta", text: wrong },
+      { type: "repairing", problems: ["Unknown Fact fields offerPrice. Available keys are price."] },
+      { type: "delta", text: GOOD },
+      { type: "done", program: GOOD, repaired: true },
+    ]);
+    const computed = GOOD.replace('field="price"', 'field={Object.keys(i.facts)[0]}');
+    expect((await run(writeApp(data, { allowed, catalog: "", stream: scripted(computed).stream }))).at(-1))
+      .toEqual({ type: "done", program: computed, repaired: false });
+  });
+
   it("fails loudly when the fix still doesn't pass", async () => {
     const { stream } = scripted(BAD, BAD);
     const events = await run(writeApp(data, { allowed, catalog: "CATALOG", stream }));

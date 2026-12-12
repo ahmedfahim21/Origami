@@ -63,6 +63,20 @@ export interface WriteOptions {
   stream?: StreamText;
 }
 
+/** Catch a mistyped field before the user gets a beautifully empty view.
+ * Keep old saved code loadable. Only new and revised output enters repair. */
+function checkDraft(code: string, allowed: Allowed, data: AppData) {
+  const checked = checkAppCode(code, allowed, data);
+  if (!checked.ok) return checked;
+  const keys = new Set(data.idea.fields.map(f => f.key));
+  const unknown = new Set<string>();
+  for (const match of code.matchAll(/<Fact\b[^<>]*?\sfield\s*=\s*\{?\s*["']([\w-]+)["']/g)) {
+    if (!keys.has(match[1]!)) unknown.add(match[1]!);
+  }
+  if (!unknown.size) return checked;
+  return { ok: false, errors: ['Unknown Fact fields ' + [...unknown].join(", ") + '. Available keys are ' + [...keys].join(", ") + '.'] };
+}
+
 export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerator<WriteEvent> {
   const stream = opts.stream ?? streamClaude;
   const system = writeSystem(opts.catalog);
@@ -73,7 +87,7 @@ export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerat
       code += text;
       yield { type: "delta", text };
     }
-    let checked = checkAppCode(code, opts.allowed, data);
+    let checked = checkDraft(code, opts.allowed, data);
     if (checked.ok) return yield { type: "done", program: cleanCode(code), repaired: false };
 
     console.warn("write app: repairing", JSON.stringify(checked.errors));
@@ -89,7 +103,7 @@ export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerat
       code += text;
       yield { type: "delta", text };
     }
-    checked = checkAppCode(code, opts.allowed, data);
+    checked = checkDraft(code, opts.allowed, data);
     if (checked.ok) return yield { type: "done", program: cleanCode(code), repaired: true };
     console.error("write app: still failing after repair", JSON.stringify(checked.errors));
     yield { type: "error", message: `Origami couldn't write a working app: ${checked.errors[0]}` };

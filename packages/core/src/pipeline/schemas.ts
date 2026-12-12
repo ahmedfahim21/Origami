@@ -17,7 +17,8 @@ const ideaSchema = z.object({
   item: z.string(),
   fields: z.array(fieldSchema),
   suggestions: z.array(z.string()),
-  surface: z.string().optional(),
+  // Required in structured output, defaulted only when reading an older response.
+  surface: z.string().default(""),
 });
 
 export const ideasSchema = z.object({ ideas: z.array(ideaSchema) });

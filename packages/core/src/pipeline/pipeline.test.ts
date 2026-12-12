@@ -8,7 +8,7 @@ import { MODELS } from "../sarvam/models";
 import type { AppData, Idea, TabDoc } from "../types";
 import { addTab, buildAppData, type FoundItem, nextTabId, refreshTab, withPictures } from "./appData";
 import { type Deps, extractItems } from "./pipeline";
-import { parseIdeas, toKey } from "./schemas";
+import { ideasSchema, parseIdeas, toJsonSchema, toKey } from "./schemas";
 
 const idea: Idea = {
   kind: "decide", title: "Which laptop", pitch: "Pick one", item: "laptop",
@@ -218,4 +218,12 @@ describe("withPictures", () => {
     expect(out.items[0]).toBe(before.items[0]);
     expect(out.items[1]!.image).toBe("https://b.test/share.jpg");
   });
+});
+
+it("requires a surface on the wire and preserves only usable OpenUI instructions", () => {
+  const schema = JSON.stringify(toJsonSchema(ideasSchema));
+  expect(schema).toMatch(/"required":\[[^\]]*"suggestions","surface"\]/);
+  const surface = 'root = Workspace("compare", "price")';
+  expect(parseIdeas({ ideas: [{ ...idea, surface }] })).toEqual([{ ...idea, surface }]);
+  expect(parseIdeas({ ideas: [{ ...idea, surface: 'root = Workspace("compare", "unknown")' }] })).toEqual([idea]);
 });
