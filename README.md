@@ -37,7 +37,9 @@ You need:
    pnpm install && pnpm dev
    ```
 
-4. Open http://127.0.0.1:4747, create an account, and say what you want to do.
+4. Open http://127.0.0.1:4747, sign in with Google, and say what you want to do.
+
+Sign-in is Google only. For the local Supabase, make an OAuth client (type Web) in Google Cloud with the redirect URI `http://127.0.0.1:54321/auth/v1/callback`. Export its ID and secret as `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` before `supabase start`.
 
 ### The extension
 
@@ -67,7 +69,8 @@ To point a build at a deployed site, set the values in `apps/extension/.env.exam
 
 2. In the project's Auth settings, set the Site URL to your site's address.
 3. Add `<site>/auth/callback` to the Redirect URLs.
-4. Use the project's URL and publishable key in `apps/web/.env`.
+4. Under Sign In / Providers, turn on Google with your OAuth client, whose redirect URI is `https://<project-ref>.supabase.co/auth/v1/callback`. Turn off Email.
+5. Use the project's URL and publishable key in `apps/web/.env`.
 
 Neither the app nor the extension needs a secret Supabase key. Every request acts as the signed-in user, and row level security applies to all of them.
 
