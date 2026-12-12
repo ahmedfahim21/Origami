@@ -87,6 +87,33 @@ import Testing
         #expect(page.frame == NotchShape.pageFrame(in: shape.bounds, top: 48))
     }
 
+    @MainActor @Test func openingAndReversingKeepsThePageAtItsFinalSize() async throws {
+        _ = NSApplication.shared
+        let panel = NotchPanel()
+        let shape = NotchShape(host: NSView(), page: NSView())
+        panel.contentView = shape
+        shape.top = 42
+        let full = NSRect(x: 100, y: 100, width: 780, height: 620)
+        let compact = NSRect(x: 210, y: 420, width: 560, height: 300)
+        let camera = NSSize(width: 185, height: 32)
+        shape.transition(to: full, from: camera, style: .grow, duration: 0.1)
+        #expect(shape.host.frame.size == full.size)
+        #expect(shape.page.frame.size == CGSize(width: 780, height: 498))
+        #expect(shape.layer?.mask?.position == CGPoint(x: 390, y: 620))
+        shape.transition(to: compact, from: full.size, style: .grow, duration: 0.1)
+        #expect(shape.host.frame.size == compact.size)
+        #expect(shape.host.frame.maxY == shape.bounds.maxY)
+        #expect(shape.host.frame.midX == shape.bounds.midX)
+        var closed = false
+        shape.transition(to: compact, from: camera, style: .grow, duration: 0.05, closing: true) { closed = true }
+        shape.transition(to: full, from: camera, style: .instant, duration: 0)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(!closed)
+        #expect(shape.destination == full)
+        #expect(shape.layer?.mask == nil)
+        #expect(shape.host.frame.size == full.size)
+    }
+
     @Test func hangsAPanelOfAnySizeFromTheNotch() {
         let g = NotchGeometry.compute(screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 982), visibleFrame: NSRect(x: 0, y: 0, width: 1512, height: 950), topInset: 32, leftArea: NSRect(x: 0, y: 950, width: 663.5, height: 32), rightArea: NSRect(x: 848.5, y: 950, width: 663.5, height: 32))
         let f = g.frame(for: NSSize(width: 560, height: 180))

@@ -24,12 +24,10 @@ enum Motion {
 
     /// Strong ease-out, for the panel entering or leaving.
     static let easeOut = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
-    /// Strong ease-in-out, for the panel changing size while it stays on screen.
-    static let easeInOut = CAMediaTimingFunction(controlPoints: 0.77, 0, 0.175, 1)
 
     static let openDuration: TimeInterval = 0.24
     static let closeDuration: TimeInterval = 0.18
-    static let resizeDuration: TimeInterval = 0.26
+    static let resizeDuration: TimeInterval = 0.18
     static let fadeDuration: TimeInterval = 0.15
 
     static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }

@@ -13,6 +13,7 @@ final class NotchPanel: NSPanel {
         level = .statusBar
         isOpaque = false
         backgroundColor = .clear
+        animationBehavior = .none
         hasShadow = true
         isMovable = false
         hidesOnDeactivate = false
@@ -30,7 +31,7 @@ final class NotchShape: NSView {
     let page: NSView
     /// Height of the header that wraps the camera.
     var top: CGFloat = 0 {
-        didSet { page.frame = Self.pageFrame(in: bounds, top: top) }
+        didSet { layoutContent() }
     }
 
     init(host: NSView, page: NSView) {
@@ -48,14 +49,83 @@ final class NotchShape: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    private var layoutSize: CGSize?
+    private var generation = 0
+    private(set) var destination: NSRect?
+
     override func resizeSubviews(withOldSize oldSize: NSSize) {
-        host.frame = bounds
-        page.frame = Self.pageFrame(in: bounds, top: top)
+        layoutContent()
+    }
+
+    private func layoutContent() {
+        let size = layoutSize ?? bounds.size
+        let frame = NSRect(x: bounds.midX - size.width / 2, y: bounds.maxY - size.height, width: size.width, height: size.height)
+        host.frame = frame
+        page.frame = Self.pageFrame(in: frame, top: top)
+    }
+
+    /// Lay out once at the destination. A top-centred mask reveals the contents without
+    /// repeatedly resizing SwiftUI, the web page, or the window during the animation.
+    func transition(to target: NSRect, from initial: CGSize, style: Motion.Style, duration: TimeInterval, closing: Bool = false, completion: (() -> Void)? = nil) {
+        guard let window, let layer else { return }
+        generation += 1
+        let token = generation
+        let visible = layer.mask?.presentation()?.bounds.size ?? (closing ? target.size : initial)
+        let opacity = layer.mask?.presentation()?.opacity ?? (closing ? 1 : 0)
+        let start = style == .grow ? visible : target.size
+        let end = closing && style == .grow ? initial : target.size
+        let envelope = CGSize(width: max(start.width, target.width), height: max(start.height, target.height))
+        let canvas = NSRect(x: target.midX - envelope.width / 2, y: target.maxY - envelope.height, width: envelope.width, height: envelope.height)
+        destination = closing ? nil : target
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        layoutSize = target.size
+        window.setFrame(canvas, display: false)
+        layoutContent()
+        layoutSubtreeIfNeeded()
+        guard style != .instant else {
+            layer.mask = nil
+            layoutSize = nil
+            completion?()
+            return
+        }
+
+        let mask = CALayer()
+        mask.backgroundColor = NSColor.black.cgColor
+        mask.anchorPoint = CGPoint(x: 0.5, y: 1)
+        mask.position = CGPoint(x: bounds.midX, y: bounds.maxY)
+        mask.cornerRadius = layer.cornerRadius
+        mask.maskedCorners = layer.maskedCorners
+        mask.bounds = CGRect(origin: .zero, size: end)
+        mask.opacity = closing && style == .fade ? 0 : 1
+        layer.mask = mask
+        let animation = CABasicAnimation(keyPath: style == .fade ? "opacity" : "bounds.size")
+        if style == .fade {
+            animation.fromValue = opacity
+            animation.toValue = mask.opacity
+        } else {
+            animation.fromValue = NSValue(size: start)
+            animation.toValue = NSValue(size: end)
+        }
+        animation.duration = duration
+        animation.timingFunction = Motion.easeOut
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.generation == token else { return }
+                if !closing && canvas != target { self.window?.setFrame(target, display: false) }
+                self.layoutSize = nil
+                completion?()
+                self.layer?.mask = nil
+                self.window?.invalidateShadow()
+            }
+        }
+        mask.add(animation, forKey: "reveal")
     }
 
     /// Between the split header and the change box.
     static func pageFrame(in bounds: NSRect, top: CGFloat) -> NSRect {
-        NSRect(x: 0, y: NotchLayout.changeBar, width: bounds.width, height: max(0, bounds.height - top - NotchLayout.changeBar))
+        NSRect(x: bounds.minX, y: bounds.minY + NotchLayout.changeBar, width: bounds.width, height: max(0, bounds.height - top - NotchLayout.changeBar))
     }
 }
 
@@ -72,6 +142,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     private let signIn = SignIn()
     private let recorder = Recorder()
     private var watching: AnyCancellable?
+    private var updatePending = false
     private var clickAway: Any?
     private var lastPhase: NotchModel.Phase = .asking
     private(set) var isOpen = false
@@ -102,8 +173,13 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
         model.callPage = { [weak self] js, args in self?.callPage(js, args) }
         watching = model.objectWillChange.sink { [weak self] _ in
-            // After the change lands, so sizes read the new state.
-            DispatchQueue.main.async { self?.modelChanged() }
+            // A screen read publishes several fields together. Measure the finished update once.
+            guard let self, !self.updatePending else { return }
+            self.updatePending = true
+            DispatchQueue.main.async { [weak self] in
+                self?.updatePending = false
+                self?.modelChanged()
+            }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.screensChanged() }
@@ -139,7 +215,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         geometry = NotchGeometry.current()
         shape.top = geometry.headerHeight
         host.rootView = root()
-        if isOpen { panel.setFrame(targetFrame(), display: true) }
+        if isOpen { shape.transition(to: targetFrame(), from: panel.frame.size, style: .instant, duration: 0) }
     }
 
     // MARK: Size
@@ -162,17 +238,8 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         }
         guard isOpen else { return }
         let target = targetFrame()
-        guard target != panel.frame else { return }
-        if Motion.reduceMotion {
-            panel.setFrame(target, display: true)
-            return
-        }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.resizeDuration
-            ctx.timingFunction = Motion.easeInOut
-            ctx.allowsImplicitAnimation = true
-            panel.animator().setFrame(target, display: true)
-        }
+        guard target != shape.destination else { return }
+        shape.transition(to: target, from: panel.frame.size, style: Motion.reduceMotion ? .instant : .grow, duration: Motion.resizeDuration)
     }
 
     // MARK: Open and close
@@ -187,24 +254,16 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         guard !isOpen else { return }
         log("Origami: opening (\(byKeyboard ? "keyboard" : "animated"))")
         isOpen = true
-        if reading && model.question == nil && model.phase == .asking && model.account == .signedIn && !model.adding {
+        if reading && !model.pointing && model.question == nil && model.phase == .asking && model.account == .signedIn && !model.adding {
             model.loadRecent()
             readScreen(front: NSWorkspace.shared.frontmostApplication)
         }
         let target = targetFrame()
         let style = Motion.style(byKeyboard: byKeyboard, reduceMotion: Motion.reduceMotion)
-        panel.setFrame(style == .grow ? geometry.notch : target, display: true)
-        host.alphaValue = style == .instant ? 1 : 0
+        panel.ignoresMouseEvents = false
+        shape.transition(to: target, from: geometry.notch.size, style: style, duration: style == .fade ? Motion.fadeDuration : Motion.openDuration)
         panel.orderFrontRegardless()
         panel.makeKey()
-        if style != .instant {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = style == .grow ? Motion.openDuration : Motion.fadeDuration
-                ctx.timingFunction = Motion.easeOut
-                if style == .grow { panel.animator().setFrame(target, display: true) }
-                host.animator().alphaValue = 1
-            }
-        }
         // A click in any other app closes the panel; whatever is being made carries on.
         clickAway = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -219,24 +278,16 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         guard isOpen else { return }
         log("Origami: closing (\(why))")
         isOpen = false
-        model.point = nil
         stopWatchingClicks()
+        panel.ignoresMouseEvents = true
         let style = Motion.style(byKeyboard: byKeyboard, reduceMotion: Motion.reduceMotion)
-        if style == .instant {
-            panel.orderOut(nil)
-            return
+        let target = shape.destination ?? panel.frame
+        shape.transition(to: target, from: geometry.notch.size, style: style,
+                         duration: style == .fade ? Motion.fadeDuration : Motion.closeDuration, closing: true) { [weak self] in
+            guard let self, !self.isOpen else { return }
+            self.panel.orderOut(nil)
+            self.model.point = nil
         }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = style == .grow ? Motion.closeDuration : Motion.fadeDuration
-            ctx.timingFunction = Motion.easeOut
-            if style == .grow { panel.animator().setFrame(geometry.notch, display: true) }
-            host.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, !self.isOpen else { return }
-                self.panel.orderOut(nil)
-            }
-        })
     }
 
     private func stopWatchingClicks() {
@@ -332,11 +383,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         let front = NSWorkspace.shared.frontmostApplication
         let wasOpen = isOpen
         picking = true
-        if isOpen {
-            isOpen = false
-            stopWatchingClicks()
-            panel.orderOut(nil)
-        }
+        if isOpen { close(byKeyboard: true, why: "selecting a region") }
         picker.pick { [weak self] result in
             guard let self else { return }
             self.picking = false
