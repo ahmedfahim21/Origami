@@ -221,9 +221,11 @@ describe("sharing", () => {
   });
   it("can't be read straight from the table by someone signed out", async () => {
     const anon = createClient<Database>(url, publishable, { auth: { persistSession: false } });
-    const { data: rows, error } = await anon.from("apps").select("id, state");
-    expect(error).toBeNull();
-    expect(rows).toEqual([]);
+    for (const table of ["apps", "tasks", "profiles", "usage", "limits", "extractions"] as const) {
+      const { data: rows, error } = await anon.from(table).select("*");
+      expect(error?.code, table).toBe("42501");
+      expect(rows, table).toBeNull();
+    }
   });
 });
 
