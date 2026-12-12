@@ -13,7 +13,7 @@ import Testing
         #expect(NotchModel.widgetTicket(URL(string: "origami://session/" + ticket)!) == nil)
         #expect(NotchModel.widgetTicket(URL(string: "origami-widget://add/" + ticket + "?title=ignore")!) == nil)
         var cards: [DesktopCard] = []
-        model.showCard = { cards.append($0) }
+        model.showCard = { cards.append($0); return true }
         let body: [String: Any] = ["type": "widget", "ticket": ticket,
             "card": ["title": "Prep", "kind": "plan", "rows": [["name": "Study graphs", "details": []]] as [[String:Any]]] as [String:Any]]
         model.handle(body)
@@ -82,9 +82,9 @@ import Testing
         context.selection = .init(app: "Notes", bundle: nil, text: "First\nSecond")
         context.windows = [.init(app: "Notes", bundle: nil, title: "Private", lines: ["Other"], front: true)]
         model.screenRead(context)
-        #expect(model.selectedChecklist?.rows.map(\.name) == ["First", "Second"])
+        #expect(try model.selectedWidget?.card().rows.map(\.name) == ["First", "Second"])
         model.toggle("w0")
-        #expect(model.selectedChecklist == nil)
+        #expect(model.selectedWidget == nil)
         #expect(model.phase == .asking)
     }
 }

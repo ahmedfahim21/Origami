@@ -142,7 +142,8 @@ export type MacMessage =
   | { type: "recent"; apps: { id: string; title: string }[] }
   | { type: "updated"; count: number; canUndo: boolean }
   | { type: "undone" }
-  | { type: "ready"; signedIn: boolean }
+  | { type: "ready"; signedIn: true; userId: string }
+  | { type: "ready"; signedIn: false }
   | { type: "signedOut" }
   | { type: "stage"; text: string }
   | { type: "idea"; title: string }

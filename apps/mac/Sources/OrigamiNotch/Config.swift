@@ -9,6 +9,7 @@ enum Config {
     }()
 
     /// Opens the panel: Control-Option-Space.
+    static let widgetLabel = "⌃⌥W"
     static let pointLabel = "⌃⌥F"
     static let shortcutLabel = "⌃⌥Space"
     /// Drag over anything on screen to use it: Control-Option-X.

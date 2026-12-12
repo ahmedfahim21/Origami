@@ -93,7 +93,7 @@ final class NotchModel: ObservableObject {
     private var restoring = false
     @Published var point: WindowSearch?
     var pointing: Bool { point != nil }
-    var canPoint: Bool { !adding && phase != .working && !changing && talk == .idle }
+    var canPoint: Bool { widgetDraft == nil && !adding && phase != .working && !changing && talk == .idle }
 
     /// A tiny selection often leaves out the subject. Ask locally before spending a build.
     var fragment: String? {
@@ -151,24 +151,70 @@ final class NotchModel: ObservableObject {
         alert.runModal()
     }
 
-    var showCard: (DesktopCard) -> Void = { CardWindows.shared.show($0) }
+    var showCard: (DesktopCard) -> Bool = { CardWindows.shared.show($0, fromAccount: true) }
 
-    var selectedChecklist: DesktopCard? {
-        guard !changing, !readingScreen, !adding, question == nil, !included.isEmpty else { return nil }
+    @Published var widgetDraft: WidgetDraft?
+    var cancelWidget: () -> Void = {}
+    var addLocalWidget: (DesktopCard) -> Bool = { CardWindows.shared.show($0) }
+
+    var canStartWidget: Bool {
+        widgetDraft == nil && !pointing && !changing && !adding && talk == .idle && phase != .working
+    }
+
+    /// Only selected lines, local OCR and explicit file or reminder lists are safe to add directly.
+    /// Other windows need an editable preview so app chrome never silently becomes a task.
+    var selectedWidget: WidgetDraft? {
+        guard canStartWidget, !readingScreen, question == nil, !included.isEmpty else { return nil }
         var parts: [String] = []
         for source in included {
             switch source.kind {
             case .selection(let text): parts.append(text)
             case .shot(let shot) where !shot.lines.isEmpty: parts.append(contentsOf: shot.lines)
+            case .window(_, let lines) where source.app == "Reminders" && lines.allSatisfy({ $0.hasPrefix("☑ ") || $0.hasPrefix("☐ ") }):
+                parts.append(contentsOf: lines)
             default: return nil
             }
         }
         let text = parts.joined(separator: "\n")
-        guard text.utf16.count <= 32_000, text.split(whereSeparator: \.isNewline).count <= 96,
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        do { return try .checklist(text) }
-        catch { log("Origami: checklist unavailable: \(error.localizedDescription)"); return nil }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let title: String
+        if included.count == 1, case .window(let name, _) = included[0].kind { title = name }
+        else { title = "" }
+        return WidgetDraft(text: text, title: title)
     }
+
+    func beginWidget() {
+        guard canStartWidget else { return }
+        if let selected = selectedWidget {
+            widgetDraft = selected
+        } else if !readingScreen, included.count == 1, case .window(let title, let lines) = included[0].kind {
+            widgetDraft = WidgetDraft(text: lines.joined(separator: "\n"), title: title)
+        } else {
+            let items = included.compactMap { source -> String? in
+                switch source.kind {
+                case .tab(let url, let title):
+                    // Don't turn query strings or private deep links into persistent desktop text.
+                    return title.isEmpty || title == url ? URL(string: url)?.host : title
+                case .selection(let text): return text
+                case .window(let title, _): return title.isEmpty ? source.app : title
+                case .shot(let shot): return shot.lines.joined(separator: "\n")
+                }
+            }
+            widgetDraft = WidgetDraft(text: items.joined(separator: "\n"), title: items.isEmpty ? "" : "Reading list")
+        }
+    }
+
+    func addWidget(_ draft: WidgetDraft) {
+        guard !draft.loading else { return }
+        do {
+            let card = try draft.card()
+            if addLocalWidget(card) { widgetDraft = nil }
+        } catch {
+            log("Origami: review widget input: \(error.localizedDescription)")
+            widgetDraft = draft
+        }
+    }
+
     @Published private(set) var suggestions: [String] = []
     @Published var change = ""
     @Published private(set) var changing = false
@@ -216,7 +262,7 @@ final class NotchModel: ObservableObject {
     }
 
     var canMake: Bool {
-        !pointing && talk == .idle && account == .signedIn && !changing && !readingScreen && !included.isEmpty && included.count <= 12
+        widgetDraft == nil && !pointing && talk == .idle && account == .signedIn && !changing && !readingScreen && !included.isEmpty && included.count <= 12
             && included.filter { if case .shot = $0.kind { return true }; return false }.count <= 4
             && phase != .working && phase != .showing
     }
@@ -459,6 +505,7 @@ final class NotchModel: ObservableObject {
             account = (body["signedIn"] as? Bool) == true ? .signedIn : .signedOut
             if account == .signedOut { handle(["type": "signedOut"]) }
         case "signedOut":
+            if account == .signedIn { widgetDraft = nil }
             clearQuestion()
             restoring = false
             goal = ""
@@ -502,7 +549,7 @@ final class NotchModel: ObservableObject {
                 let json = try JSONSerialization.data(withJSONObject: payload)
                 let snapshot = try JSONDecoder().decode(DesktopCard.self, from: json)
                 guard (1...96).contains(snapshot.rows.count) else { throw CocoaError(.coderReadCorrupt) }
-                if addingWidget { showCard(snapshot) } else { card = snapshot }
+                if addingWidget { _ = showCard(snapshot) } else { card = snapshot }
             } catch {
                 if addingWidget {
                     log("Origami: invalid widget: \(error)")

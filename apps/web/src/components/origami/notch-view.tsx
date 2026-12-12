@@ -83,9 +83,9 @@ export function NotchView() {
     setMac(true);
     const check = async () => {
       try {
-        const me = await json<{ about: string | null }>("me");
+        const me = await json<{ id: string; about: string | null }>("me");
         about.current = me.about ?? "";
-        toMac({ type: "ready", signedIn: true });
+        toMac({ type: "ready", signedIn: true, userId: me.id });
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) return toMac({ type: "ready", signedIn: false });
         console.error("Checking who's signed in failed:", err);

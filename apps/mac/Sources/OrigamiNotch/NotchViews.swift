@@ -44,7 +44,7 @@ struct NotchRoot: View {
         .onExitCommand(perform: actions.closeByKey)
     }
 
-    private var expanded: Bool { !model.pointing && model.phase == .showing && model.account == .signedIn }
+    private var expanded: Bool { model.widgetDraft == nil && !model.pointing && model.phase == .showing && model.account == .signedIn }
 
     private var panelWidth: CGFloat {
         expanded ? geometry.open.width : min(geometry.open.width, NotchLayout.compactWidth)
@@ -97,7 +97,11 @@ struct NotchRoot: View {
                         .help("Find text in visible windows (\(Config.pointLabel))")
                 }
                 Spacer(minLength: 0)
-                if model.account == .signedIn && !model.pointing && model.phase == .asking && !model.adding && !model.recent.isEmpty {
+                if model.canStartWidget && !expanded && (model.included.isEmpty || model.account != .signedIn) {
+                    HeaderButton(symbol: "square.grid.2x2", label: nil, action: model.beginWidget)
+                        .accessibilityLabel("New desktop widget").help("Make a widget on this Mac (\(Config.widgetLabel))")
+                }
+                if model.widgetDraft == nil && model.account == .signedIn && !model.pointing && model.phase == .asking && !model.adding && !model.recent.isEmpty && (sideWidth >= 188 || !model.included.isEmpty) {
                     Menu {
                         ForEach(model.recent) { app in
                             Button(app.title) { model.resume(app) }
@@ -111,16 +115,16 @@ struct NotchRoot: View {
                 }
                 if expanded && model.appId != nil {
                     if let card = model.card {
-                        HeaderButton(symbol: "macwindow.on.rectangle", label: sideWidth >= 265 ? "Desktop" : nil) {
-                            model.showCard(card)
-                        }.help("Open a floating desktop card").accessibilityLabel("Open desktop card")
+                        HeaderButton(symbol: "macwindow.on.rectangle", label: sideWidth >= 265 ? "Widget" : nil) {
+                            _ = model.showCard(card)
+                        }.help("Add a widget to your desktop").accessibilityLabel("Add desktop widget")
                         .disabled(model.changing)
                     }
                     HeaderButton(symbol: "plus.rectangle.on.rectangle", label: nil, action: actions.addFromScreen)
                         .accessibilityLabel("Add from screen").help("Add from screen")
                         .disabled(model.changing || model.talk != .idle)
                 }
-                if expanded || (isFailed && !model.pointing) {
+                if expanded || (isFailed && !model.pointing && model.widgetDraft == nil) {
                     HeaderButton(symbol: "plus", label: "New", action: actions.newApp).disabled(model.changing || model.talk != .idle)
                 }
                 if expanded && model.appId != nil {
@@ -143,6 +147,7 @@ struct NotchRoot: View {
 
     /// Which screen is showing; a change fades the new one in.
     private var contentKey: String {
+        if model.widgetDraft != nil { return "widget" }
         if model.pointing { return "point" }
         switch model.account {
         case .checking: return "checking"
@@ -175,7 +180,9 @@ struct NotchRoot: View {
     private var isFailed: Bool { if case .failed = model.phase { return true } else { return false } }
 
     @ViewBuilder private var content: some View {
-        if let search = model.point {
+        if let draft = Binding($model.widgetDraft) {
+            WidgetComposer(draft: draft, add: model.addWidget, cancel: { model.cancelWidget(); model.widgetDraft = nil })
+        } else if let search = model.point {
             PointView(model: model, search: search, actions: actions)
         } else {
             makeContent
@@ -517,9 +524,12 @@ private struct SourceList: View {
                 Text(model.included.isEmpty ? "Choose sources" : "Sources · \(model.included.count) selected")
                     .foregroundStyle(.secondary)
                 Spacer()
-                if let list = model.selectedChecklist {
-                    Button { model.showCard(list) } label: { Label("Checklist", systemImage: "checklist") }
-                        .help("Make a desktop checklist locally, one line per item")
+                if let draft = model.selectedWidget {
+                    Button { model.addWidget(draft) } label: { Label("Add widget", systemImage: "square.grid.2x2") }
+                        .help("Add a local " + draft.format.rawValue.lowercased() + " widget to your desktop")
+                } else if model.canStartWidget && !model.included.isEmpty {
+                    Button(action: model.beginWidget) { Label("Widget", systemImage: "square.grid.2x2") }
+                        .help("Choose what to add to a desktop widget")
                 }
                 if !model.included.isEmpty {
                     Button { model.reviewing.toggle() } label: {
