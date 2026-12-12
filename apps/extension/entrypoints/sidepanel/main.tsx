@@ -25,7 +25,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@origami/core/ui";
-import { ArrowUp, Check, Globe, LoaderCircle, PanelsTopLeft, Trash2, X } from "lucide-react";
+import { ArrowUp, Check, Globe, LoaderCircle, PanelsTopLeft, Sparkles, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
@@ -37,6 +37,7 @@ import { quoteOf } from "../../lib/mark";
 import { chatKey, type HandedChat } from "../../lib/messages";
 import { openFirstInGroup } from "../../lib/search";
 import { appPath, createApp, deleteApp, listApps, type SavedApp } from "../../lib/store";
+import { offersFor } from "../../lib/suggest";
 import { listTabs, type OpenTab, readTab, showSource } from "../../lib/tabs";
 import { askInWorkspace } from "../../lib/workspaces";
 
@@ -203,7 +204,11 @@ function FromTabs() {
   const allPicked = tabs !== null && tabs.length > 0 && chosen.length === Math.min(tabs.length, MAX_TABS);
   const reset = () => setRun({ at: "idle" });
 
-  async function think() {
+  const offers = run.at === "idle" && picked.length === 0 && tabs ? offersFor(tabs, MAX_TABS) : [];
+
+  async function think(ids: number[] = picked, goal_: string = goal) {
+    const goal = goal_;
+    const chosen = (tabs ?? []).filter((t) => ids.includes(t.id));
     let rows: PageRow[] = chosen.map((t) => ({ tabId: t.id, page: { url: t.url, title: t.title, why: "" }, status: "reading", note: "" }));
     setRun({ at: "reading", goal, rows, groupId: null });
     try {
@@ -241,6 +246,30 @@ function FromTabs() {
         )}
       </div>
       {tabs?.length === 0 && <p className="text-sm text-muted-foreground">Open a few websites, then come back here.</p>}
+      {offers.length > 0 && (
+        <section aria-label="Suggested from your tabs" className="space-y-1.5">
+          <p className="text-xs text-muted-foreground">From the tabs you have open</p>
+          {offers.map((o) => (
+            <button
+              key={o.type}
+              type="button"
+              data-press=""
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors surface hover:bg-muted/60"
+              onClick={() => {
+                setPicked(o.tabIds);
+                setGoal(o.goal);
+                void think(o.tabIds, o.goal);
+              }}
+            >
+              <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm">{o.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">{o.goal}</span>
+              </span>
+            </button>
+          ))}
+        </section>
+      )}
       <ul className="max-h-72 space-y-0.5 overflow-y-auto">
         {tabs?.map((t) => {
           const on = picked.includes(t.id);
