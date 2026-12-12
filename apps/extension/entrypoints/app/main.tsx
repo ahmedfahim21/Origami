@@ -9,6 +9,7 @@ import { browser } from "wxt/browser";
 
 import { addPage, buildApp, type BuildProgress, changeApp, refreshApp } from "../../lib/build";
 import { addsKey, getApp, saveApp, type SavedApp, takeAdds } from "../../lib/store";
+import { SourcePane } from "../../lib/pane";
 import { showSource } from "../../lib/tabs";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -79,6 +80,8 @@ function Page({ first }: { first: SavedApp }) {
   const [notice, setNotice] = useState<{ text: string; tone?: "error"; undo?: string } | null>(null);
   const [changing, setChanging] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  /** The source page shown beside the app. */
+  const [pane, setPane] = useState<Source | null>(null);
   const latest = useRef(first);
 
   const update = useCallback((patch: Partial<SavedApp>) => {
@@ -185,7 +188,7 @@ function Page({ first }: { first: SavedApp }) {
     }
   }
 
-  async function openSource(source: Source) {
+  async function openInTab(source: Source) {
     try {
       if (!(await showSource(source))) setNotice({ text: `Couldn't highlight “${source.value ?? ""}” on ${siteOf(source.url)}. The page may have changed.`, tone: "error" });
     } catch (err) {
@@ -216,7 +219,7 @@ function Page({ first }: { first: SavedApp }) {
                   <li key={t.id}>
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <button type="button" onClick={() => void openSource({ url: t.url, quote: null, value: null })} className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-0.5 text-xs whitespace-nowrap hover:border-brand/50">
+                        <button type="button" onClick={() => setPane({ url: t.url, quote: null, value: null })} data-on={pane?.url === t.url ? "" : undefined} className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-0.5 text-xs whitespace-nowrap hover:border-brand/50 data-[on]:border-brand data-[on]:bg-brand/10">
                           <SiteIcon url={t.url} className="size-3.5" />
                           {siteOf(t.url)}
                         </button>
@@ -238,6 +241,17 @@ function Page({ first }: { first: SavedApp }) {
         </div>
       </header>
 
+      {pane && (
+        <div className="fixed top-[49px] right-0 bottom-0 z-20 w-full sm:w-[min(46vw,760px)] sm:shadow-xl lg:shadow-none">
+          <SourcePane
+            source={pane}
+            onClose={() => setPane(null)}
+            onOpenInTab={() => void openInTab(pane)}
+            onMissing={() => setNotice({ text: `Couldn't find “${pane.value ?? pane.quote ?? ""}” on ${siteOf(pane.url)}. The page may have changed; open it in a tab to look.`, tone: "error" })}
+          />
+        </div>
+      )}
+      <div className={cn("transition-[padding] duration-300", pane && "lg:pr-[min(46vw,760px)]")}>
       <main className={cn("mx-auto max-w-5xl space-y-4 px-6 pt-8", built ? "pb-40" : "pb-16")}>
         {notice && (
           <Notice
@@ -276,7 +290,7 @@ function Page({ first }: { first: SavedApp }) {
                 data: (built?.data ?? progress?.data)!,
                 saved: app.state,
                 save: (key, value) => update({ state: { ...latest.current.state, [key]: value } }),
-                openSource: (s) => void openSource(s),
+                openSource: setPane,
               }}
             />
           </div>
@@ -284,9 +298,10 @@ function Page({ first }: { first: SavedApp }) {
           <Building app={app} progress={progress} />
         )}
       </main>
+      </div>
 
       {built && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/90 to-transparent pt-10 pb-5">
+        <div className={cn("pointer-events-none fixed bottom-0 left-0 bg-gradient-to-t from-background via-background/90 to-transparent pt-10 pb-5", pane ? "right-0 lg:right-[min(46vw,760px)]" : "right-0")}>
           <div className="pointer-events-auto mx-auto max-w-2xl space-y-2 px-6">
             {!changing && (
               <div className="flex flex-wrap justify-center gap-1.5">
@@ -300,8 +315,8 @@ function Page({ first }: { first: SavedApp }) {
             <PromptComposer
               value={changing ? "" : draft}
               maxLength={2000}
-              rows={1}
-              maxAutoGrowPx={160}
+              compact
+              maxAutoGrowPx={120}
               disabled={refreshing !== null}
               isLoading={changing !== null}
               loadingText={`Working: ${changing ?? ""}…`}
