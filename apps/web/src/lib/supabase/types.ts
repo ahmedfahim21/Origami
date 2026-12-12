@@ -37,20 +37,6 @@ export type Database = {
                   Relationships: [
                     
                   ]
-                },"extractions": {
-                  Row: {
-                    "createdAt": string,"found": NonNullable<Json>,"key": string,"userId": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "createdAt"?: string,"found": NonNullable<Json>,"key": string,"userId"?: string
-                  }
-                  Update: {
-                    "createdAt"?: string,"found"?: NonNullable<Json>,"key"?: string,"userId"?: string
-                  }
-                  Relationships: [
-                    
-                  ]
                 },"limits": {
                   Row: {
                     "kind": string,"perDay": number,"plan": string
