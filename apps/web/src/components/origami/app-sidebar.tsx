@@ -22,6 +22,7 @@ import {
   SidebarMenuSkeleton,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import { ThemeSubmenu } from "@/components/origami/theme";
 import { useApi, useOnChange } from "@/lib/client/useApi";
 import type { ApiAppSummary, ApiTask } from "@/lib/rows";
 
@@ -154,6 +155,7 @@ export function AppSidebar() {
                     <Puzzle /> Connect the Chrome extension
                   </Link>
                 </DropdownMenuItem>
+                <ThemeSubmenu />
                 <DropdownMenuSeparator />
                 <form action="/auth/signout" method="post">
                   <DropdownMenuItem asChild>

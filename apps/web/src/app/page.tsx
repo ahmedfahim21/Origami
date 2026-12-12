@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import BackgroundPaths from "@/components/kokonutui/background-paths";
 import { DemoApp } from "@/components/origami/landing/demo-app";
+import { ThemeButton } from "@/components/origami/theme";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,6 +71,7 @@ export default async function Landing() {
             <a href="#faq" className="hover:text-foreground">Questions</a>
           </div>
           <div className="ml-auto flex items-center gap-2">
+            <ThemeButton />
             {signedIn ? (
               <Button asChild size="sm">
                 <Link href="/app">Open Origami</Link>
