@@ -22,5 +22,8 @@ describe("the component catalog and the sandbox registry", () => {
     const components = CATALOG.filter((e) => e.path.startsWith("@/components/"));
     expect(components.length).toBeGreaterThanOrEqual(45);
     expect(catalogText()).toContain("@/components/ui/map");
+    // Named and default exports are spelled as the import line to write.
+    expect(catalogText()).toContain('- import { HaloSegmented } from "@/components/ui/halo-segmented":');
+    expect(catalogText()).toMatch(/- import LiquidSlider from "@\/components\/kokonutui\/liquid-slider":/);
   });
 });

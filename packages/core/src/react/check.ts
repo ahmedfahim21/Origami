@@ -42,6 +42,9 @@ const BANNED: [RegExp, string][] = [
   [/\bnew\s+Image\s*\(/, "new Image"],
 ];
 
+/** React's types: fine to import, since compiling erases them (they don't exist at run time). */
+const REACT_TYPES = new Set(["ReactNode", "ReactElement", "CSSProperties", "ComponentProps", "PropsWithChildren", "FC", "Dispatch", "SetStateAction", "KeyboardEvent", "MouseEvent", "ChangeEvent", "PointerEvent"]);
+
 const IMPORT = /^\s*import\s+([\s\S]*?)\s+from\s+["']([^"']+)["'];?/gm;
 const BARE_IMPORT = /^\s*import\s+["']([^"']+)["'];?/gm;
 
@@ -55,14 +58,16 @@ interface Imported {
 function readImports(code: string): Imported[] {
   const out: Imported[] = [];
   for (const m of code.matchAll(IMPORT)) {
-    let clause = m[1]!.replace(/^type\s+/, "").trim();
+    // Type-only imports are erased when the code is compiled: nothing to check.
+    if (/^type\s/.test(m[1]!.trim())) continue;
+    let clause = m[1]!.trim();
     const path = m[2]!;
     const named = clause.match(/\{([\s\S]*)\}/);
     const names = named
       ? named[1]!
           .split(",")
-          .map((n) => n.trim().replace(/^type\s+/, ""))
-          .filter(Boolean)
+          .map((n) => n.trim())
+          .filter((n) => n && !/^type\s/.test(n))
           .map((n) => n.split(/\s+as\s+/)[0]!.trim())
       : [];
     clause = clause.replace(/\{[\s\S]*\}/, "").replace(/,\s*$/, "").trim();
@@ -142,7 +147,10 @@ export function checkAppCode(raw: string, allowed: Allowed, data: AppData): Chec
     if (imp.defaultName && rule.defaultName == null) errors.push(`"${imp.path}" has no default export; import its named exports.`);
     if (imp.namespace && rule.names !== "any") errors.push(`Import named exports from "${imp.path}" rather than the whole module.`);
     if (rule.names !== "any") {
-      for (const name of imp.names) if (!rule.names.has(name)) errors.push(`"${imp.path}" has no export named ${name}.`);
+      for (const name of imp.names) {
+        if (imp.path === "react" && REACT_TYPES.has(name)) continue;
+        if (!rule.names.has(name)) errors.push(`"${imp.path}" has no export named ${name}.`);
+      }
     }
   }
   if (!imports.some((i) => i.path === "origami")) errors.push(`The app must read its data from "origami" (useApp, Fact, num).`);

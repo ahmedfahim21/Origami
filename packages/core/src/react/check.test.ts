@@ -103,4 +103,16 @@ describe("checkAppCode", () => {
     );
     expect(r.errors).toEqual([]);
   });
+
+  it("accepts type-only imports and React's types, and compiles them away", () => {
+    const code = `import type { CSSProperties } from "react";
+import { useState, type ReactElement, ReactNode } from "react";
+import { useApp } from "origami";
+function Box({ children }: { children: ReactNode }): ReactElement { const s: CSSProperties = {}; return <div style={s}>{children}</div>; }
+export default function App() { const [n] = useState(0); useApp(); return <Box>{n}</Box>; }`;
+    const res = checkAppCode(code, allowed, data);
+    expect(res.ok ? [] : res.errors).toEqual([]);
+    if (res.ok) expect(res.js).not.toMatch(/ReactNode|CSSProperties|ReactElement/);
+  });
 });
+

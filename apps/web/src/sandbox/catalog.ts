@@ -130,8 +130,10 @@ export const ALLOWED: Record<string, { names: Set<string> | "any"; defaultName?:
 
 /** The catalog as the model reads it. */
 export function catalogText(): string {
+  // Each module as the exact import line to write, so default and named exports can't be confused.
   return CATALOG.map((e) => {
-    const what = [e.defaultName ? `default ${e.defaultName}` : "", e.names.includes("*") ? "" : e.names.join(", ")].filter(Boolean).join("; ");
-    return `- "${e.path}"${what ? ` (${what})` : ""}: ${e.doc}`;
+    const named = e.names.includes("*") ? "{ …any icon }" : e.names.length ? `{ ${e.names.join(", ")} }` : "";
+    const what = [e.defaultName ?? "", named].filter(Boolean).join(", ");
+    return `- import ${what} from "${e.path}": ${e.doc}`;
   }).join("\n");
 }
