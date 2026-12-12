@@ -3,7 +3,7 @@ import { z } from "zod";
 
 /**
  * The components the model builds apps from. No React here: the server prompts
- * and checks against `appCore`, and the extension renders the same specs.
+ * and checks against `appCore`, and the browser renders the same specs.
  *
  * The model refers to facts by item id ("i3") and field key ("price") and never
  * writes a value itself; components look values up in AppData. All behaviour

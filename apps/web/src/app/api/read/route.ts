@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 import { fetchPage, PageError } from "@/lib/fetchPage";
-import { ownWith, preflight } from "@/lib/handle";
+import { ownWith } from "@/lib/handle";
 
 export const readRequest = z.object({ pages: z.array(z.object({ id: z.string().regex(/^t\d+$/), url: z.url() })).min(1).max(8) });
 
 /**
- * Read pages on the server, for the web app (the extension reads open tabs itself).
+ * Read pages on the server, for the web app and the Mac app's background browser tabs.
  * Costs no allowance: no model is called. Each page succeeds or fails on its own.
  */
 export const POST = ownWith(readRequest, async ({ pages }, { signal }) => {
@@ -24,4 +24,3 @@ export const POST = ownWith(readRequest, async ({ pages }, { signal }) => {
   );
   return Response.json({ pages: results });
 });
-export const OPTIONS = preflight;

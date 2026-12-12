@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { NotFound, own, ownWith, preflight } from "@/lib/handle";
+import { NotFound, own, ownWith } from "@/lib/handle";
 import { toTask } from "@/lib/rows";
 import type { TablesUpdate } from "@/lib/supabase/types";
 
@@ -43,4 +43,3 @@ export const DELETE = own<P>(async ({ db }, { id }) => {
   return new Response(null, { status: 204 });
 });
 
-export const OPTIONS = preflight;

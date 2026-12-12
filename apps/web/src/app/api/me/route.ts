@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { NotFound, own, ownWith, preflight } from "@/lib/handle";
+import { NotFound, own, ownWith } from "@/lib/handle";
 
 const profile = "id, plan, about";
 
@@ -21,4 +21,3 @@ export const PATCH = ownWith(z.object({ about: z.string().max(500) }), async ({ 
   return Response.json(data);
 });
 
-export const OPTIONS = preflight;

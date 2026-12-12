@@ -1,12 +1,9 @@
 import { explain } from "@origami/core/server";
 import type { z } from "zod";
 
-import { callerOk, type Db, EXTENSION_ORIGIN, type Kind, OutOfQuota, signedIn, spend } from "./auth";
+import { callerOk, type Db, type Kind, OutOfQuota, signedIn, spend } from "./auth";
 
-/** The extension calls from another origin; this site's own pages need no CORS. */
-const CORS = { "access-control-allow-origin": EXTENSION_ORIGIN, "access-control-allow-headers": "content-type, authorization", "access-control-allow-methods": "GET, POST, PATCH, DELETE", vary: "origin" };
-
-const fail = (status: number, error: string, extra: object = {}) => Response.json({ error, ...extra }, { status, headers: CORS });
+const fail = (status: number, error: string, extra: object = {}) => Response.json({ error, ...extra }, { status });
 
 export interface Caller {
   db: Db;
@@ -16,18 +13,16 @@ export interface Caller {
 }
 
 async function guarded(req: Request, run: (caller: Caller) => Promise<Response>): Promise<Response> {
-  if (!callerOk(req)) return fail(403, "Only Origami's site and extension may use this server.");
+  if (!callerOk(req)) return fail(403, "Only Origami's own site may use this server.");
   const who = await signedIn(req);
   if (!who) return fail(401, "Sign in to Origami to do this.");
   try {
-    const res = await run({ ...who, signal: req.signal });
-    for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
-    return res;
+    return await run({ ...who, signal: req.signal });
   } catch (err) {
     if (err instanceof OutOfQuota) return fail(429, err.message, { kind: err.kind, limit: err.limit });
     if (err instanceof NotFound) return fail(404, err.message);
     // The caller stopped waiting: not a failure, and no one will read the answer.
-    if (req.signal.aborted) return new Response(null, { status: 499, headers: CORS });
+    if (req.signal.aborted) return new Response(null, { status: 499 });
     console.error(`${req.method} ${new URL(req.url).pathname} failed:`, err);
     const { status, message } = explain(err);
     return fail(status, message);
@@ -77,8 +72,4 @@ export function ownWith<T, P = Record<string, never>>(schema: z.ZodType<T>, run:
       const body = await bodyOf(req, schema);
       return body.ok ? run(body.value, caller, await ctx.params) : body.res;
     });
-}
-
-export function preflight(): Response {
-  return new Response(null, { status: 204, headers: CORS });
 }

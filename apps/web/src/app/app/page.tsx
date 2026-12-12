@@ -1,7 +1,6 @@
 "use client";
 
-import { BookOpen, ListChecks, Puzzle, Scale } from "lucide-react";
-import Link from "next/link";
+import { BookOpen, ListChecks, Scale } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -62,9 +61,6 @@ export default function Home() {
             </button>
           ))}
         </div>
-        <Link href="/connect" className="mx-auto flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-          <Puzzle className="size-3.5" /> Already have the tabs open? Build from them with the Chrome extension
-        </Link>
       </main>
     </div>
   );

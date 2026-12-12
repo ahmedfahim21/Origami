@@ -2,7 +2,6 @@ import type { AppData, Idea, TabDoc } from "@origami/core";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 
-import { EXTENSION_ORIGIN } from "@/lib/auth";
 import type { Database } from "@/lib/supabase/types";
 
 import * as share from "./apps/[id]/share/route";
@@ -16,6 +15,7 @@ import * as usage from "./usage/route";
 
 /** The data routes against a real local Supabase: real sign-in tokens, real row level security, real quota function. */
 
+const ORIGIN = "http://127.0.0.1:4747";
 const { url, publishable, secret } = inject("supabase");
 const admin = createClient<Database>(url, secret, { auth: { persistSession: false } });
 
@@ -39,7 +39,7 @@ async function newUser(): Promise<User> {
 const call = (method: string, path: string, who: User | null, body?: unknown) =>
   new Request(`http://127.0.0.1:4747/api/${path}`, {
     method,
-    headers: { origin: EXTENSION_ORIGIN, "content-type": "application/json", ...(who ? { authorization: `Bearer ${who.token}` } : {}) },
+    headers: { origin: ORIGIN, "content-type": "application/json", ...(who ? { authorization: `Bearer ${who.token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 const params = <P>(p: P) => ({ params: Promise.resolve(p) });
@@ -167,7 +167,7 @@ describe("/api/apps", () => {
     const t = await (await tasks.POST(call("POST", "tasks", a, { title: "Laptops" }), none)).json();
     const made = await (await apps.POST(call("POST", "apps", a, { idea, docs: [doc], taskId: t.id }), none)).json();
     expect(made.taskId).toBe(t.id);
-    const list = await (await apps.GET(new Request(`http://127.0.0.1:4747/api/apps?task=${t.id}`, { headers: { origin: EXTENSION_ORIGIN, authorization: `Bearer ${a.token}` } }), none)).json();
+    const list = await (await apps.GET(new Request(`http://127.0.0.1:4747/api/apps?task=${t.id}`, { headers: { origin: ORIGIN, authorization: `Bearer ${a.token}` } }), none)).json();
     expect(list.apps.map((x: { id: string }) => x.id)).toEqual([made.id]);
   });
   it("refuses pages that aren't web pages", async () => {

@@ -1,7 +1,7 @@
 import { ideaSchema, tabDocSchema } from "@origami/core/server";
 import { z } from "zod";
 
-import { own, ownWith, preflight } from "@/lib/handle";
+import { own, ownWith } from "@/lib/handle";
 import { APP_SUMMARY, type ApiAppSummary, toApp } from "@/lib/rows";
 import type { TablesInsert } from "@/lib/supabase/types";
 
@@ -29,4 +29,3 @@ export const POST = ownWith(create, async ({ idea, docs, taskId }, { db }) => {
   return Response.json(toApp(data), { status: 201 });
 });
 
-export const OPTIONS = preflight;

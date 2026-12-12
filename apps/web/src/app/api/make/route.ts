@@ -1,7 +1,7 @@
 import { readText, windowUrl } from "@origami/core";
 import { describePicture, makeApp, makeRequest } from "@origami/core/server";
 
-import { handle, preflight } from "@/lib/handle";
+import { handle } from "@/lib/handle";
 import { lines } from "@/lib/stream";
 
 /**
@@ -14,4 +14,3 @@ export const POST = handle("build", makeRequest, async ({ docs, pictures = [], g
   );
   return lines(makeApp([...docs, ...described], { goal, about, signal }));
 });
-export const OPTIONS = preflight;

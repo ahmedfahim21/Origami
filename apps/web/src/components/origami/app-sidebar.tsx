@@ -2,7 +2,7 @@
 
 import type { Idea } from "@origami/core";
 import { OrigamiMark } from "@origami/core/kit";
-import { BookOpen, ChevronsUpDown, ListChecks, LogOut, Plus, Puzzle, Scale, Settings, Share2 } from "lucide-react";
+import { BookOpen, ChevronsUpDown, ListChecks, LogOut, Plus, Scale, Settings, Share2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback } from "react";
@@ -148,11 +148,6 @@ export function AppSidebar() {
                 <DropdownMenuItem asChild>
                   <Link href="/app/settings">
                     <Settings /> Settings and allowance
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/connect">
-                    <Puzzle /> Connect the Chrome extension
                   </Link>
                 </DropdownMenuItem>
                 <ThemeSubmenu />

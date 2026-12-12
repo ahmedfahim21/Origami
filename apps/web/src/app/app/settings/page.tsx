@@ -21,7 +21,6 @@ const NAMES: Record<string, [string, string]> = {
   read: ["Page reads", "Each page read for an app or a refresh"],
   change: ["Changes", "Each change you ask of an app"],
   ideas: ["Idea lists", "Each set of suggested apps"],
-  ask: ["Questions", "Each question about a page, from the extension"],
 };
 
 export default function Settings() {

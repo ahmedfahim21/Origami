@@ -1,4 +1,4 @@
-import { NotFound, own, preflight } from "@/lib/handle";
+import { NotFound, own } from "@/lib/handle";
 
 type P = { id: string };
 const missing = () => new NotFound("That app doesn't exist, or isn't yours.");
@@ -29,4 +29,3 @@ export const DELETE = own<P>(async ({ db }, { id }) => {
   return new Response(null, { status: 204 });
 });
 
-export const OPTIONS = preflight;

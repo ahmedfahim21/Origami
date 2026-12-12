@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { own, ownWith, preflight } from "@/lib/handle";
+import { own, ownWith } from "@/lib/handle";
 import { toTask } from "@/lib/rows";
 
 /** The user's tasks, newest first, without their conversations. */
@@ -16,4 +16,3 @@ export const POST = ownWith(z.object({ title: z.string().min(1).max(200) }), asy
   return Response.json(toTask(data), { status: 201 });
 });
 
-export const OPTIONS = preflight;

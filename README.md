@@ -2,7 +2,7 @@
 
 Say what you want to get done. Origami searches the web, reads the best pages, and folds them into a small app you can use: a ranking you can adjust, filters for your budget, a guided finder, a day plan on a map, a board to track where things stand, a graph of how ideas connect, a quiz. Every value links back to the line of the page it came from.
 
-It's a web app with accounts. Each account has a daily allowance of searches, page reads and app builds. A Chrome extension adds two things: it builds apps from tabs you already have open, including pages behind a login, and it answers questions about the page you're reading. The extension signs in with the same account.
+It's a web app with accounts. Each account has a daily allowance of searches, page reads and app builds. A Mac app, still a prototype, makes apps from whatever is on your screen, and signs in with the same account.
 
 Claude searches the web and suggests apps. Sarvam models read the pages and write the apps. Supabase stores accounts and data. The interface uses OpenUI, Tailwind and shadcn, with components from Kokonut UI, Cult UI, Tailark, Canvas UI, Beautiful UI and mapcn.
 
@@ -40,20 +40,6 @@ You need:
 4. Open http://127.0.0.1:4747, sign in with Google, and say what you want to do.
 
 Sign-in is Google only. For the local Supabase, make an OAuth client (type Web) in Google Cloud with the redirect URI `http://127.0.0.1:54321/auth/v1/callback`. Export its ID and secret as `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` before `supabase start`.
-
-### The extension
-
-1. Build it:
-
-   ```bash
-   pnpm --filter @origami/extension build
-   ```
-
-2. In Chrome, open `chrome://extensions` and turn on Developer mode.
-3. Choose Load unpacked and pick `apps/extension/.output/chrome-mv3`.
-4. In the web app, open the account menu and choose **Connect the Chrome extension**.
-
-To point a build at a deployed site, set the values in `apps/extension/.env.example`.
 
 ### The Mac notch app (prototype)
 
@@ -101,14 +87,13 @@ The open tab is read from the screen, so pages you're signed in to work. The oth
 4. Under Sign In / Providers, turn on Google with your OAuth client, whose redirect URI is `https://<project-ref>.supabase.co/auth/v1/callback`. Turn off Email.
 5. Use the project's URL and publishable key in `apps/web/.env`.
 
-Neither the app nor the extension needs a secret Supabase key. Every request acts as the signed-in user, and row level security applies to all of them.
+Neither the site nor the Mac app needs a secret Supabase key. Every request acts as the signed-in user, and row level security applies to all of them.
 
 ## Use it
 
 - **Tasks**: Ask a question. Origami finds pages and says why it chose each, then reads them on the server and suggests apps. Pick one to build it. Follow-up questions add to the same task.
 - **Apps**: Use an app, then change it by typing what you want. **Refresh** reads its pages again and marks every value that changed. **Share** makes a link that anyone can open. The link shows the app and where its values came from, but not the pages it was read from or what you did in it.
 - **Settings**: Write a note about yourself, such as "vegetarian, no car". It steers which apps are suggested and how they're laid out. Settings also show your allowance for the last 24 hours.
-- **Extension**: In the side panel, build an app from your open tabs. Select text on any page, or press Alt+J, to ask about it. Answers cite the page's lines.
 
 ## Limits
 
@@ -121,7 +106,6 @@ Each request that costs model time spends one unit of the account's allowance fo
 | `read` | Reading one page for an app or a refresh | 200 | 2,000 |
 | `build` | Writing a new app | 15 | 150 |
 | `change` | Changing an app | 40 | 400 |
-| `ask` | A question about a page (extension) | 60 | 600 |
 
 The `use_quota` function in Postgres counts and refuses requests. It holds a lock, so simultaneous requests can't spend past the limit. Users can't write to `usage`, `limits` or their own plan.
 
@@ -152,7 +136,6 @@ cd apps/mac && swift test
 | Part | What it does |
 |---|---|
 | `apps/web` | The site and its API. It holds the model keys, signs requests in, checks allowances, reads pages for web tasks and stores tasks and apps |
-| `apps/extension` | The side panel, the workspace over your tabs, and the pointer. Its requests carry your account's token |
 | `apps/mac` | The notch app (Swift). Reads the screen when asked and shows the site's `/notch` page in a panel |
 | `packages/core` | Prompts, fact checks, and the components apps are built from |
 | `supabase` | The schema, row level security and the allowance function |

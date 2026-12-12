@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @origami/web dev",
-    "build": "pnpm --filter @origami/extension build",
+    "build": "pnpm --filter @origami/web build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   },

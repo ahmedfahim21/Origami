@@ -2,8 +2,8 @@ import type { Block, PageImage, TabDoc } from "../types";
 
 /**
  * Turn a page into numbered blocks of text, so the model can say which block a
- * fact came from and we can check it and scroll to it. Runs in the page (the
- * extension) and in tests (linkedom), so it uses only plain DOM.
+ * fact came from and we can check it and scroll to it. Runs on the server and in
+ * tests (both linkedom), so it uses only plain DOM.
  */
 
 const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "NAV", "FOOTER", "IFRAME", "BUTTON", "SELECT", "CANVAS", "VIDEO", "AUDIO"]);
@@ -17,7 +17,7 @@ const TEXT = 3;
 export interface ReadOptions {
   /** Stop after this much text. ~4 chars a token in English. */
   maxChars?: number;
-  /** The extension passes a real visibility test; linkedom has no layout. */
+  /** For a real browser DOM, a visibility test; linkedom has no layout. */
   isHidden?: (el: Element) => boolean;
 }
 

@@ -4,8 +4,8 @@ import { cn } from "cn";
 
 /**
  * Origami's mark: a paper pinwheel, four folded blades turning around one point,
- * for pages folded into something new. Same drawing as the extension icons and
- * the web favicon (apps/web/src/app/icon.svg).
+ * for pages folded into something new. Same drawing as the web favicon
+ * (apps/web/src/app/icon.svg).
  */
 export function OrigamiMark({ className }: { className?: string }) {
   return (

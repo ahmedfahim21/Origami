@@ -1,5 +1,5 @@
 import { OrigamiMark } from "@origami/core/kit";
-import { ArrowRight, BookOpen, Check, ListChecks, MapPinned, MousePointerClick, PanelRight, Quote, Scale, Search, ShieldCheck, Sparkles, SquareMousePointer } from "lucide-react";
+import { ArrowRight, BookOpen, Check, ListChecks, MapPinned, MousePointerClick, Quote, Scale, Search, ShieldCheck, Sparkles, SquareMousePointer } from "lucide-react";
 import Link from "next/link";
 
 import BackgroundPaths from "@/components/kokonutui/background-paths";
@@ -43,7 +43,6 @@ const KINDS = [
 const FAQ = [
   ["Where do the values come from?", "Only from the pages Origami read. The model points at facts by id and never types a value, so a number can't be made up. Each value links to the passage it was read from."],
   ["Why do I need an account?", "Every search and app costs real model time. An account keeps your tasks and apps, and gives you a fair daily allowance."],
-  ["What does the Chrome extension add?", "It works on tabs you already have open, including pages you're logged in to, and lets you ask about any page you're reading. It uses the same account."],
   ["Can I share an app?", "Yes. A share link shows the app and where its values came from. The pages it was read from and what you did in it stay private."],
   ["What if a page changes?", "Press Refresh: Origami reads the pages again and marks every value that changed."],
 ];
@@ -66,7 +65,6 @@ export default async function Landing() {
           </Link>
           <div className="hidden gap-5 text-sm text-muted-foreground md:flex">
             <a href="#how" className="hover:text-foreground">How it works</a>
-            <a href="#extension" className="hover:text-foreground">Extension</a>
             <a href="#pricing" className="hover:text-foreground">Pricing</a>
             <a href="#faq" className="hover:text-foreground">Questions</a>
           </div>
@@ -110,11 +108,6 @@ export default async function Landing() {
                 <Link href={start}>
                   Start building <ArrowRight />
                 </Link>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <a href="#extension">
-                  <PanelRight /> Use your open tabs
-                </a>
               </Button>
             </AnimatedGroup>
           </div>
@@ -213,30 +206,6 @@ export default async function Landing() {
             </blockquote>
             <figcaption className="mt-3 text-xs text-muted-foreground">example.com/zen-13 · read today</figcaption>
           </figure>
-        </section>
-
-        <section id="extension" className="scroll-mt-20 border-y bg-muted/30">
-          <div className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-24 lg:grid-cols-2">
-            <BrowserWindow size="lg" variant="chrome" url="your open tabs" showSidebar sidebarPosition="right" sidebarItems={[{ label: "Aero 14 review", active: true }, { label: "Zen 13 specs" }, { label: "Forge 16 deal", badge: "new" }, { label: "Build an app", badge: "3" }]} className="order-2 lg:order-1">
-              <div className="space-y-3 p-6 text-left text-sm">
-                <p className="text-muted-foreground">From the tabs you have open</p>
-                <div className="rounded-xl border bg-card p-3">Compare these 3 laptops</div>
-                <div className="rounded-xl border bg-card p-3">Ask about this page</div>
-              </div>
-            </BrowserWindow>
-            <div className="order-1 lg:order-2">
-              <Badge variant="secondary">Chrome extension</Badge>
-              <GradientHeading size="md" weight="base" className="mt-3 tracking-tight">
-                Already have the tabs open?
-              </GradientHeading>
-              <p className="mt-3 text-muted-foreground">The extension builds apps from the tabs you&apos;ve already found, including pages behind a login, and answers questions about the page you&apos;re reading. It signs in with your Origami account.</p>
-              <Button asChild className="mt-6" variant="outline">
-                <Link href="/connect">
-                  <PanelRight /> Connect the extension
-                </Link>
-              </Button>
-            </div>
-          </div>
         </section>
 
         <section id="pricing" className="mx-auto max-w-4xl scroll-mt-20 px-6 py-24">

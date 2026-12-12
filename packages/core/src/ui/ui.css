@@ -1,7 +1,7 @@
 /*
  * Origami's look: shadcn (radix-nova, neutral) on Tailwind v4, with one ember accent.
- * Variables sit on :root and :host so the same theme works on extension pages and
- * inside the pointer's shadow root. Dark follows the system unless <html> has class "light" or "dark".
+ * Variables sit on :root and :host so the same theme works on pages and inside a
+ * shadow root. Dark follows the system unless <html> has class "light" or "dark".
  */
 @import "tailwindcss";
 @import "tw-animate-css";

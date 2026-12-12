@@ -59,7 +59,7 @@ async function fetchHtml(start: string, signal?: AbortSignal): Promise<{ url: st
   throw new PageError("That link redirects too many times.");
 }
 
-/** A page read on the server, the same way the extension reads an open tab (minus layout, which linkedom doesn't have). */
+/** A page read on the server (linkedom has no layout, so nothing is judged hidden by it). */
 export async function fetchPage(url: string, id: string, signal?: AbortSignal): Promise<TabDoc> {
   const page = await fetchHtml(url, signal);
   const { document } = parseHTML(page.html);

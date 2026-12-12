@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { AppData, Fact, Idea, Item, TabDoc } from "../types";
 
-/** What the extension may send the server. Sizes are capped so a huge page can't run up a huge bill. */
+/** What a browser may send the server. Sizes are capped so a huge page can't run up a huge bill. */
 
 const url = z.url({ protocol: /^https?$/ });
 /** Where a page's facts came from: a web page, or a window on the person's Mac (see windowUrl). */
@@ -77,10 +77,4 @@ export const makeRequest = z.object({
 }).refine((r) => r.docs.length + (r.pictures?.length ?? 0) > 0, { message: "Nothing to make an app from.", path: ["docs"] });
 
 export const findRequest = z.object({ goal: text(500).min(3), earlier: z.array(text(500)).max(10).optional() });
-export const askRequest = z.object({
-  page: tabDocSchema,
-  selection: text(2000).optional(),
-  question: text(1000).min(1),
-  history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: text(4000) })).max(16).optional(),
-});
 export const refineRequest = z.object({ data: appDataSchema, program: text(30_000).min(1), request: text(2000).min(1), about });

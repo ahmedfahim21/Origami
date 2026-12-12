@@ -1,7 +1,6 @@
-import { EXTENSION_ID, type AppData, type ComposeEvent } from "@origami/core";
+import { type AppData, type ComposeEvent } from "@origami/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as ask from "./ask/route";
 import * as compose from "./compose/route";
 import * as extract from "./extract/route";
 import * as find from "./find/route";
@@ -17,7 +16,7 @@ const db = { rpc } as unknown as import("@/lib/auth").Db;
 
 /** The real routes, with only Sarvam's and Anthropic's HTTP replaced. */
 
-const ORIGIN = `chrome-extension://${EXTENSION_ID}`;
+const ORIGIN = "http://127.0.0.1:4747";
 const post = (path: string, body: unknown, origin: string | null = ORIGIN) =>
   new Request(`http://127.0.0.1:4747/api/${path}`, {
     method: "POST",
@@ -77,16 +76,15 @@ const routes = [
   ["extract", extract.POST, { tab, idea }, "read"],
   ["compose", compose.POST, { data }, "build"],
   ["find", find.POST, { goal: "compare laptops" }, "search"],
-  ["ask", ask.POST, { page: tab, question: "How much?" }, "ask"],
   ["refine", refine.POST, { data, program: PROGRAM, request: "add a table" }, "change"],
   ["make", make.POST, { docs: [tab] }, "build"],
 ] as const;
 
 describe.each(routes)("POST /api/%s", (path, handler, good, kind) => {
-  it.each([["no origin", null], ["a website", "https://evil.test"], ["another extension", "chrome-extension://abcdefghijklmnopabcdefghijklmnop"]])("refuses %s without calling Sarvam", async (_, origin) => {
+  it.each([["no origin", null], ["a website", "https://evil.test"], ["a browser extension", "chrome-extension://cflddnhbigonbjlgaacbmiefbgopmmmp"]])("refuses %s without calling Sarvam", async (_, origin) => {
     const res = await handler(post(path, good, origin));
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Only Origami's site and extension may use this server." });
+    expect(await res.json()).toEqual({ error: "Only Origami's own site may use this server." });
     expect(sarvam).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
   });
@@ -151,9 +149,9 @@ describe.each(routes)("POST /api/%s", (path, handler, good, kind) => {
     expect(sarvam).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
   });
-  it("only lets the extension read the answer", async () => {
+  it("lets no other site read the answer", async () => {
     const res = await handler(post(path, { nope: 1 }));
-    expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
   });
 });
 
@@ -252,18 +250,6 @@ describe("POST /api/find", () => {
   it("refuses an empty goal", async () => expect((await find.POST(post("find", { goal: "" }))).status).toBe(400));
 });
 
-describe("POST /api/ask", () => {
-  it("streams an answer about the page", async () => {
-    sarvam.mockResolvedValue(streamReply("₹99,900 ", "[1]."));
-    const res = await ask.POST(post("ask", { page: tab, selection: "Price", question: "How much?", history: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }] }));
-    expect(res.headers.get("content-type")).toBe("application/x-ndjson");
-    expect((await res.text()).trim().split("\n").map((l) => JSON.parse(l))).toEqual([{ type: "delta", text: "₹99,900 " }, { type: "delta", text: "[1]." }, { type: "done" }]);
-    expect(sent().model).toBe("glm5.3-flash");
-    expect(sent().messages.map((m) => m.content).at(-1)).toBe('They selected: "Price"\n\nHow much?');
-  });
-  it("refuses an empty question", async () => expect((await ask.POST(post("ask", { page: tab, question: "" }))).status).toBe(400));
-});
-
 describe("POST /api/refine", () => {
   it("changes only what it rewrote", async () => {
     sarvam.mockResolvedValue(streamReply('rank = Ranker(["i2", "i1"], [c])'));
@@ -299,7 +285,7 @@ describe("stopping", () => {
       (_url, init) =>
         new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })))),
     );
-  it("stops reading a page with the model when the extension stops waiting", async () => {
+  it("stops reading a page with the model when the caller stops waiting", async () => {
     slow();
     const stop = new AbortController();
     const req = new Request(post("extract", { tab, idea }), { signal: stop.signal });
@@ -311,7 +297,7 @@ describe("stopping", () => {
     expect(sarvam).toHaveBeenCalledTimes(1);
     expect(console.error).not.toHaveBeenCalled();
   });
-  it("stops writing an app, and says nothing more, when the extension stops waiting", async () => {
+  it("stops writing an app, and says nothing more, when the caller stops waiting", async () => {
     slow();
     const stop = new AbortController();
     const res = await compose.POST(new Request(post("compose", { data }), { signal: stop.signal }));
@@ -433,11 +419,3 @@ describe("POST /api/make", () => {
   });
 });
 
-describe("OPTIONS", () => {
-  it("answers for the extension only, letting it send its sign-in", () => {
-    const res = ideas.OPTIONS();
-    expect(res.status).toBe(204);
-    expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
-    expect(res.headers.get("access-control-allow-headers")).toBe("content-type, authorization");
-  });
-});
