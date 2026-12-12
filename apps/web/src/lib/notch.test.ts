@@ -2,7 +2,7 @@ import { windowUrl } from "@origami/core";
 import { describe, expect, it } from "vitest";
 
 import { macCallback } from "./macConnect";
-import { partsOf, type ScreenSource } from "./notch";
+import { clipForm, partsOf, type ScreenSource, sourceMessage } from "./notch";
 
 const sources: ScreenSource[] = [
   { id: "s1", kind: "selection", app: "Preview", text: "Battery: 18 h\nPrice: ₹89,990" },
@@ -49,3 +49,35 @@ describe("macCallback", () => {
     expect(() => macCallback(state, session)).toThrow("only works when the Origami Mac app opens it");
   });
 });
+
+describe("sourceMessage", () => {
+  const link = (s: { url: string }) => `${s.url}#quoted`;
+
+  it("points at the value in the window it came from", () => {
+    const url = windowUrl("Numbers", "Laptops 2026");
+    expect(sourceMessage({ url, quote: "Zen 13 costs ₹89,990", value: "₹89,990" }, link)).toEqual({
+      type: "focus", app: "Numbers", title: "Laptops 2026", value: "₹89,990", quote: "Zen 13 costs ₹89,990",
+    });
+  });
+
+  it("opens a web source at its quote", () => {
+    expect(sourceMessage({ url: "https://example.com/aero", quote: "18 hours", value: "18" }, link)).toEqual({ type: "open", url: "https://example.com/aero#quoted" });
+  });
+
+  it("keeps a missing value and quote as null, for the Mac to bring the window forward alone", () => {
+    expect(sourceMessage({ url: windowUrl("Preview", "a.pdf"), quote: null, value: null }, link)).toEqual({ type: "focus", app: "Preview", title: "a.pdf", value: null, quote: null });
+  });
+});
+
+describe("clipForm", () => {
+  it("turns the Mac's base64 recording into the WAV file the route takes, byte for byte", async () => {
+    const bytes = new Uint8Array([82, 73, 70, 70, 0, 255, 16, 128]);
+    const form = clipForm(btoa(String.fromCharCode(...bytes)));
+    const file = form.get("audio") as File;
+    expect([...form.keys()]).toEqual(["audio"]);
+    expect(file.name).toBe("ask.wav");
+    expect(file.type).toBe("audio/wav");
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+  });
+});
+

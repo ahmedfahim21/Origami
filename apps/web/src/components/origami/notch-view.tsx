@@ -2,12 +2,12 @@
 
 import "./maps";
 
-import { type AppData, type Idea, siteOf, windowOf } from "@origami/core";
+import { type AppData, type Idea, siteOf } from "@origami/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, json, whenSignedOut } from "@/lib/client/api";
+import { ApiError, call, json, whenSignedOut } from "@/lib/client/api";
 import { changeApp, makeApp, readPages } from "@/lib/client/build";
-import { inMacApp, type MakeAsk, type NotchApi, partsOf, toMac } from "@/lib/notch";
+import { clipForm, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac } from "@/lib/notch";
 import type { ApiApp } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 import { browserClient } from "@/lib/supabase/browser";
@@ -142,6 +142,18 @@ export function NotchView() {
         stop.current?.abort();
         setShown(null);
       },
+      transcribe: (wav) => {
+        void (async () => {
+          try {
+            const res = await call("transcribe", { body: clipForm(wav) });
+            const { transcript } = (await res.json()) as { transcript: string };
+            toMac({ type: "heard", text: transcript });
+          } catch (err) {
+            console.error("Hearing what was said failed:", err);
+            toMac({ type: "heardFailed", message: `Couldn't hear that: ${message(err)}` });
+          }
+        })();
+      },
       async session({ accessToken, refreshToken }) {
         const { error } = await browserClient().auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
         if (error) throw error;
@@ -171,9 +183,7 @@ export function NotchView() {
   }, []);
 
   const openSource = useCallback((source: SourceClick) => {
-    const win = windowOf(source.url);
-    if (win) toMac({ type: "focus", app: win.app, title: win.title });
-    else toMac({ type: "open", url: sourceLink(source) });
+    toMac(sourceMessage(source, sourceLink));
   }, []);
 
   if (mac === false) {

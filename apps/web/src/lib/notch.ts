@@ -1,4 +1,4 @@
-import { readText, type TabDoc, windowUrl } from "@origami/core";
+import { readText, type TabDoc, windowOf, windowUrl } from "@origami/core";
 
 /**
  * The Mac notch app and its page. The app reads what's on screen when the person asks
@@ -81,8 +81,12 @@ export type MacMessage =
   | { type: "built"; appId: string; title: string; suggestions: string[] }
   | { type: "changed" }
   | { type: "failed"; message: string }
+  /** What was said while holding ⌃⌥, as text, or why it couldn't be heard. */
+  | { type: "heard"; text: string }
+  | { type: "heardFailed"; message: string }
   | { type: "open"; url: string }
-  | { type: "focus"; app: string; title: string };
+  /** Bring a window forward and point at the value in it (its quote is the fallback to look for). */
+  | { type: "focus"; app: string; title: string; value: string | null; quote: string | null };
 
 interface MacBridge {
   postMessage(message: MacMessage): void;
@@ -107,4 +111,25 @@ export interface NotchApi {
   stop(): void;
   reset(): void;
   session(tokens: { accessToken: string; refreshToken: string }): Promise<void>;
+  /** A recording of what was said, 16 kHz mono WAV as base64: answered with "heard" or "heardFailed". */
+  transcribe(wav: string): void;
 }
+
+/** The Mac's recording as the form /api/transcribe takes. */
+export function clipForm(wavBase64: string): FormData {
+  const bytes = Uint8Array.from(atob(wavBase64), (c) => c.charCodeAt(0));
+  const form = new FormData();
+  form.set("audio", new Blob([bytes], { type: "audio/wav" }), "ask.wav");
+  return form;
+}
+
+/**
+ * What clicking a value's source asks of the Mac: a value read from a window on this Mac
+ * brings that window forward and points at the value; anything from the web opens the page.
+ */
+export function sourceMessage(source: { url: string; quote: string | null; value: string | null }, link: (s: typeof source) => string): MacMessage {
+  const win = windowOf(source.url);
+  if (win) return { type: "focus", app: win.app, title: win.title, value: source.value, quote: source.quote };
+  return { type: "open", url: link(source) };
+}
+
