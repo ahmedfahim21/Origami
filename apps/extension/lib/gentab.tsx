@@ -1,6 +1,6 @@
-import { siteOf } from "@burned/core";
-import { AppView, Button, cn, PromptComposer, SiteIcon, Skeleton, type Source, Tooltip, TooltipContent, TooltipTrigger } from "@burned/core/ui";
-import { Check, LoaderCircle, Redo2, RefreshCw, Undo2, X } from "lucide-react";
+import { siteOf } from "@origami/core";
+import { AppView, Button, cn, PromptComposer, SiteIcon, Skeleton, type Source, Tooltip, TooltipContent, TooltipTrigger } from "@origami/core/ui";
+import { Check, LoaderCircle, Redo2, RefreshCw, Sparkles, Undo2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browser } from "wxt/browser";
 
@@ -229,7 +229,7 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
   return (
     <div className={cn("flex min-h-full flex-col", className)}>
       {built && (
-        <div className="sticky top-0 z-10 border-b bg-background/85 px-4 py-2 backdrop-blur-md">
+        <div className="sticky top-0 z-10 px-4 py-2 glass scroll-edge">
           <div className="flex items-center gap-2">
             <div className="w-full max-w-sm shrink-0">
               <PromptComposer
@@ -254,7 +254,8 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
             </div>
             <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1">
               {(built.data.idea.suggestions?.length ? built.data.idea.suggestions : SUGGESTIONS[built.data.idea.kind]).map((s) => (
-                <Button key={s} size="xs" variant="secondary" className="shrink-0 rounded-full font-normal" disabled={busy} onClick={() => void change(s, s.toLowerCase())}>
+                <Button key={s} size="xs" variant="outline" className="shrink-0 rounded-full bg-background/60 font-normal" disabled={busy} onClick={() => void change(s, s.toLowerCase())}>
+                  <Sparkles className="text-brand" />
                   {s}
                 </Button>
               ))}
@@ -269,19 +270,10 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
               <RefreshCw className={cn(refreshing !== null && "animate-spin")} />
             </IconAction>
           </div>
-          <div className="mt-1.5 flex items-center gap-1 overflow-x-auto text-xs">
-            <span className="mr-1 shrink-0 text-muted-foreground">Made from</span>
-            {built.data.tabs.map((t) => (
-              <button key={t.id} type="button" title={t.title} onClick={() => openSource({ url: t.url, quote: null, value: null })} className="flex shrink-0 items-center gap-1 rounded-full border bg-card px-2 py-0.5 hover:border-brand/50">
-                <SiteIcon url={t.url} className="size-3.5" />
-                {siteOf(t.url)}
-              </button>
-            ))}
-            <span className="ml-auto shrink-0 pl-2 text-muted-foreground">Read {new Date(built.readAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
-          </div>
+          <p className="mt-1 px-1 text-right text-xs text-muted-foreground">Pages read {new Date(built.readAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>
         </div>
       )}
-      <div className="mx-auto w-full max-w-5xl flex-1 space-y-4 px-6 pt-6 pb-16">
+      <div className="mx-auto w-full max-w-5xl flex-1 space-y-5 px-6 pt-10 pb-20">
         {notice && <Notice text={notice.text} tone={notice.tone} onClose={() => setNotice(null)} />}
         {error ? (
           <div role="alert" className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5">

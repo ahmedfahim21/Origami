@@ -147,7 +147,8 @@ function ComposerCardRimBlobs({
 /* ─── Shader avatar (inlined; no halo-search import) ─── */
 
 const DEFAULT_WARP: Partial<WarpProps> = {
-  colors: ["#fda4af", "#0070f3", "#fb923c", "#f472b6", "#00d4ff"],
+  // Origami's ember, not Cult UI's blue and pink.
+  colors: ["#ffd8b0", "#f26b2a", "#ffb37a", "#c2410c", "#fff1e3"],
   distortion: 0.25,
   height: 720,
   proportion: 0.54,
@@ -523,7 +524,7 @@ export interface PromptComposerProps
   /** Grow height with content up to `maxAutoGrowPx`. */
   autoGrow?: boolean
   maxAutoGrowPx?: number
-  /** One line, with Send beside it: for a box that sits over content. (Added for Burned.) */
+  /** One line, with Send beside it: for a box that sits over content. (Added for Origami.) */
   compact?: boolean
 }
 

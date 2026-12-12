@@ -1,7 +1,7 @@
 import "../../lib/app.css";
 import "../../lib/maps";
 
-import { type Idea, siteOf, type TabDoc } from "@burned/core";
+import { type Idea, siteOf, type TabDoc } from "@origami/core";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,16 +16,22 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
+  EmberGlow,
+  OrigamiMark,
   PromptComposer,
   SiteIcon,
+  Skeleton,
   type Source,
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from "@burned/core/ui";
-import { ExternalLink, Flame, LoaderCircle, MoreVertical, Plus, RotateCw, Sparkles, SquareArrowOutUpRight, Trash2, X } from "lucide-react";
+} from "@origami/core/ui";
+import { BookOpen, ChevronDown, ExternalLink, LayoutPanelLeft, ListChecks, LoaderCircle, PanelRight, Plus, RotateCw, Scale, Sparkles, Trash2, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
@@ -33,24 +39,25 @@ import { browser } from "wxt/browser";
 import { fetchIdeas, findPages } from "../../lib/api";
 import { highlightFrame, readFrame } from "../../lib/frames";
 import { GenTab } from "../../lib/gentab";
-import { IdeaCards } from "../../lib/ideas";
 import { createApp, getApp, type SavedApp } from "../../lib/store";
 import { readFresh, showSource } from "../../lib/tabs";
 import { type ChatItem, deleteWorkspace, listWorkspaces, newWorkspace, onAsk, type PageEntry, saveWorkspace, takeAsk, withPages, type Workspace } from "../../lib/workspaces";
 
-const EXAMPLES = ["Compare the Pixel 10 Pro and iPhone 17 Pro", "Plan 3 days in Hampi", "Learn how mRNA vaccines work", "Best robot vacuum under ₹30,000"];
+const EXAMPLES = ["Compare the Pixel 10 Pro and iPhone 17 Pro", "Plan 3 days in Hampi", "A week of high-protein vegetarian dinners", "Learn how mRNA vaccines work"];
 const MAX_DOCS = 12;
+/** Critically damped: the sheet settles without bouncing (Apple's default for UI that wasn't flicked). */
+const SHEET_SPRING = { type: "spring", bounce: 0, duration: 0.38 } as const;
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const titleFrom = (text: string) => (text.length > 48 ? `${text.slice(0, 47).trimEnd()}…` : text);
+const KIND_ICON = { decide: Scale, plan: ListChecks, learn: BookOpen } as const;
+const KIND_WORD = { decide: "Decide", plan: "Plan", learn: "Learn" } as const;
 
-type TabKey = `page:${string}` | `app:${string}`;
-const pageKey = (url: string): TabKey => `page:${url}`;
-const appKey = (id: string): TabKey => `app:${id}`;
+type View = "thread" | `app:${string}`;
 
 interface ReadState {
   status: "reading" | "read" | "failed";
   note: string;
-  /** The page refused to be shown inside Burned, so it was read in a hidden tab instead. */
+  /** The page refused to be shown inside Origami, so it was read in a hidden tab instead. */
   outside?: boolean;
 }
 
@@ -65,218 +72,77 @@ function useWorkspaces() {
   return list;
 }
 
-function Rail({ list, current, onPick, onNew }: { list: Workspace[]; current: string | null; onPick: (ws: Workspace) => void; onNew: () => void }) {
+/** Which task you're in, and every other one: the answer to "where am I?". */
+function TaskSwitcher({ list, current, onPick, onNew, onDelete }: { list: Workspace[]; current: Workspace | null; onPick: (ws: Workspace) => void; onNew: () => void; onDelete: () => void }) {
   return (
-    <nav className="flex w-14 shrink-0 flex-col items-center gap-2 py-2" aria-label="Your tasks">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button type="button" onClick={onNew} aria-label="New task" className="grid size-10 place-items-center rounded-xl border-2 border-dashed border-brand/50 text-brand transition-colors hover:bg-brand/10">
-            <Plus className="size-4" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="right">New task</TooltipContent>
-      </Tooltip>
-      <div className="my-1 h-px w-6 bg-border" />
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto">
-        {list.map((ws) => (
-          <Tooltip key={ws.id}>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => onPick(ws)}
-                aria-label={ws.title}
-                aria-current={ws.id === current ? "page" : undefined}
-                className={cn("grid size-10 shrink-0 place-items-center rounded-xl border bg-card text-sm transition-[box-shadow,border-color] hover:border-brand/40", ws.id === current && "border-brand ring-2 ring-brand/30")}
-              >
-                {ws.pages[0] ? <SiteIcon url={ws.pages[0].url} className="size-5" /> : ws.title.slice(0, 1).toUpperCase()}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right">{ws.title}</TooltipContent>
-          </Tooltip>
-        ))}
-      </div>
-    </nav>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" data-press="" className="flex max-w-[22rem] min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-sm hover:bg-muted aria-expanded:bg-muted">
+          <span className="truncate">{current?.title ?? "New task"}</span>
+          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-80">
+        <DropdownMenuItem onSelect={onNew}>
+          <Plus /> New task
+        </DropdownMenuItem>
+        {list.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Your tasks</DropdownMenuLabel>
+            <div className="max-h-80 overflow-y-auto">
+              {list.map((ws) => (
+                <DropdownMenuItem key={ws.id} onSelect={() => onPick(ws)} className={cn(ws.id === current?.id && "bg-muted")}>
+                  {ws.pages[0] ? <SiteIcon url={ws.pages[0].url} /> : <Sparkles className="text-brand" />}
+                  <span className="truncate">{ws.title}</span>
+                </DropdownMenuItem>
+              ))}
+            </div>
+          </>
+        )}
+        {current && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+              <Trash2 /> Delete this task
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-function LinkCard({ page, state, onOpen }: { page: PageEntry; state?: ReadState; onOpen: () => void }) {
-  return (
-    <button type="button" onClick={onOpen} className="group flex w-full gap-3 rounded-xl bg-muted/50 p-3 text-left transition-colors hover:bg-muted">
-      <span className="min-w-0 flex-1 space-y-1">
-        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <SiteIcon url={page.url} className="size-3.5" />
-          <span className="truncate">{siteOf(page.url)}</span>
-          {state?.status === "reading" && <LoaderCircle className="size-3 animate-spin" aria-label="Reading" />}
-        </span>
-        <span className="line-clamp-1 block text-sm text-brand group-hover:underline">{page.title}</span>
-        <span className={cn("line-clamp-2 block text-xs", state?.status === "failed" ? "text-destructive" : "text-muted-foreground")}>{state?.status === "failed" ? state.note : page.description ?? page.why}</span>
-      </span>
-      {page.image && <img src={page.image} alt="" className="size-16 shrink-0 rounded-lg object-cover" referrerPolicy="no-referrer" />}
-    </button>
-  );
-}
-
-function Chat({
-  ws,
-  reads,
-  busy,
-  onAsk,
-  onOpenPage,
-  onOpenAll,
-  onMake,
-  onOpenApp,
-  onDelete,
-}: {
-  ws: Workspace;
-  reads: Map<string, ReadState>;
-  busy: string | null;
-  onAsk: (text: string) => void;
-  onOpenPage: (url: string) => void;
-  onOpenAll: (urls: string[]) => void;
-  onMake: (idea: Idea) => void;
-  onOpenApp: (id: string) => void;
-  onDelete: () => void;
-}) {
+function Composer({ placeholder, busy, onSend, autoFocus, rows = 1, compact = false }: { placeholder: string; busy: string | null; onSend: (text: string) => void; autoFocus?: boolean; rows?: number; compact?: boolean }) {
   const [draft, setDraft] = useState("");
-  const [confirming, setConfirming] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // Braces matter: Chrome's scrollIntoView now returns a promise, which React would take for a cleanup.
-    void end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [ws.items.length, busy]);
   const send = () => {
-    if (!draft.trim() || busy) return;
-    onAsk(draft.trim());
+    const text = draft.trim();
+    if (text.length < 3 || busy) return;
+    onSend(text);
     setDraft("");
   };
-  const pageOf = (url: string) => ws.pages.find((p) => p.url === url)!;
   return (
-    <section className="flex w-[400px] shrink-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs" aria-label="Conversation">
-      <header className="flex items-center gap-2 border-b px-4 py-3">
-        <Sparkles className="size-4 text-brand" aria-hidden />
-        <h1 className="min-w-0 flex-1 truncate text-[0.95rem]">{ws.title}</h1>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label="Task options">
-              <MoreVertical />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
-              <Trash2 /> Delete task
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <AlertDialog open={confirming} onOpenChange={setConfirming}>
-          <AlertDialogContent size="sm">
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete “{ws.title}”?</AlertDialogTitle>
-              <AlertDialogDescription>The conversation and the GenTabs made in it are gone for good.</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Keep it</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={onDelete}>
-                Delete
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </header>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {ws.items.map((item, n) => (
-          <ChatEntry key={n} item={item} pageOf={pageOf} reads={reads} onOpenPage={onOpenPage} onOpenAll={onOpenAll} onMake={onMake} onOpenApp={onOpenApp} disabled={busy !== null} />
-        ))}
-        {busy && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground animate-in fade-in">
-            <LoaderCircle className="size-4 animate-spin text-brand" /> {busy}
-          </p>
-        )}
-        <div ref={end} />
-      </div>
-      <div className="border-t p-3">
-        <PromptComposer
-          value={draft}
-          maxLength={500}
-          rows={2}
-          maxAutoGrowPx={160}
-          isLoading={busy !== null}
-          loadingText={busy ?? ""}
-          placeholder="Ask a follow-up…"
-          aria-label="Ask a follow-up"
-          onChange={(e) => setDraft(e.target.value)}
-          onSend={send}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
-              e.preventDefault();
-              send();
-            }
-          }}
-        />
-      </div>
-    </section>
+    <PromptComposer
+      compact={compact}
+      value={busy ? "" : draft}
+      maxLength={500}
+      rows={rows}
+      maxAutoGrowPx={160}
+      autoFocus={autoFocus}
+      isLoading={busy !== null}
+      loadingText={busy ?? ""}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      onChange={(e) => setDraft(e.target.value)}
+      onSend={send}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+          e.preventDefault();
+          send();
+        }
+      }}
+    />
   );
-}
-
-function ChatEntry({
-  item,
-  pageOf,
-  reads,
-  onOpenPage,
-  onOpenAll,
-  onMake,
-  onOpenApp,
-  disabled,
-}: {
-  item: ChatItem;
-  pageOf: (url: string) => PageEntry;
-  reads: Map<string, ReadState>;
-  onOpenPage: (url: string) => void;
-  onOpenAll: (urls: string[]) => void;
-  onMake: (idea: Idea) => void;
-  onOpenApp: (id: string) => void;
-  disabled: boolean;
-}) {
-  switch (item.kind) {
-    case "user":
-      return <p className="ml-10 w-fit max-w-full justify-self-end rounded-2xl rounded-br-md bg-brand/10 px-3.5 py-2 text-sm ml-auto">{item.text}</p>;
-    case "reply":
-      return (
-        <div className="space-y-2.5 animate-in fade-in">
-          <p className="text-sm leading-relaxed">{item.text}</p>
-          <div className="space-y-1.5">
-            {item.urls.map((url) => (
-              <LinkCard key={url} page={pageOf(url)} state={reads.get(url)} onOpen={() => onOpenPage(url)} />
-            ))}
-          </div>
-          <Button variant="secondary" className="w-full bg-brand/10 text-brand hover:bg-brand/15" onClick={() => onOpenAll(item.urls)}>
-            <SquareArrowOutUpRight /> Open all links
-          </Button>
-        </div>
-      );
-    case "ideas":
-      return item.ideas.length === 0 ? (
-        <p className="text-sm text-muted-foreground">These pages don't give enough to build an app. Try asking differently.</p>
-      ) : (
-        <div className="space-y-2 animate-in fade-in">
-          <p className="text-sm">I can turn these into an app:</p>
-          <IdeaCards ideas={item.ideas} onPick={onMake} disabled={disabled} />
-        </div>
-      );
-    case "made":
-      return (
-        <button type="button" onClick={() => onOpenApp(item.appId)} className="flex w-full items-center gap-2 rounded-xl border border-brand/30 bg-brand/[0.05] px-3 py-2 text-left text-sm hover:border-brand/60">
-          <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />
-          <span className="min-w-0 flex-1 truncate">{item.title}</span>
-          <span className="text-xs text-muted-foreground">GenTab</span>
-        </button>
-      );
-    case "error":
-      return (
-        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-          {item.text}
-        </p>
-      );
-  }
 }
 
 function Home({ onAsk }: { onAsk: (text: string) => void }) {
@@ -284,39 +150,20 @@ function Home({ onAsk }: { onAsk: (text: string) => void }) {
     // Needs the click itself, so nothing is awaited first.
     browser.windows.getCurrent().then((w) => browser.sidePanel.open({ windowId: w.id! }), (err: unknown) => console.error("Couldn't open the side panel:", err));
   };
-  const [draft, setDraft] = useState("");
-  const send = (text: string) => text.trim().length >= 3 && onAsk(text.trim());
   return (
-    <div className="flex flex-1 items-center justify-center rounded-2xl border bg-card shadow-xs">
-      <div className="w-full max-w-xl space-y-8 px-6">
-        <div className="flex flex-col items-center gap-3">
-          <span className="grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-brand to-orange-400 text-brand-foreground shadow-lg shadow-brand/25">
-            <Flame className="size-8" aria-hidden />
-          </span>
-          <h1 className="text-4xl tracking-tight">Burned</h1>
-          <p className="text-sm text-muted-foreground">Say what you want to do. Burned finds the pages and turns them into an app.</p>
+    <div className="relative flex min-h-full items-center justify-center overflow-hidden px-6 py-16">
+      <EmberGlow className="absolute inset-x-0 top-0 h-[60%] opacity-70 [mask-image:linear-gradient(to_bottom,black,transparent)] dark:opacity-25" />
+      <div className="relative w-full max-w-2xl space-y-8">
+        <div className="space-y-3 text-center">
+          <h1 className="text-4xl text-balance sm:text-5xl sm:tracking-[-0.03em]">What do you want to get done?</h1>
+          <p className="text-muted-foreground">Origami reads the web for you and turns what it finds into an app you can use, with every fact linked to its page.</p>
         </div>
-        <PromptComposer
-          value={draft}
-          maxLength={500}
-          rows={2}
-          autoFocus
-          placeholder="What do you want to do?"
-          aria-label="What do you want to do?"
-          onChange={(e) => setDraft(e.target.value)}
-          onSend={() => send(draft)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
-              e.preventDefault();
-              send(draft);
-            }
-          }}
-        />
-        <div className="flex flex-wrap justify-center gap-1.5">
+        <Composer placeholder="Compare, plan or learn anything…" busy={null} onSend={onAsk} autoFocus rows={2} />
+        <div className="flex flex-wrap justify-center gap-2">
           {EXAMPLES.map((e) => (
-            <Button key={e} variant="outline" size="sm" className="rounded-full font-normal" onClick={() => send(e)}>
+            <button key={e} type="button" data-press="" onClick={() => onAsk(e)} className="rounded-full bg-card/70 px-3.5 py-1.5 text-sm text-muted-foreground backdrop-blur surface-inset hover:text-foreground">
               {e}
-            </Button>
+            </button>
           ))}
         </div>
         <p className="text-center text-xs text-muted-foreground">
@@ -330,15 +177,207 @@ function Home({ onAsk }: { onAsk: (text: string) => void }) {
   );
 }
 
+/** A found page as a card: its own picture and summary, so you can judge it before opening it. */
+function SourceCard({ page, state, onOpen }: { page: PageEntry; state?: ReadState; onOpen: () => void }) {
+  return (
+    <button type="button" data-press="" onClick={onOpen} className="group flex min-w-0 flex-col overflow-hidden rounded-xl text-left surface hover:shadow-md">
+      <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
+        {page.image ? (
+          <img src={page.image} alt="" referrerPolicy="no-referrer" className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]" />
+        ) : (
+          <div className="grid size-full place-items-center">
+            <SiteIcon url={page.url} className="size-6 opacity-60" />
+          </div>
+        )}
+        {state?.status === "reading" && (
+          <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-background/80 px-2 py-0.5 text-[0.7rem] backdrop-blur">
+            <LoaderCircle className="size-3 animate-spin" /> Reading
+          </span>
+        )}
+      </div>
+      <div className="flex flex-1 flex-col gap-1 p-3">
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <SiteIcon url={page.url} className="size-3.5" />
+          <span className="truncate">{siteOf(page.url)}</span>
+        </span>
+        <span className="line-clamp-2 text-sm leading-snug group-hover:text-brand">{page.title}</span>
+        <span className={cn("line-clamp-2 text-xs leading-relaxed", state?.status === "failed" ? "text-destructive" : "text-muted-foreground")}>
+          {state?.status === "failed" ? state.note : (page.description ?? page.why)}
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function IdeaCard({ idea, first, disabled, onPick }: { idea: Idea; first: boolean; disabled: boolean; onPick: () => void }) {
+  const Icon = KIND_ICON[idea.kind];
+  return (
+    <button
+      type="button"
+      data-press=""
+      disabled={disabled}
+      onClick={onPick}
+      className={cn(
+        "group flex flex-col gap-2 rounded-xl p-4 text-left surface hover:shadow-md disabled:pointer-events-none disabled:opacity-60",
+        first && "ring-1 ring-brand/40",
+      )}
+    >
+      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span className={cn("grid size-6 place-items-center rounded-md", first ? "bg-brand text-brand-foreground" : "bg-muted")}>
+          <Icon className="size-3.5" aria-hidden />
+        </span>
+        {KIND_WORD[idea.kind]}
+        {first && <span className="ml-auto text-brand">Best fit</span>}
+      </span>
+      <span className="text-[0.95rem] leading-snug">{idea.title}</span>
+      <span className="text-sm leading-relaxed text-muted-foreground">{idea.pitch}</span>
+    </button>
+  );
+}
+
+/** The thread: each question as a headline, what was found, and what it can become. */
+function Thread({
+  ws,
+  reads,
+  busy,
+  apps,
+  onOpenPage,
+  onMake,
+  onOpenApp,
+}: {
+  ws: Workspace;
+  reads: Map<string, ReadState>;
+  busy: string | null;
+  apps: Map<string, SavedApp>;
+  onOpenPage: (url: string) => void;
+  onMake: (idea: Idea) => void;
+  onOpenApp: (id: string) => void;
+}) {
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Braces matter: Chrome's scrollIntoView now returns a promise, which React would take for a cleanup.
+    void end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [ws.items.length, busy]);
+  const pageOf = (url: string) => ws.pages.find((p) => p.url === url);
+  return (
+    <div className="mx-auto max-w-4xl space-y-8 px-6 pt-10 pb-40">
+      {ws.items.map((item, n) => (
+        <div key={n} className="animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out">
+          {item.kind === "user" && <h2 className={cn("text-3xl text-balance", n > 0 && "border-t pt-10")}>{item.text}</h2>}
+          {item.kind === "reply" && (
+            <div className="space-y-4">
+              <p className="max-w-2xl text-[1.05rem] leading-relaxed text-foreground/85">{item.text}</p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {item.urls.flatMap((url) => {
+                  const page = pageOf(url);
+                  return page ? [<SourceCard key={url} page={page} state={reads.get(url)} onOpen={() => onOpenPage(url)} />] : [];
+                })}
+              </div>
+            </div>
+          )}
+          {item.kind === "ideas" &&
+            (item.ideas.length === 0 ? (
+              <p className="text-sm text-muted-foreground">These pages don't give enough to build an app. Try asking a different way.</p>
+            ) : (
+              <div className="space-y-3">
+                <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <Sparkles className="size-4 text-brand" aria-hidden /> Make it into an app
+                </p>
+                <div className="grid gap-3 md:grid-cols-3">
+                  {item.ideas.map((idea, m) => (
+                    <IdeaCard key={idea.title} idea={idea} first={m === 0} disabled={busy !== null} onPick={() => onMake(idea)} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          {item.kind === "made" && (
+            <button type="button" data-press="" onClick={() => onOpenApp(item.appId)} className="group flex w-full items-center gap-4 overflow-hidden rounded-2xl p-2 pr-5 text-left surface hover:shadow-md">
+              <span className="relative grid h-16 w-24 shrink-0 place-items-center overflow-hidden rounded-xl">
+                <EmberGlow className="absolute inset-0" />
+                <Sparkles className="relative size-5 text-white drop-shadow" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs text-muted-foreground">{apps.get(item.appId)?.built ? "Your app is ready" : "Building your app"}</span>
+                <span className="block truncate text-[1.05rem]">{item.title}</span>
+              </span>
+              <span className="text-sm text-brand transition-transform duration-200 ease-out group-hover:translate-x-0.5">Open →</span>
+            </button>
+          )}
+          {item.kind === "error" && (
+            <p role="alert" className="rounded-xl bg-destructive/5 px-4 py-3 text-sm text-destructive ring-1 ring-destructive/20">
+              {item.text}
+            </p>
+          )}
+        </div>
+      ))}
+      {busy && (
+        <div className="space-y-3 animate-in fade-in" aria-live="polite">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin text-brand" /> {busy}
+          </p>
+          {busy.startsWith("Searching") && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[0, 1, 2].map((n) => (
+                <Skeleton key={n} className="aspect-[4/3] rounded-xl" style={{ opacity: 1 - n * 0.25 }} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <div ref={end} />
+    </div>
+  );
+}
+
+/** Everything in the task at a glance: its apps, then its pages. */
+function Shelf({ ws, apps, reads, view, sheetUrl, onOpenApp, onOpenPage }: { ws: Workspace; apps: Map<string, SavedApp>; reads: Map<string, ReadState>; view: View; sheetUrl: string | null; onOpenApp: (id: string) => void; onOpenPage: (url: string) => void }) {
+  const made = ws.items.flatMap((i) => (i.kind === "made" ? [i] : []));
+  return (
+    <aside className="flex w-72 shrink-0 flex-col gap-5 overflow-y-auto border-l bg-muted/30 p-4" aria-label="In this task">
+      {made.length > 0 && (
+        <section className="space-y-1.5">
+          <h3 className="px-2 text-xs text-muted-foreground">Apps</h3>
+          {made.map((m) => (
+            <button key={m.appId} type="button" data-press="" onClick={() => onOpenApp(m.appId)} className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-background", view === `app:${m.appId}` && "bg-background surface-inset")}>
+              <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden />
+              <span className="truncate">{m.title}</span>
+              {!apps.get(m.appId)?.built && <LoaderCircle className="ml-auto size-3 shrink-0 animate-spin text-muted-foreground" />}
+            </button>
+          ))}
+        </section>
+      )}
+      <section className="space-y-1.5">
+        <h3 className="px-2 text-xs text-muted-foreground">Pages · {ws.pages.length}</h3>
+        {ws.pages.map((p) => {
+          const r = reads.get(p.url);
+          return (
+            <button key={p.url} type="button" data-press="" onClick={() => onOpenPage(p.url)} className={cn("flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-background", sheetUrl === p.url && "bg-background surface-inset")}>
+              <SiteIcon url={p.url} className="mt-0.5 size-3.5" />
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 text-sm leading-snug">{p.title}</span>
+                <span className={cn("block text-xs", r?.status === "failed" ? "text-destructive" : "text-muted-foreground")}>{r?.status === "failed" ? "Couldn't read" : r?.status === "reading" ? "Reading…" : siteOf(p.url)}</span>
+              </span>
+            </button>
+          );
+        })}
+      </section>
+    </aside>
+  );
+}
+
 function Workspaces() {
   const list = useWorkspaces();
+  const reduce = useReducedMotion();
   const [ws, setWs] = useState<Workspace | null>(null);
-  const [open, setOpen] = useState<TabKey[]>([]);
-  const [active, setActive] = useState<TabKey | null>(null);
+  const [view, setView] = useState<View>("thread");
   const [apps, setApps] = useState<Map<string, SavedApp>>(new Map());
   const [reads, setReads] = useState<Map<string, ReadState>>(new Map());
+  const [framed, setFramed] = useState<string[]>([]);
+  const [sheetUrl, setSheetUrl] = useState<string | null>(null);
+  const [shelf, setShelf] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   const docs = useRef(new Map<string, TabDoc>());
   const latest = useRef<Workspace | null>(null);
@@ -349,23 +388,11 @@ function Workspaces() {
     saveWorkspace(next).catch((err: unknown) => setNotice(`Couldn't save: ${message(err)}`));
   }, []);
   const setRead = (url: string, state: ReadState) => setReads((m) => new Map(m).set(url, state));
-
-  const openTab = useCallback((key: TabKey, focus = true) => {
-    setOpen((o) => (o.includes(key) ? o : [...o, key]));
-    if (focus) setActive(key);
-  }, []);
-  const closeTab = (key: TabKey) => {
-    setOpen((o) => {
-      const next = o.filter((k) => k !== key);
-      if (active === key) setActive(next.at(-1) ?? null);
-      return next;
-    });
-    if (key.startsWith("page:")) frames.current.delete(key.slice(5));
-  };
+  const mount = useCallback((urls: string[]) => setFramed((f) => [...f, ...urls.filter((u) => !f.includes(u))]), []);
 
   const loadApp = useCallback(async (id: string) => {
     const app = await getApp(id);
-    if (!app) throw new Error("That GenTab was deleted.");
+    if (!app) throw new Error("That app was deleted.");
     setApps((m) => new Map(m).set(id, app));
     return app;
   }, []);
@@ -374,28 +401,31 @@ function Workspaces() {
     latest.current = next;
     setWs(next);
     setReads(new Map());
+    setFramed([]);
+    setSheetUrl(null);
     docs.current.clear();
     frames.current.clear();
     setNotice(null);
     const made = next?.items.flatMap((i) => (i.kind === "made" ? [i.appId] : [])) ?? [];
-    setOpen(made.map(appKey));
-    setActive(made[0] ? appKey(made[0]) : null);
+    setView(made[0] ? `app:${made.at(-1)}` : "thread");
     for (const id of made) loadApp(id).catch((err: unknown) => setNotice(message(err)));
   }
 
   /** The frame for a page, once it has rendered. */
   async function frameFor(url: string): Promise<HTMLIFrameElement> {
-    for (let n = 0; n < 40; n++) {
+    mount([url]);
+    for (let n = 0; n < 60; n++) {
       const f = frames.current.get(url);
       if (f) return f;
       await new Promise((r) => setTimeout(r, 50));
     }
-    throw new Error("The page's tab didn't open.");
+    throw new Error("The page didn't open.");
   }
 
-  /** Read pages from their frames; a page that won't show inside Burned is read in a hidden tab instead. */
+  /** Read pages in Origami's own frames; a page that won't be shown inside Origami is read in a hidden tab instead. */
   async function readPages(urls: string[]): Promise<TabDoc[]> {
     const all = latest.current!.pages.map((p) => p.url);
+    mount(urls);
     const out = await Promise.all(
       urls.map(async (url) => {
         const have = docs.current.get(url);
@@ -407,8 +437,8 @@ function Workspaces() {
           try {
             const got = await readFrame(await frameFor(url), docId);
             doc = got.doc;
-            const ws_ = latest.current!;
-            commit({ ...ws_, pages: ws_.pages.map((p) => (p.url === url ? { ...p, image: got.preview.image, description: got.preview.description } : p)) });
+            const now = latest.current!;
+            commit({ ...now, pages: now.pages.map((p) => (p.url === url ? { ...p, image: got.preview.image, description: got.preview.description } : p)) });
             setRead(url, { status: "read", note: "" });
           } catch (framed) {
             console.warn(`Reading ${url} in a hidden tab:`, message(framed));
@@ -430,6 +460,7 @@ function Workspaces() {
     let next = latest.current ?? newWorkspace(titleFrom(text));
     const earlier = next.items.flatMap((i) => (i.kind === "user" ? [i.text] : []));
     if (!latest.current) pick(next);
+    setView("thread");
     next = { ...next, items: [...next.items, { kind: "user", text }] };
     commit(next);
     try {
@@ -438,11 +469,10 @@ function Workspaces() {
       next = withPages(latest.current!, pages);
       next = { ...next, items: [...next.items, { kind: "reply", text: reply, urls: pages.map((p) => p.url) }] };
       commit(next);
-      pages.forEach((p, n) => openTab(pageKey(p.url), n === 0));
       setBusy(`Reading ${pages.length} pages…`);
       const fresh = await readPages(pages.map((p) => p.url));
       if (fresh.length === 0) throw new Error("None of the pages could be read.");
-      setBusy("Thinking of apps…");
+      setBusy("Thinking about what to make…");
       const context = [...fresh, ...[...docs.current.values()].filter((d) => !fresh.includes(d))].slice(0, MAX_DOCS);
       const ideas = await fetchIdeas(context, text);
       commit({ ...latest.current!, items: [...latest.current!.items, { kind: "ideas", ideas }] });
@@ -458,16 +488,13 @@ function Workspaces() {
     const current = latest.current!;
     try {
       setBusy("Getting the pages ready…");
-      const urls = current.pages.map((p) => p.url).slice(-MAX_DOCS);
-      for (const url of urls) if (!docs.current.has(url)) openTab(pageKey(url), false);
-      const used = await readPages(urls);
+      const used = await readPages(current.pages.map((p) => p.url).slice(-MAX_DOCS));
       if (used.length === 0) throw new Error("None of the pages could be read.");
       const goal = [...current.items].reverse().find((i) => i.kind === "user");
       const app = await createApp(idea, used, { goal: goal?.kind === "user" ? goal.text : null });
       setApps((m) => new Map(m).set(app.id, app));
       commit({ ...latest.current!, items: [...latest.current!.items, { kind: "made", appId: app.id, title: idea.title }] });
-      setOpen((o) => [appKey(app.id), ...o.filter((k) => k !== appKey(app.id))]);
-      setActive(appKey(app.id));
+      setView(`app:${app.id}`);
     } catch (err) {
       commit({ ...latest.current!, items: [...latest.current!.items, { kind: "error", text: message(err) }] });
     } finally {
@@ -475,13 +502,19 @@ function Workspaces() {
     }
   }
 
-  /** A value clicked in a GenTab: show its page here, highlighted. */
+  const openPage = useCallback(
+    (url: string) => {
+      mount([url]);
+      setSheetUrl(url);
+    },
+    [mount],
+  );
+
+  /** A value clicked in an app: its page slides in, with the value highlighted. */
   const openSource = useCallback(
     async (source: Source) => {
-      const key = pageKey(source.url);
-      const known = latest.current?.pages.some((p) => p.url === source.url);
-      if (!known && latest.current) commit(withPages(latest.current, [{ url: source.url, title: siteOf(source.url), why: "" }]));
-      openTab(key);
+      if (latest.current && !latest.current.pages.some((p) => p.url === source.url)) commit(withPages(latest.current, [{ url: source.url, title: siteOf(source.url), why: "" }]));
+      openPage(source.url);
       if (source.quote === null) return;
       setNotice(null);
       try {
@@ -494,8 +527,19 @@ function Workspaces() {
         setNotice(message(err));
       }
     },
-    [commit, openTab, reads],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [commit, openPage, reads],
   );
+
+  // Apps save themselves as they build and change; keep the shelf and thread in step.
+  useEffect(() => {
+    const onChange = (changes: Record<string, { newValue?: unknown }>) => {
+      const saved = Object.entries(changes).flatMap(([k, c]) => (k.startsWith("app:") && c.newValue ? [c.newValue as SavedApp] : []));
+      if (saved.length) setApps((m) => new Map([...m, ...saved.filter((a) => m.has(a.id)).map((a) => [a.id, a] as const)]));
+    };
+    browser.storage.local.onChanged.addListener(onChange);
+    return () => browser.storage.local.onChanged.removeListener(onChange);
+  }, []);
 
   // A question sent from the side panel starts a new task here.
   const askRef = useRef(ask);
@@ -513,116 +557,169 @@ function Workspaces() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const pageTitle = (url: string) => ws?.pages.find((p) => p.url === url)?.title ?? siteOf(url);
-  const activeUrl = active?.startsWith("page:") ? active.slice(5) : null;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && sheetUrl) setSheetUrl(null);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [sheetUrl]);
+
+  const made = ws?.items.flatMap((i) => (i.kind === "made" ? [i] : [])) ?? [];
+  const appId = view.startsWith("app:") ? view.slice(4) : null;
+  const sheetPage = sheetUrl ? ws?.pages.find((p) => p.url === sheetUrl) : undefined;
+  document.title = ws ? `${ws.title} · Origami` : "Origami";
 
   return (
-    <TooltipProvider delayDuration={200}>
-      <div className="flex h-screen gap-2 bg-muted/60 p-2 pl-0">
-        <Rail list={list} current={ws?.id ?? null} onPick={pick} onNew={() => pick(null)} />
-        {!ws ? (
-          <Home onAsk={(t) => void ask(t)} />
-        ) : (
-          <>
-            <Chat
-              ws={ws}
-              reads={reads}
-              busy={busy}
-              onAsk={(t) => void ask(t)}
-              onOpenPage={(url) => openTab(pageKey(url))}
-              onOpenAll={(urls) => urls.forEach((u, n) => openTab(pageKey(u), n === 0))}
-              onMake={(idea) => void make(idea)}
-              onOpenApp={(id) => {
-                if (!apps.has(id)) loadApp(id).catch((err: unknown) => setNotice(message(err)));
-                openTab(appKey(id));
-              }}
-              onDelete={() => {
-                void deleteWorkspace(ws);
+    <TooltipProvider delayDuration={250}>
+      <div className="flex h-screen flex-col bg-background">
+        <header className="z-30 flex h-12 shrink-0 items-center gap-2 px-3 glass scroll-edge">
+          <button type="button" aria-label="Origami home" data-press="" className="rounded-[9px]" onClick={() => pick(null)}>
+            <OrigamiMark className="transition-transform duration-500 ease-out hover:rotate-90" />
+          </button>
+          <TaskSwitcher list={list} current={ws} onPick={pick} onNew={() => pick(null)} onDelete={() => setConfirming(true)} />
+          {ws && (
+            <nav className="mx-auto flex min-w-0 items-center gap-0.5 rounded-xl bg-muted/70 p-0.5" aria-label="Views">
+              {[{ key: "thread" as View, label: "Thread", icon: LayoutPanelLeft }, ...made.map((m) => ({ key: `app:${m.appId}` as View, label: m.title, icon: Sparkles }))].map(({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-current={view === key ? "page" : undefined}
+                  onClick={() => {
+                    if (key.startsWith("app:") && !apps.has(key.slice(4))) loadApp(key.slice(4)).catch((err: unknown) => setNotice(message(err)));
+                    setView(key);
+                  }}
+                  className="relative flex max-w-56 min-w-0 items-center gap-1.5 rounded-[10px] px-3 py-1 text-sm text-muted-foreground transition-colors aria-[current=page]:text-foreground"
+                >
+                  {view === key && <motion.span layoutId="view-pill" transition={reduce ? { duration: 0 } : SHEET_SPRING} className="absolute inset-0 rounded-[10px] bg-background shadow-xs" />}
+                  <Icon className={cn("relative size-3.5 shrink-0", key !== "thread" && "text-brand")} aria-hidden />
+                  <span className="relative truncate">{label}</span>
+                </button>
+              ))}
+            </nav>
+          )}
+          {ws && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon-sm" variant="ghost" className="ml-auto" aria-label={shelf ? "Hide pages" : "Show pages"} aria-pressed={shelf} onClick={() => setShelf((s) => !s)}>
+                  <PanelRight />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{shelf ? "Hide pages" : "Show pages"}</TooltipContent>
+            </Tooltip>
+          )}
+        </header>
+
+        <div className="relative flex min-h-0 flex-1">
+          <main className="relative min-w-0 flex-1 overflow-y-auto">
+            {notice && (
+              <p role="alert" className="sticky top-0 z-20 flex items-center gap-2 bg-destructive/5 px-4 py-2 text-sm text-destructive glass">
+                <span className="flex-1">{notice}</span>
+                <Button size="icon-xs" variant="ghost" aria-label="Dismiss" onClick={() => setNotice(null)}>
+                  <X />
+                </Button>
+              </p>
+            )}
+            {!ws ? (
+              <Home onAsk={(t) => void ask(t)} />
+            ) : appId ? (
+              apps.get(appId) ? (
+                <GenTab key={appId} first={apps.get(appId)!} openSource={(s) => void openSource(s)} />
+              ) : (
+                <div className="mx-auto max-w-5xl space-y-4 px-6 pt-10">
+                  <Skeleton className="h-9 w-2/5" />
+                  <Skeleton className="h-64 rounded-2xl" />
+                </div>
+              )
+            ) : (
+              <Thread ws={ws} reads={reads} busy={busy} apps={apps} onOpenPage={openPage} onMake={(idea) => void make(idea)} onOpenApp={(id) => setView(`app:${id}`)} />
+            )}
+          </main>
+
+          {ws && view === "thread" && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-background via-background/80 to-transparent px-6 pt-12 pb-5" style={{ right: shelf ? "18rem" : 0 }}>
+              <div className="pointer-events-auto mx-auto max-w-2xl">
+                <Composer compact placeholder="Ask a follow-up, or search for more…" busy={busy} onSend={(t) => void ask(t)} />
+              </div>
+            </div>
+          )}
+
+          {ws && shelf && <Shelf ws={ws} apps={apps} reads={reads} view={view} sheetUrl={sheetUrl} onOpenApp={(id) => setView(`app:${id}`)} onOpenPage={openPage} />}
+
+          {/* The reading sheet. Its frames stay mounted while it's away so pages can be read and highlighted. */}
+          <motion.section
+            aria-label="Page"
+            aria-hidden={!sheetUrl}
+            inert={!sheetUrl}
+            initial={false}
+            animate={{ x: sheetUrl ? 0 : "104%" }}
+            transition={reduce ? { duration: 0 } : SHEET_SPRING}
+            className="absolute inset-y-2 right-2 z-20 flex w-[min(820px,calc(100%-1rem))] flex-col overflow-hidden rounded-2xl surface shadow-2xl lg:w-[min(820px,62%)]"
+          >
+            <div className="flex items-center gap-2 border-b px-3 py-2">
+              {sheetUrl && <SiteIcon url={sheetUrl} />}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm">{sheetPage?.title ?? (sheetUrl ? siteOf(sheetUrl) : "")}</span>
+                <span className="block truncate text-xs text-muted-foreground">{sheetUrl}</span>
+              </span>
+              <Button size="icon-sm" variant="ghost" aria-label="Reload" onClick={() => sheetUrl && frames.current.get(sheetUrl)?.setAttribute("src", sheetUrl)}>
+                <RotateCw />
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => sheetUrl && void browser.tabs.create({ url: sheetUrl, active: true })}>
+                <ExternalLink /> Open in tab
+              </Button>
+              <Button size="icon-sm" variant="ghost" aria-label="Close page" onClick={() => setSheetUrl(null)}>
+                <X />
+              </Button>
+            </div>
+            <div className="relative min-h-0 flex-1 bg-white">
+              {framed.map((url) => (
+                <div key={url} className="absolute inset-0" hidden={url !== sheetUrl}>
+                  {reads.get(url)?.outside && (
+                    <p className="absolute inset-x-0 top-0 z-10 bg-muted px-3 py-1.5 text-xs text-muted-foreground">
+                      This site won't show inside Origami, so it was read in the background.{" "}
+                      <button type="button" className="underline" onClick={() => void browser.tabs.create({ url, active: true })}>
+                        Open it in a tab
+                      </button>
+                    </p>
+                  )}
+                  <iframe
+                    ref={(el) => {
+                      if (el) frames.current.set(url, el);
+                    }}
+                    src={url}
+                    title={ws?.pages.find((p) => p.url === url)?.title ?? siteOf(url)}
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    className="size-full"
+                  />
+                </div>
+              ))}
+            </div>
+          </motion.section>
+        </div>
+      </div>
+
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete “{ws?.title}”?</AlertDialogTitle>
+            <AlertDialogDescription>The thread and the apps made in it are gone for good.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (ws) void deleteWorkspace(ws);
                 pick(null);
               }}
-            />
-            <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs" aria-label="Pages">
-              <div role="tablist" className="flex items-center gap-1 overflow-x-auto border-b bg-muted/40 px-2 pt-2">
-                {open.map((key) => {
-                  const isApp = key.startsWith("app:");
-                  const label = isApp ? (apps.get(key.slice(4))?.idea.title ?? "GenTab") : pageTitle(key.slice(5));
-                  return (
-                    <div
-                      key={key}
-                      role="tab"
-                      aria-selected={active === key}
-                      className={cn("group flex max-w-52 min-w-0 shrink-0 items-center gap-1.5 rounded-t-lg border border-b-0 px-2.5 py-1.5 text-xs transition-colors", active === key ? "border-border bg-card" : "border-transparent text-muted-foreground hover:bg-card/60")}
-                    >
-                      <button type="button" className="flex min-w-0 items-center gap-1.5" onClick={() => setActive(key)}>
-                        {isApp ? <Sparkles className="size-3.5 shrink-0 text-brand" /> : <SiteIcon url={key.slice(5)} className="size-3.5" />}
-                        <span className="truncate">{label}</span>
-                        {!isApp && reads.get(key.slice(5))?.status === "reading" && <LoaderCircle className="size-3 shrink-0 animate-spin" />}
-                      </button>
-                      <button type="button" aria-label={`Close ${label}`} className="rounded-sm p-0.5 opacity-60 hover:bg-muted hover:opacity-100" onClick={() => closeTab(key)}>
-                        <X className="size-3" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-              {activeUrl && (
-                <div className="flex items-center gap-2 border-b px-3 py-1.5">
-                  <Button size="icon-xs" variant="ghost" aria-label="Reload" onClick={() => frames.current.get(activeUrl)?.setAttribute("src", activeUrl)}>
-                    <RotateCw />
-                  </Button>
-                  <span className="min-w-0 flex-1 truncate rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">{activeUrl}</span>
-                  <Button size="xs" variant="ghost" onClick={() => void browser.tabs.create({ url: activeUrl, active: true })}>
-                    <ExternalLink /> Open in tab
-                  </Button>
-                </div>
-              )}
-              {notice && (
-                <p role="alert" className="flex items-center gap-2 border-b bg-destructive/5 px-3 py-1.5 text-xs text-destructive">
-                  <span className="flex-1">{notice}</span>
-                  <Button size="icon-xs" variant="ghost" aria-label="Dismiss" onClick={() => setNotice(null)}>
-                    <X />
-                  </Button>
-                </p>
-              )}
-              <div className="relative min-h-0 flex-1">
-                {open.length === 0 && <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Pages and GenTabs open here.</p>}
-                {open.map((key) => {
-                  const shown = key === active;
-                  if (key.startsWith("app:")) {
-                    const app = apps.get(key.slice(4));
-                    return (
-                      <div key={key} role="tabpanel" hidden={!shown} className="absolute inset-0 overflow-y-auto bg-background">
-                        {app ? <GenTab first={app} openSource={(s) => void openSource(s)} /> : <LoaderCircle className="m-10 size-5 animate-spin text-muted-foreground" />}
-                      </div>
-                    );
-                  }
-                  const url = key.slice(5);
-                  const outside = reads.get(url)?.outside;
-                  return (
-                    <div key={key} role="tabpanel" hidden={!shown} className="absolute inset-0">
-                      {outside && (
-                        <p className="absolute inset-x-0 top-0 z-10 bg-muted px-3 py-1.5 text-xs text-muted-foreground">
-                          This site won't show inside Burned. It was read in the background; <button type="button" className="underline" onClick={() => void browser.tabs.create({ url, active: true })}>open it in a tab</button>.
-                        </p>
-                      )}
-                      <iframe
-                        ref={(el) => {
-                          if (el) frames.current.set(url, el);
-                        }}
-                        src={url}
-                        title={pageTitle(url)}
-                        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        className="size-full bg-white"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          </>
-        )}
-      </div>
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </TooltipProvider>
   );
 }

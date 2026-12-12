@@ -18,3 +18,5 @@ export * from "./textarea";
 export * from "./tooltip";
 export { cn } from "cn";
 export { favicon, SiteIcon } from "./site-icon";
+export { EmberGlow } from "./ember-glow";
+export { OrigamiMark } from "./origami-mark";
