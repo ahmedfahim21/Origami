@@ -1,7 +1,7 @@
 /*
  * Origami's look: shadcn (radix-nova, neutral) on Tailwind v4, with one ember accent.
  * Variables sit on :root and :host so the same theme works on extension pages and
- * inside the pointer's shadow root. Dark follows the system.
+ * inside the pointer's shadow root. Dark follows the system unless <html> has class "light" or "dark".
  */
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -9,6 +9,18 @@
 @import "./kit/shadcn.css";
 
 @source "../";
+
+/* dark: matches an explicit "dark" class, or a dark system when no "light" class overrides it. */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:not(:where(.light, .light *)) {
+      @slot;
+    }
+  }
+}
 
 /* Hover styles only for a real mouse (Cult UI uses this). */
 @custom-variant fine-hover (@media (hover: hover) and (pointer: fine));
@@ -57,55 +69,38 @@
 
 :root,
 :host {
-  --background: oklch(0.99 0.002 60);
-  --foreground: oklch(0.16 0.005 60);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.16 0.005 60);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.16 0.005 60);
-  --primary: oklch(0.21 0.006 60);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.965 0.003 60);
-  --secondary-foreground: oklch(0.21 0.006 60);
-  --muted: oklch(0.965 0.003 60);
-  --muted-foreground: oklch(0.52 0.01 60);
-  --accent: oklch(0.96 0.004 60);
-  --accent-foreground: oklch(0.21 0.006 60);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.915 0.004 60);
-  --input: oklch(0.915 0.004 60);
-  --ring: oklch(0.7 0.01 60);
-  --brand: oklch(0.64 0.19 41);
+  /* Light by default, dark when the system is, unless the page picks one (class "light" or "dark" on <html>). */
+  color-scheme: light dark;
+  --background: light-dark(oklch(0.99 0.002 60), oklch(0.15 0.004 60));
+  --foreground: light-dark(oklch(0.16 0.005 60), oklch(0.97 0.002 60));
+  --card: light-dark(oklch(1 0 0), oklch(0.195 0.005 60));
+  --card-foreground: light-dark(oklch(0.16 0.005 60), oklch(0.97 0.002 60));
+  --popover: light-dark(oklch(1 0 0), oklch(0.21 0.005 60));
+  --popover-foreground: light-dark(oklch(0.16 0.005 60), oklch(0.97 0.002 60));
+  --primary: light-dark(oklch(0.21 0.006 60), oklch(0.93 0.003 60));
+  --primary-foreground: light-dark(oklch(0.985 0 0), oklch(0.2 0.005 60));
+  --secondary: light-dark(oklch(0.965 0.003 60), oklch(0.26 0.006 60));
+  --secondary-foreground: light-dark(oklch(0.21 0.006 60), oklch(0.97 0.002 60));
+  --muted: light-dark(oklch(0.965 0.003 60), oklch(0.26 0.006 60));
+  --muted-foreground: light-dark(oklch(0.52 0.01 60), oklch(0.71 0.01 60));
+  --accent: light-dark(oklch(0.96 0.004 60), oklch(0.27 0.006 60));
+  --accent-foreground: light-dark(oklch(0.21 0.006 60), oklch(0.97 0.002 60));
+  --destructive: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
+  --border: light-dark(oklch(0.915 0.004 60), oklch(1 0 0 / 10%));
+  --input: light-dark(oklch(0.915 0.004 60), oklch(1 0 0 / 15%));
+  --ring: light-dark(oklch(0.7 0.01 60), oklch(0.56 0.01 60));
+  --brand: light-dark(oklch(0.64 0.19 41), oklch(0.72 0.17 45));
   --brand-foreground: oklch(0.99 0 0);
-  --good: oklch(0.56 0.13 155);
+  --good: light-dark(oklch(0.56 0.13 155), oklch(0.72 0.14 155));
   --radius: 0.625rem;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root,
-  :host {
-    --background: oklch(0.15 0.004 60);
-    --foreground: oklch(0.97 0.002 60);
-    --card: oklch(0.195 0.005 60);
-    --card-foreground: oklch(0.97 0.002 60);
-    --popover: oklch(0.21 0.005 60);
-    --popover-foreground: oklch(0.97 0.002 60);
-    --primary: oklch(0.93 0.003 60);
-    --primary-foreground: oklch(0.2 0.005 60);
-    --secondary: oklch(0.26 0.006 60);
-    --secondary-foreground: oklch(0.97 0.002 60);
-    --muted: oklch(0.26 0.006 60);
-    --muted-foreground: oklch(0.71 0.01 60);
-    --accent: oklch(0.27 0.006 60);
-    --accent-foreground: oklch(0.97 0.002 60);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.56 0.01 60);
-    --brand: oklch(0.72 0.17 45);
-    --good: oklch(0.72 0.14 155);
-  }
+:root.light {
+  color-scheme: light;
 }
+:root.dark {
+  color-scheme: dark;
+}
+
 
 @layer base {
   * {
