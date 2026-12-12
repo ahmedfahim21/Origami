@@ -20,7 +20,7 @@ const ORIGIN = `chrome-extension://${EXTENSION_ID}`;
 const post = (path: string, body: unknown, origin: string | null = ORIGIN) =>
   new Request(`http://127.0.0.1:4747/api/${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...(origin ? { origin } : {}) },
+    headers: { "content-type": "application/json", host: "127.0.0.1:4747", ...(origin ? { origin } : {}) },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 
@@ -119,6 +119,17 @@ describe.each(routes)("POST /api/%s", (path, handler, good, kind) => {
     expect(res.status).toBe(500);
     expect(sarvam).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalled();
+  });
+  it.each([["same-origin", 200], ["cross-site", 403], ["none", 403]])("with no Origin, goes by the browser's Sec-Fetch-Site (%s)", async (site, want) => {
+    sarvam.mockResolvedValue(new Response("{}", { status: 500 }));
+    const req = post(path, good, null);
+    req.headers.set("sec-fetch-site", site);
+    const res = await handler(req);
+    expect(res.status === 403).toBe(want === 403);
+  });
+  it("refuses a site whose name only resembles this one", async () => {
+    const res = await handler(post(path, good, "http://127.0.0.1:4747.evil.test"));
+    expect(res.status).toBe(403);
   });
   it("lets this site's own pages call it", async () => {
     sarvam.mockResolvedValue(new Response("{}", { status: 500 }));

@@ -12,10 +12,18 @@ export type Kind = "search" | "ideas" | "read" | "build" | "change" | "ask";
 
 export const EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}`;
 
-/** The two callers: this site's own pages, and the extension. Anyone else's page could spend a signed-in user's allowance. */
+/** The host the browser asked for. Next may rewrite req.url (127.0.0.1 shows as localhost); behind Vercel's proxy it's in x-forwarded-host. */
+const hostOf = (req: Request) => req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? new URL(req.url).host;
+
+/**
+ * The two callers: this site's own pages, and the extension. Anyone else's page could spend a
+ * signed-in user's allowance. Browsers leave Origin off same-origin GETs, so for those the
+ * browser's own Sec-Fetch-Site (which pages can't forge) has to say "same-origin".
+ */
 export function callerOk(req: Request): boolean {
   const origin = req.headers.get("origin");
-  return origin === EXTENSION_ORIGIN || origin === new URL(req.url).origin;
+  if (origin) return origin === EXTENSION_ORIGIN || (URL.canParse(origin) && new URL(origin).host === hostOf(req));
+  return req.headers.get("sec-fetch-site") === "same-origin";
 }
 
 function cookiesOf(req: Request): { name: string; value: string }[] {
