@@ -41,5 +41,5 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   // Not static files or images. API routes are included, so their session cookie is fresh too.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)"],
 };

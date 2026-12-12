@@ -1,8 +1,14 @@
-"use client";
+import { cn } from "cn";
 
-import { Ori } from "./ori";
-
-/** Origami's mark: Ori in ink, still. Same drawing as the favicon (apps/web/src/app/icon.svg). */
+/** The same small paper cutout Next serves as the site icon. */
 export function OrigamiMark({ className }: { className?: string }) {
-  return <Ori flavor="ink" mood="still" className={className} />;
+  return (
+    <img
+      alt=""
+      width={32}
+      height={32}
+      src="/icon.png"
+      className={cn("size-7 shrink-0 object-contain drop-shadow-sm", className)}
+    />
+  );
 }

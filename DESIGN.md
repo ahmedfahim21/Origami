@@ -59,7 +59,7 @@ The model writes each app as one React file, built from the component catalog in
 - The notch is dark (it sits in the black around the camera); its colour is Ori's flavour and nothing else. The web follows the system or your choice.
 
 ### Ori, the mascot and logo
-- A square of paper with its top corner folded down and two ink eyes (`packages/core/src/ui/kit/ori.tsx`, one file). In ink it is the logo and favicon; in a flavour it is an app or the notch at work.
+- Ori is a stack of ivory, saffron and teal paper with a red-orange double fold and two ink eyes. The master cutout lives in `apps/mac/Resources/Ori.png`. The web mark uses the favicon. Small animated versions simplify the creases, and the menu bar uses a monochrome template.
 - Moods: idle (blinks), reading (eyes scan while the screen is read), folding (while the app is made), done (happy eyes, one hop), stuck (flat eyes, on errors).
 - Empty states are small scenes built from Ori, never stock art. Ori's moods are the only things that loop; all stop under Reduce Motion.
 
