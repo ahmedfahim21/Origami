@@ -144,7 +144,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     private var host: NSHostingView<NotchRoot>!
     private var shape: NotchShape!
     private var geometry = NotchGeometry.current()
-    private let reader = ScreenReader()
+    let reader = ScreenReader()
     private let picker = RegionPicker()
     private let signIn = SignIn()
     private let recorder = Recorder()
@@ -266,6 +266,18 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     }
 
     // MARK: Open and close
+
+    func reviewSuggestion(_ hint: Suggestions.Hint) {
+        guard !isOpen, model.phase == .asking, model.account == .signedIn else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        open(reading: false)
+        model.startReading()
+        reader.read(front: front) { [weak self] context in
+            guard let self else { return }
+            self.model.screenRead(context)
+            if self.isOpen && self.model.account == .signedIn { self.model.prepare(hint) }
+        }
+    }
 
     func toggle(byKeyboard: Bool) {
         isOpen ? close(byKeyboard: byKeyboard, why: byKeyboard ? "shortcut" : "menu") : open(byKeyboard: byKeyboard)
@@ -532,6 +544,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         guard body["type"] as? String == "ready" else { return }
         if model.account == .signedIn, let owner = body["userId"] as? String {
             CardWindows.shared.setAccount(owner)
+            if !isOpen { model.loadRecent() }
         }
         pageReady = true
         let pending = queued

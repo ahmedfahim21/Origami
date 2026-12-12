@@ -62,6 +62,28 @@ enum Suggestions {
         return topics.firstIndex { normalized.contains($0.terms) }
     }
 
+    struct Title: Hashable {
+        let app: String
+        let name: String
+    }
+
+    struct Hint: Equatable {
+        let action: Idea
+        let titles: [Title]
+    }
+
+    /// Require two distinct, related titles, including the foreground context.
+    static func ambient(_ titles: [Title]) -> Hint? {
+        guard let front = titles.first, let focus = topic(in: front.name) else { return nil }
+        var seen = Set<String>()
+        let matches = titles.filter { title in
+            let key = title.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return topic(in: key) == focus && seen.insert(key).inserted
+        }
+        guard matches.count >= 2, let action = topics[focus].actions.first else { return nil }
+        return Hint(action: action, titles: Array(matches.prefix(12)))
+    }
+
     /// Keep ambient hints grounded in window titles. Only inspect body text on included sources.
     static func match(_ sources: [NotchModel.Source], excluding skipped: Set<String>, vague: Bool) -> Match {
         let picked = sources.filter(\.included)
