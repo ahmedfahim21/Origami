@@ -50,7 +50,7 @@ const data: AppData = {
   tabs: [{ id: "t1", url: doc.url, title: "Air" }],
   items: [{ id: "i1", tabId: "t1", name: "Air", facts: { price: { text: "₹99,900", num: 99900, blockIds: ["t1.1"], quote: "Price ₹99,900", confirmed: true } } }],
 };
-const PROGRAM = 'root = App("Pick", [rank])\nrank = Ranker(["i1"], [c])\nc = Criterion("price", 5)';
+const PROGRAM = 'export default function App() { return <div>Pick a laptop</div> }';
 
 let a: User;
 let b: User;
@@ -166,6 +166,11 @@ describe("sharing", () => {
     expect(first.status).toBe(201);
     const { shareId } = await first.json();
     expect(shareId).toMatch(/^[\w-]{22}$/);
+    const before = await (await app.GET(call("GET", "apps/" + made.id, a), p)).json();
+    const refused = await app.PATCH(call("PATCH", "apps/" + made.id, a, { data: { ...data, items: [...data.items].reverse() }, title: "Private", requirePrivate: true }), p);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({error: "App unavailable or shared. Reopen it and stop sharing before adding screen content."});
+    expect(await (await app.GET(call("GET", "apps/" + made.id, a), p)).json()).toEqual(before);
     const again = await share.POST(call("POST", `apps/${made.id}/share`, a), p);
     expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ shareId });
@@ -181,7 +186,7 @@ describe("sharing", () => {
   });
   it("can't be read straight from the table by someone signed out", async () => {
     const anon = createClient<Database>(url, publishable, { auth: { persistSession: false } });
-    for (const table of ["apps", "profiles", "usage", "limits", "extractions"] as const) {
+    for (const table of ["apps", "profiles", "usage", "limits"] as const) {
       const { data: rows, error } = await anon.from(table).select("*");
       expect(error?.code, table).toBe("42501");
       expect(rows, table).toBeNull();

@@ -88,6 +88,18 @@ describe("makeApp", () => {
     expect(events.at(-1)).toEqual({ type: "done", program: PROGRAM, repaired: false });
   });
 
+  it("keeps source order when the first extraction finishes last", async () => {
+    const base = fakes({ ...good, ideas: JSON.stringify({ ideas: [idea], question: "", choices: [] }) });
+    const deps: Deps = { ...base, chatJson: async (req, parse, options) => {
+      if (JSON.stringify(req.messages).includes("t1.1")) await new Promise((resolve) => setTimeout(resolve, 15));
+      return base.chatJson(req, parse, options);
+    } };
+    const events = await run(makeApp(docs, { interactive: true, question: "Which price?", goal: "Both", deps, ...write() }));
+    expect(events.filter((e) => e.type === "found").map((e) => e.tabId)).toEqual(["t2", "t1"]);
+    expect(events.find((e) => e.type === "data")?.data.items.map((i) => [i.id, i.name])).toEqual([["i1", "Air"], ["i2", "Zen"]]);
+    expect(calls[0]!.messages[1]!.content).toContain("Which price?");
+  });
+
   it("keeps going when one source fails, and says which", async () => {
     const one = PROGRAM.replace("<ul>", '<ul className="grid">');
     const events = await run(makeApp(docs, { ...write(), deps: fakes({ ...good, t2: new Error("boom") }), ...write(one) }));

@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Combine
 import Carbon.HIToolbox
 
 @MainActor
@@ -7,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var notch: NotchController!
     private var hotKeys: [HotKey] = []
     private var hotKeyProblems: [String] = []
+    private var progress: AnyCancellable?
     private var statusItem: NSStatusItem!
     private var talkKeys: TalkKeys!
 
@@ -15,10 +17,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         talkKeys = TalkKeys { [weak self] in self?.notch.talk($0) }
         // A shortcut starts with the same two keys as talking: it wins, and the hold isn't talk.
         register(kVK_Space, Config.shortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.toggle() }
+        register(kVK_ANSI_F, Config.pointLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.togglePoint() }
         register(kVK_ANSI_X, Config.selectShortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.selectOnScreen() }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Origami")
+        progress = notch.model.$phase.combineLatest(notch.model.$question, notch.model.$changing)
+            .sink { [weak self] phase, question, changing in
+                let symbol: String
+                let hint: String
+                if changing || phase == .working {
+                    symbol = "hourglass"
+                    hint = "Origami is working"
+                } else if question != nil {
+                    symbol = "questionmark.bubble"
+                    hint = "Origami needs your input"
+                } else if phase == .showing {
+                    symbol = "checkmark.circle"
+                    hint = "Your app is ready"
+                } else if case .failed = phase {
+                    symbol = "exclamationmark.triangle"
+                    hint = "Origami needs attention"
+                } else {
+                    symbol = "rectangle.topthird.inset.filled"
+                    hint = "Origami"
+                }
+                self?.statusItem.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: hint)
+                self?.statusItem.button?.toolTip = "\(hint)  \(Config.shortcutLabel)"
+            }
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -73,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         add(menu, notch.isOpen ? "Close Origami" : "Open Origami  \(Config.shortcutLabel)", #selector(toggle))
-        add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select))
+        if notch.model.canPoint { add(menu, "Find on Screen  \(Config.pointLabel)", #selector(point)) }
+        if !notch.model.pointing && notch.model.phase != .working && !notch.model.changing && !notch.model.readingScreen { add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select)) }
         let talkHint = NSMenuItem(title: "Talk: hold \(Config.talkLabel), let go to make", action: nil, keyEquivalent: "")
         talkHint.isEnabled = false
         menu.addItem(talkHint)
@@ -98,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggle() { notch.toggle() }
+    @objc private func point() { notch.togglePoint() }
     @objc private func select() { notch.selectOnScreen() }
     @objc private func signIn() { notch.startSignIn() }
     @objc private func reload() { notch.reload() }

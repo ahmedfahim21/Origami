@@ -13,6 +13,8 @@ struct Shot {
     /// Recognised text, top to bottom.
     let lines: [String]
 
+    var needsPicture: Bool { lines.joined(separator: " ").utf16.count < 60 }
+
     static let maxSide: CGFloat = 1568
 
     var title: String { lines.first.map { String($0.prefix(60)) } ?? "Picture from \(app)" }
@@ -114,10 +116,19 @@ final class RegionPicker {
 
     /// Lines top to bottom, and left to right within a line. Vision's boxes have y growing upward.
     static func readingOrder(_ boxes: [(CGRect, String)]) -> [String] {
-        boxes.sorted { a, b in
-            let sameLine = abs(a.0.midY - b.0.midY) < min(a.0.height, b.0.height) / 2
-            return sameLine ? a.0.minX < b.0.minX : a.0.midY > b.0.midY
-        }.map(\.1)
+        // A pairwise "same row" tolerance isn't transitive, so group before sorting by x.
+        var rows: [[(CGRect, String)]] = []
+        for box in boxes.sorted(by: { $0.0.midY > $1.0.midY }) {
+            if let first = rows.last?.first,
+               abs(first.0.midY - box.0.midY) < min(first.0.height, box.0.height) / 2 {
+                rows[rows.count - 1].append(box)
+            } else {
+                rows.append([box])
+            }
+        }
+        return rows.map { row in
+            row.sorted { $0.0.minX < $1.0.minX }.map(\.1).joined(separator: " | ")
+        }
     }
 
     static func png(of image: CGImage, maxSide: CGFloat) -> Data {

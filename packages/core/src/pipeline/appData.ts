@@ -119,7 +119,7 @@ export function nextTabId(data: AppData): string {
  * Returns the ids of the items added.
  */
 export function addTab(data: AppData, tab: TabRef, found: FoundItem[]): { data: AppData; added: string[] } {
-  if (data.tabs.some((t) => t.id === tab.id || t.url === tab.url)) throw new Error("This page is already in the app.");
+  if (data.tabs.some((t) => t.id === tab.id || (t.url === tab.url && !windowOf(tab.url)))) throw new Error("This page is already in the app.");
   const ref = { id: tab.id, url: tab.url, title: tab.title };
   let next = Math.max(0, ...data.items.map((i) => Number(i.id.slice(1)) || 0)) + 1;
   const items = found.map((item) => {

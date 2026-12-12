@@ -6,9 +6,9 @@ import { type AppData, type Idea, siteOf } from "@origami/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, call, json, whenSignedOut } from "@/lib/client/api";
-import { changeApp, makeApp, readPages, saveMade } from "@/lib/client/build";
-import { clipForm, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac } from "@/lib/notch";
-import type { ApiApp } from "@/lib/rows";
+import { changeApp, Clarification, makeApp, readPages, saveMade } from "@/lib/client/build";
+import { appendScreen, clipForm, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac } from "@/lib/notch";
+import type { ApiApp, ApiAppSummary } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 import { browserClient } from "@/lib/supabase/browser";
 
@@ -38,12 +38,14 @@ export function NotchView() {
   const stop = useRef<AbortController | null>(null);
   const latest = useRef<Shown | null>(null);
   latest.current = shown;
+  const previous = useRef<Pick<Shown, "data" | "program"> | null>(null);
   const saveTimer = useRef<number | undefined>(undefined);
 
-  const make = useCallback(async ({ sources, goal }: MakeAsk) => {
+  const make = useCallback(async ({ sources, goal, interactive, question }: MakeAsk) => {
     stop.current?.abort();
     const ctl = new AbortController();
     stop.current = ctl;
+    previous.current = null;
     setShown(null);
     try {
       const parts = partsOf(sources);
@@ -60,39 +62,59 @@ export function NotchView() {
         for (const r of read) if (!r.doc) toMac({ type: "source", key: key(r.id), state: "failed", note: r.error ?? `Couldn't read ${siteOf(r.url)}` });
         docs = [...docs, ...read.flatMap((r) => (r.doc ? [r.doc] : []))];
       }
-      if (docs.length + parts.pictures.length === 0) throw new Error("None of it could be read. A page behind a sign-in can only be used while it's the tab in front.");
+      if (docs.length + parts.pictures.length === 0)
+        throw new Error("None of it could be read. A page behind a sign-in can only be used while it's the tab in front.");
 
       toMac({ type: "stage", text: "Choosing what to make" });
-      let written = 0;
+
+      let writing = false;
       const made = await makeApp(
-        { docs, pictures: parts.pictures, goal: goal.trim() || undefined, about: about.current || undefined },
+        { docs, pictures: parts.pictures, interactive, question, goal: goal.trim() || undefined, about: about.current || undefined },
         {
           idea: (idea) => {
             toMac({ type: "idea", title: idea.title });
             toMac({ type: "stage", text: "Reading what's needed" });
           },
           found: (tabId, count, error) =>
-            toMac({ type: "source", key: key(tabId), state: error || count === 0 ? "failed" : "done", note: error ?? (count ? `${count} found` : "Nothing for this app") }),
+            toMac({
+              type: "source",
+              key: key(tabId),
+              state: error || count === 0 ? "failed" : "done",
+              note: error ?? (count ? `${count} found` : "Nothing for this app"),
+            }),
           data: (data) => {
-            toMac({ type: "stage", text: "Writing the app" });
+            const rows = data.items.slice(0, 4).map((item) =>
+              [
+                item.name,
+                ...data.idea.fields
+                  .flatMap((f) => {
+                    const fact = item.facts[f.key];
+                    return fact?.confirmed ? [f.label + " " + fact.text.slice(0, 60)] : [];
+                  })
+                  .slice(0, 2),
+              ].join("  ·  "),
+            );
+            toMac({ type: "preview", rows });
+            toMac({ type: "stage", text: "Building controls for " + plural(data.items.length, "item") });
           },
-          // The app can't run until it's whole, so the notch shows honest progress meanwhile.
-          program: (program) => {
-            const lines = program.split("\n").length;
-            if (lines - written >= 10) {
-              written = lines;
-              toMac({ type: "stage", text: `Writing the app · ${lines} lines` });
+          program: () => {
+            if (!writing) {
+              writing = true;
+              toMac({ type: "stage", text: "Writing your app" });
             }
           },
         },
         ctl.signal,
       );
+      ctl.signal.throwIfAborted();
+      toMac({ type: "stage", text: "Saving your app" });
       const created = await saveMade(made, ctl.signal);
       setShown({ id: created.id, idea: made.idea, data: made.data, program: made.program, state: {} });
       toMac({ type: "showing" });
       toMac({ type: "built", appId: created.id, title: made.idea.title, suggestions: made.idea.suggestions ?? [] });
     } catch (err) {
       if (ctl.signal.aborted) return;
+      if (err instanceof Clarification) return toMac({ type: "clarify", question: err.question, choices: err.choices });
       // Being signed out has its own message, from whenSignedOut.
       if (err instanceof ApiError && err.status === 401) return;
       console.error("Making an app in the notch failed:", err);
@@ -106,7 +128,8 @@ export function NotchView() {
     try {
       const program = await changeApp(current.data, current.program, request, about.current);
       await json<ApiApp>(`apps/${current.id}`, { method: "PATCH", body: { program } });
-      setShown({ ...current, program });
+      previous.current = { data: current.data, program: current.program };
+      setShown((s) => s && { ...s, program });
       toMac({ type: "changed" });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return;
@@ -133,12 +156,77 @@ export function NotchView() {
         toMac({ type: "failed", message: `Couldn't reach Origami: ${message(err)}` });
       }
     };
+    const report = (err: unknown) => {
+      if (err instanceof ApiError && err.status === 401) return;
+      console.error("Notch operation failed", err);
+      toMac({ type: "failed", message: message(err) });
+    };
     const api: NotchApi = {
+      recent() {
+        json<{ apps: ApiAppSummary[] }>("apps")
+          .then(({ apps }) =>
+            toMac({
+              type: "recent",
+              apps: apps
+                .filter((a) => a.built)
+                .slice(0, 8)
+                .map(({ id, title }) => ({ id, title })),
+            }),
+          )
+          .catch(report);
+      },
+      resume(id) {
+        const ctl = new AbortController();
+        stop.current = ctl;
+        json<ApiApp>("apps/" + id, { signal: ctl.signal })
+          .then((app) => {
+            if (ctl.signal.aborted) return;
+            if (!app.data || !app.program) throw new Error("This app is still being made.");
+            previous.current = null;
+            setShown({ id, idea: app.idea, data: app.data, program: app.program, state: app.state });
+            toMac({ type: "built", appId: id, title: app.title, suggestions: app.idea.suggestions ?? [] });
+          })
+          .catch((err) => {
+            if (!ctl.signal.aborted) report(err);
+          });
+      },
+      async append(sources) {
+        const current = latest.current;
+        try {
+          if (!current?.id) throw new Error("Open a saved app first.");
+          const app = await json<ApiApp>("apps/" + current.id);
+          if (app.shareId) throw new Error("Stop sharing this app before adding screen content.");
+          if (app.data?.tabs.length !== current.data.tabs.length || app.program !== current.program)
+            throw new Error("Sources changed elsewhere. Reopen this app first.");
+          const data = await appendScreen(app.data, sources, (text) => toMac({ type: "stage", text }));
+          await json<ApiApp>("apps/" + current.id, { method: "PATCH", body: { data, requirePrivate: true } });
+          previous.current = { data: current.data, program: current.program };
+          setShown((s) => s && { ...s, data });
+          toMac({ type: "updated", count: data.items.length - current.data.items.length, canUndo: true });
+        } catch (err) {
+          report(err);
+        }
+      },
+      async undo() {
+        const current = latest.current;
+        const before = previous.current;
+        try {
+          if (!current?.id || !before) throw new Error("There is no change to undo.");
+          const body = before.data === current.data ? { program: before.program } : { data: before.data };
+          await json<ApiApp>("apps/" + current.id, { method: "PATCH", body });
+          previous.current = null;
+          setShown((s) => s && { ...s, ...before });
+          toMac({ type: "undone" });
+        } catch (err) {
+          report(err);
+        }
+      },
       make: (ask) => void make(ask),
       change: (request) => void change(request),
       stop: () => stop.current?.abort(),
       reset: () => {
         stop.current?.abort();
+        previous.current = null;
         setShown(null);
       },
       transcribe: (wav) => {
@@ -174,7 +262,7 @@ export function NotchView() {
     if (!next.id) return;
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
-      json<ApiApp>(`apps/${next.id}`, { method: "PATCH", body: { state: latest.current!.state } }).catch((err: unknown) => {
+      json<ApiApp>(`apps/${next.id}`, { method: "PATCH", body: { state: next.state } }).catch((err: unknown) => {
         console.error("Saving the app's state failed:", err);
         toMac({ type: "failed", message: `Your changes to the app weren't saved: ${message(err)}` });
       });
@@ -191,7 +279,16 @@ export function NotchView() {
   return (
     <div className="h-dvh overflow-y-auto bg-black px-5 pt-1 pb-6 text-foreground">
       {shown?.program && (
-        <SandboxApp code={shown.program} data={shown.data} saved={shown.state} save={save} openSource={openSource} theme="dark" onError={(m) => toMac({ type: "failed", message: `The app hit a problem: ${m}` })} />
+        <SandboxApp
+          key={shown.id}
+          code={shown.program}
+          data={shown.data}
+          saved={shown.state}
+          save={save}
+          openSource={openSource}
+          theme="dark"
+          onError={(m) => toMac({ type: "failed", message: `The app hit a problem: ${m}` })}
+        />
       )}
     </div>
   );

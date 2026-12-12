@@ -20,9 +20,9 @@ final class ScreenReader {
     private let queue = DispatchQueue(label: "origami.screen-reader", qos: .userInitiated)
 
     /// Reads off the main thread (Accessibility calls can block on a slow app) and answers on the main thread.
-    func read(front: NSRunningApplication?, done: @escaping (Context) -> Void) {
+    func read(front: NSRunningApplication?, windowsOnly: Bool = false, done: @escaping (Context) -> Void) {
         queue.async {
-            let context = self.capture(front: front)
+            let context = self.capture(front: front, windowsOnly: windowsOnly)
             DispatchQueue.main.async { done(context) }
         }
     }
@@ -39,7 +39,7 @@ final class ScreenReader {
     struct Tab { let app: String; let bundle: URL?; let url: String; let title: String; let active: Bool }
     struct Selection { let app: String; let bundle: URL?; let text: String }
 
-    private func capture(front: NSRunningApplication?) -> Context {
+    private func capture(front: NSRunningApplication?, windowsOnly: Bool) -> Context {
         var ctx = Context()
         let trusted = AXIsProcessTrusted()
         if !trusted {
@@ -50,7 +50,7 @@ final class ScreenReader {
             let isFront = app.processIdentifier == front?.processIdentifier
             let browser = app.bundleIdentifier.flatMap { Self.browsers[$0] }
             var activeTab: Tab?
-            if let browser {
+            if let browser, !windowsOnly {
                 switch tabs(of: app, browser: browser) {
                 case .success(let found):
                     activeTab = found.active
@@ -68,7 +68,7 @@ final class ScreenReader {
             AXUIElementSetMessagingTimeout(element, 0.8)
             // Chromium browsers only expose page text to assistive apps that ask for it.
             if browser == .chromium { AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue) }
-            if isFront, let text = selectedText(in: element) { ctx.selection = Selection(app: name, bundle: app.bundleURL, text: text) }
+            if !windowsOnly, isFront, let text = selectedText(in: element) { ctx.selection = Selection(app: name, bundle: app.bundleURL, text: text) }
             guard let window = mainWindow(of: element, front: isFront) else { continue }
             let title = string(window, kAXTitleAttribute) ?? name
             let lines = text(of: window)
@@ -115,6 +115,7 @@ final class ScreenReader {
 
     private func selectedText(in app: AXUIElement) -> String? {
         guard let focused = value(app, kAXFocusedUIElementAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
+        guard string(focused as! AXUIElement, kAXSubroleAttribute) != "AXSecureTextField" else { return nil }
         return string(focused as! AXUIElement, kAXSelectedTextAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
     }
 
@@ -131,13 +132,15 @@ final class ScreenReader {
             guard depth < 60, visited < 8000, chars < Self.maxCharsPerWindow else { return }
             visited += 1
             let role = string(element, kAXRoleAttribute) ?? ""
-            if Self.skipped.contains(role) { return }
+            if Self.skipped.contains(role) || string(element, kAXSubroleAttribute) == "AXSecureTextField" { return }
             if Self.textRoles.contains(role), let text = string(element, kAXValueAttribute) ?? string(element, kAXTitleAttribute) {
                 for line in text.components(separatedBy: .newlines) {
                     let clean = line.trimmingCharacters(in: .whitespaces)
-                    guard !clean.isEmpty, clean != lines.last else { continue }
-                    lines.append(clean)
-                    chars += clean.count
+                    guard !clean.isEmpty, clean != lines.last || clean.contains(where: \.isNumber) else { continue }
+                    guard chars < Self.maxCharsPerWindow else { break }
+                    let part = String(clean.prefix(Self.maxCharsPerWindow - chars))
+                    lines.append(part)
+                    chars += part.count
                 }
                 // A text area's value already holds everything inside it.
                 if role == "AXTextArea" { return }

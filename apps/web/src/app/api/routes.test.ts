@@ -261,6 +261,16 @@ describe("POST /api/refine", () => {
 });
 
 describe("POST /api/extract", () => {
+  it("extracts a new screen region into an existing app without returning the image", async () => {
+    sarvam.mockResolvedValueOnce(claudeJsonReply({lines:["Price ₹99,900"]}))
+      .mockResolvedValueOnce(jsonReply({ items: [{name:"Air",facts:[{field:"price", text:"₹99,900",num:99900,blocks:["t1.1"]}]}]}));
+    const res = await extract.POST(post("extract",{picture:{tabId:"t1",app:"Preview",png:"iVBORw0KGgo="},idea}));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({items:[{tabId:"t1",name:"Air",facts:{price:fact("₹99,900",99900)}}]});
+    expect(isClaude(0)).toBe(true);
+    expect(isClaude(1)).toBe(false);
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
   it("returns checked facts", async () => {
     sarvam.mockResolvedValue(
       jsonReply({ items: [{ name: "Air", facts: [{ field: "price", text: "₹99,900", num: 99900, blocks: ["t1.1"] }] }] }),
@@ -354,6 +364,13 @@ describe("POST /api/compose", () => {
 });
 
 describe("POST /api/make", () => {
+  it("asks one grounded question before extracting or writing when the notch selection is ambiguous", async () => {
+    const question = "Which of the listed prices should I track?";
+    answers({ ideas: { ideas: [], question, choices: [" Both ", "Both", "First offer", ""] } });
+    const res = await make.POST(post("make", { docs: two, interactive: true }));
+    expect(res.status).toBe(200);
+    expect(JSON.parse(await res.text())).toEqual({ type: "clarify", question, choices: ["Both", "First offer"] });
+  });
   const two = [tab, { id: "t2", url: "https://shop.test/zen", title: "Zen", blocks: [{ id: "t2.1", text: "Price ₹84,990" }] }];
   const foundIn = (name: string, text: string, num: number, block: string) => ({ items: [{ name, facts: [{ field: "price", text, num, blocks: [block] }] }] });
   /** Sarvam answers the idea and each page's facts; Claude writes the app. */

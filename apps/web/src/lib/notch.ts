@@ -1,4 +1,4 @@
-import { readText, type TabDoc, windowOf, windowUrl } from "@origami/core";
+import { type AppData, type FoundItem, addTab, nextTabId, readText, type TabDoc, windowOf, windowUrl } from "@origami/core";
 
 /**
  * The Mac notch app and its page. The app reads what's on screen when the person asks
@@ -21,6 +21,8 @@ export type ScreenSource =
 export interface MakeAsk {
   sources: ScreenSource[];
   goal: string;
+  interactive?: boolean;
+  question?: string;
 }
 
 /** Most sources an app is made from (the make route takes 12 pages and 4 pictures). */
@@ -69,7 +71,45 @@ export function partsOf(sources: ScreenSource[]): MakeParts {
 }
 
 /** Messages to the Mac app, which shows progress natively until the app itself starts to appear. */
+/** Append a selection to an existing app. A single PATCH after all reads keeps failures atomic. */
+export async function appendScreen(data: AppData, sources: ScreenSource[], progress: (stage: string) => void) {
+  const { json } = await import("./client/api");
+  const { addSource } = await import("./client/build");
+  if (!sources.length || sources.length + data.tabs.length > MAX_PAGES)
+    throw new Error("Select between one and " + (MAX_PAGES - data.tabs.length) + " sources.");
+  let next = data;
+  for (const [index, source] of sources.entries()) {
+    progress("Reading " + source.app + " · " + (index + 1) + " of " + sources.length);
+    if (source.kind === "tab") {
+      next = (await addSource(next, source.url)).data;
+      continue;
+    }
+    const id = nextTabId(next);
+    const parts = partsOf([source]);
+    const picture = parts.pictures[0];
+    const doc = parts.docs[0];
+    if (!doc && !picture) throw new Error("No readable content from " + source.app);
+    const title = picture ? "Picture from " + source.app : doc.title;
+    const ref = { id, title, url: picture ? windowUrl(source.app, title) : doc.url };
+    const input = picture
+      ? { picture: { ...picture, tabId: id } }
+      : {
+          tab: { ...ref, blocks: doc.blocks.map((b, i) => ({ id: id + "." + (i + 1), text: b.text })) },
+        };
+    const { items } = await json<{ items: FoundItem[] }>("extract", { body: { ...input, idea: data.idea } });
+    if (!items.length) throw new Error("No matching items in " + source.app + ". Try a different selection.");
+    if (next.items.length + items.length > 96) throw new Error("This app can hold 96 items.");
+    next = addTab(next, ref, items).data;
+  }
+  return next;
+}
+
 export type MacMessage =
+  | { type: "clarify"; question: string; choices: string[] }
+  | { type: "preview"; rows: string[] }
+  | { type: "recent"; apps: { id: string; title: string }[] }
+  | { type: "updated"; count: number; canUndo: boolean }
+  | { type: "undone" }
   | { type: "ready"; signedIn: boolean }
   | { type: "signedOut" }
   | { type: "stage"; text: string }
@@ -107,6 +147,10 @@ export function toMac(message: MacMessage) {
 /** What the Mac app calls on this page. */
 export interface NotchApi {
   make(ask: MakeAsk): void;
+  append(sources: ScreenSource[]): void;
+  recent(): void;
+  resume(id: string): void;
+  undo(): void;
   change(request: string): void;
   stop(): void;
   reset(): void;
@@ -132,4 +176,3 @@ export function sourceMessage(source: { url: string; quote: string | null; value
   if (win) return { type: "focus", app: win.app, title: win.title, value: source.value, quote: source.quote };
   return { type: "open", url: link(source) };
 }
-

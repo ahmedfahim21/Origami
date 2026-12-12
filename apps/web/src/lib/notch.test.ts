@@ -1,8 +1,8 @@
-import { windowUrl } from "@origami/core";
-import { describe, expect, it } from "vitest";
+import { type AppData, windowUrl } from "@origami/core";
+import { describe, expect, it, vi } from "vitest";
 
 import { macCallback } from "./macConnect";
-import { clipForm, partsOf, type ScreenSource, sourceMessage } from "./notch";
+import { appendScreen, clipForm, partsOf, type ScreenSource, sourceMessage } from "./notch";
 
 const sources: ScreenSource[] = [
   { id: "s1", kind: "selection", app: "Preview", text: "Battery: 18 h\nPrice: ₹89,990" },
@@ -20,7 +20,12 @@ describe("partsOf", () => {
     expect(parts.docs.map((d) => [d.id, d.url, d.title, d.blocks.map((b) => b.text)])).toEqual([
       ["t1", windowUrl("Preview", "Selected text"), "Selected in Preview", ["Battery: 18 h", "Price: ₹89,990"]],
       ["t2", windowUrl("Preview", "specs.pdf"), "specs.pdf", ["Zen 13", "Battery 18 h"]],
-      ["t4", windowUrl("Numbers", "Selection in Numbers"), "Selection in Numbers", ["Model", "Price", "Zen 13", "₹89,990", "Aero 14", "₹1,04,990", "Forge 16", "₹1,49,990"]],
+      [
+        "t4",
+        windowUrl("Numbers", "Selection in Numbers"),
+        "Selection in Numbers",
+        ["Model", "Price", "Zen 13", "₹89,990", "Aero 14", "₹1,04,990", "Forge 16", "₹1,49,990"],
+      ],
     ]);
     expect(parts.toRead).toEqual([{ id: "t3", url: "https://example.com/aero" }]);
     expect(parts.pictures).toEqual([{ tabId: "t5", app: "Photos", png: "iVBORw0KGgo=" }]);
@@ -45,9 +50,12 @@ describe("macCallback", () => {
     expect(url.protocol).toBe("origami:");
     expect(Object.fromEntries(new URLSearchParams(url.hash.slice(1)))).toEqual({ state: "abcdefghijklmnop", access_token: "a.b.c", refresh_token: "r1" });
   });
-  it.each([[null], ["short"], ["has spaces in it ok"], ["<script>alert(1)</script>xx"]])("refuses to hand over a session without a proper state (%s)", (state) => {
-    expect(() => macCallback(state, session)).toThrow("only works when the Origami Mac app opens it");
-  });
+  it.each([[null], ["short"], ["has spaces in it ok"], ["<script>alert(1)</script>xx"]])(
+    "refuses to hand over a session without a proper state (%s)",
+    (state) => {
+      expect(() => macCallback(state, session)).toThrow("only works when the Origami Mac app opens it");
+    },
+  );
 });
 
 describe("sourceMessage", () => {
@@ -56,16 +64,29 @@ describe("sourceMessage", () => {
   it("points at the value in the window it came from", () => {
     const url = windowUrl("Numbers", "Laptops 2026");
     expect(sourceMessage({ url, quote: "Zen 13 costs ₹89,990", value: "₹89,990" }, link)).toEqual({
-      type: "focus", app: "Numbers", title: "Laptops 2026", value: "₹89,990", quote: "Zen 13 costs ₹89,990",
+      type: "focus",
+      app: "Numbers",
+      title: "Laptops 2026",
+      value: "₹89,990",
+      quote: "Zen 13 costs ₹89,990",
     });
   });
 
   it("opens a web source at its quote", () => {
-    expect(sourceMessage({ url: "https://example.com/aero", quote: "18 hours", value: "18" }, link)).toEqual({ type: "open", url: "https://example.com/aero#quoted" });
+    expect(sourceMessage({ url: "https://example.com/aero", quote: "18 hours", value: "18" }, link)).toEqual({
+      type: "open",
+      url: "https://example.com/aero#quoted",
+    });
   });
 
   it("keeps a missing value and quote as null, for the Mac to bring the window forward alone", () => {
-    expect(sourceMessage({ url: windowUrl("Preview", "a.pdf"), quote: null, value: null }, link)).toEqual({ type: "focus", app: "Preview", title: "a.pdf", value: null, quote: null });
+    expect(sourceMessage({ url: windowUrl("Preview", "a.pdf"), quote: null, value: null }, link)).toEqual({
+      type: "focus",
+      app: "Preview",
+      title: "a.pdf",
+      value: null,
+      quote: null,
+    });
   });
 });
 
@@ -81,3 +102,53 @@ describe("clipForm", () => {
   });
 });
 
+describe("appendScreen", () => {
+  it("extracts two selections from the same native app under separate ids, with no build or page fetch", async () => {
+    const data: AppData = {
+      idea: { kind: "decide", item: "laptop", title: "Laptops", pitch: "Compare", fields: [] },
+      items: [],
+      tabs: [{ id: "t2", title: "Old", url: "https://test.example" }],
+    };
+    const http = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", http);
+    try {
+      const progress = vi.fn();
+      const first = { name: "Aero", tabId: "t3", facts: {} };
+      const second = { name: "Zen", tabId: "t4", facts: {} };
+      for (const item of [first, second]) http.mockResolvedValueOnce(Response.json({ items: [item] }));
+      const result = await appendScreen(data, [sources[0], sources[0]], progress);
+      const url = windowUrl("Preview", "Selected text");
+      const title = "Selected in Preview";
+      expect(result).toEqual({
+        ...data,
+        tabs: [...data.tabs, { id: "t3", url, title }, { id: "t4", url, title }],
+        items: [
+          { ...first, id: "i1" },
+          { ...second, id: "i2" },
+        ],
+      });
+      expect(data.items).toEqual([]);
+      expect(data.tabs).toHaveLength(1);
+      expect(http.mock.calls.map(([path, init]) => [path, JSON.parse(String(init?.body))])).toEqual(
+        ["t3", "t4"].map((id) => [
+          "/api/extract",
+          {
+            idea: data.idea,
+            tab: {
+              id,
+              url,
+              title,
+              blocks: [
+                { id: id + ".1", text: "Battery: 18 h" },
+                { id: id + ".2", text: "Price: ₹89,990" },
+              ],
+            },
+          },
+        ]),
+      );
+      expect(progress.mock.calls).toEqual([["Reading Preview · 1 of 2"], ["Reading Preview · 2 of 2"]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

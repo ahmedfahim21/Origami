@@ -190,9 +190,17 @@ export async function addSource(data: AppData, input: string) {
 
 export interface MakeBody {
   docs: TabDoc[];
+  interactive?: boolean;
+  question?: string;
   pictures: { tabId: string; app: string; png: string }[];
   goal?: string;
   about?: string;
+}
+
+export class Clarification extends Error {
+  constructor(readonly question: string, readonly choices: string[]) {
+    super(question);
+  }
 }
 
 export interface MakeHandlers {
@@ -213,6 +221,7 @@ export async function makeApp(body: MakeBody, on: MakeHandlers, signal: AbortSig
   let repairing = false;
   const res = await call("make", { body, signal });
   for await (const e of lines<MakeEvent>(res)) {
+    if (e.type === "clarify") throw new Clarification(e.question, e.choices);
     if (e.type === "pictures") docs.push(...e.docs);
     else if (e.type === "idea") on.idea((idea = e.idea));
     else if (e.type === "found") on.found(e.tabId, e.count, e.error);

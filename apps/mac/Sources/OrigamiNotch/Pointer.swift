@@ -93,7 +93,8 @@ enum Pointing {
     /// `missed` says, in the person's words, why nothing could be ringed.
     static func point(app name: String, title: String?, needles: [String], flavor: Flavor?, missed: @escaping (String) -> Void) {
         WindowFocus.bring(app: name, title: title)
-        guard !needles.isEmpty, let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else { return }
+        guard !needles.isEmpty else { return }
+        guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else { return missed("That window has closed.") }
         guard AXIsProcessTrusted() else {
             missed("Allow Origami under Accessibility to point at where values are.")
             return
@@ -106,7 +107,7 @@ enum Pointing {
                     if let rect {
                         PointerOverlay.shared.show(axRect: rect, flavor: flavor)
                     } else {
-                        log("Origami: couldn't find \(needles) in \(name) \(title ?? "")")
+                        log("Origami: no matching text in target window")
                         missed("Couldn’t find “\(needles[0].prefix(40))” in \(name) now. The window is in front for you to look.")
                     }
                 }

@@ -63,12 +63,18 @@ export const appDataSchema = z.object({
 /** What the person has said about themselves, kept in their browser and sent with each request that shapes an app. */
 const about = text(500).optional();
 
-export const extractRequest = z.object({ tab: tabDocSchema, idea: ideaSchema });
+
 export const composeRequest = z.object({ data: appDataSchema, about });
 
 /** A picture someone boxed on screen whose text the Mac couldn't read: PNG as base64, at most about 4 MB. */
 export const pictureSchema = z.object({ tabId: text(10), app: text(200), png: z.base64().max(5_600_000) });
+export const extractRequest = z.union([
+  z.object({ tab: tabDocSchema, idea: ideaSchema }),
+  z.object({ picture: pictureSchema, idea: ideaSchema }),
+]);
 export const makeRequest = z.object({
+  interactive: z.boolean().optional(),
+  question: text(200).optional(),
   docs: z.array(tabDocSchema).max(12),
   pictures: z.array(pictureSchema).max(4).optional(),
   goal: text(500).optional(),

@@ -3,8 +3,8 @@ import SwiftUI
 /// Sizes the controller and the views agree on.
 enum NotchLayout {
     static let compactWidth: CGFloat = 560
-    static let header: CGFloat = 40
-    static let changeBar: CGFloat = 60
+    static let header: CGFloat = 50
+    static let changeBar: CGFloat = 80
 }
 
 struct NotchActions {
@@ -12,8 +12,13 @@ struct NotchActions {
     /// Esc: closes at once, like the shortcut.
     var closeByKey: () -> Void
     var selectOnScreen: () -> Void
+    var addFromScreen: () -> Void
+    var newApp: () -> Void
     var signIn: () -> Void
     var reload: () -> Void
+    var togglePoint: () -> Void
+    var find: (WindowSearch.Match) -> Void
+    var refreshPoint: () -> Void
 }
 
 /// Everything in the panel except the app itself, which the controller shows in a web view
@@ -37,32 +42,77 @@ struct NotchRoot: View {
             }
             .animation(Motion.contentIn, value: contentKey)
         }
-        .frame(width: model.phase == .showing ? openSize.width : NotchLayout.compactWidth, height: model.phase == .showing ? openSize.height : nil, alignment: .top)
+        .frame(width: expanded ? openSize.width : NotchLayout.compactWidth, height: expanded ? openSize.height : nil, alignment: .top)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .onExitCommand(perform: actions.closeByKey)
     }
 
+    private var expanded: Bool { !model.pointing && model.phase == .showing && model.account == .signedIn }
+
+    private func mode(_ title: String, _ symbol: String, active: Bool, color: Color) -> some View {
+        Button(action: actions.togglePoint) {
+            HStack(spacing: 5) { Image(systemName: symbol); Text(title) }.font(.system(size: 12)).fixedSize()
+                .padding(.horizontal, 13).frame(height: 27)
+                .foregroundStyle(active ? Color.black : Color.white.opacity(0.72))
+                .background(Capsule().fill(active ? color : .clear))
+                .contentShape(Capsule())
+        }.buttonStyle(PressStyle()).disabled(active).fixedSize()
+    }
+
     private var header: some View {
         HStack(spacing: 6) {
-            Ori(flavor: flavor, mood: oriMood, size: 15)
-            Text(model.phase == .showing ? (model.ideaTitle ?? "Origami") : "Origami")
-                .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+            Ori(flavor: flavor ?? .lemon, mood: oriMood, size: 19).rotationEffect(.degrees(-9))
+            Text(expanded ? (model.ideaTitle ?? "Origami") : "Origami")
+                .font(.system(size: 14, design: .rounded)).lineLimit(1)
             Spacer()
-            if model.phase == .showing || isFailed {
-                HeaderButton(symbol: "plus", label: "New", action: model.startOver)
+            if !model.pointing && model.phase == .asking && !model.adding && !model.recent.isEmpty {
+                Menu {
+                    ForEach(model.recent) { app in
+                        Button(app.title) { model.resume(app) }
+                    }
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath").accessibilityLabel("Recent apps")
+                }
+                .menuStyle(.borderlessButton).fixedSize().font(.system(size: 11))
+                .disabled(model.readingScreen || model.talk != .idle)
             }
-            if model.appId != nil {
-                HeaderButton(symbol: "arrow.up.right.square", label: "Open in Origami", action: model.openInOrigami)
+            if expanded && model.appId != nil {
+                if model.canUndo {
+                    HeaderButton(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo).disabled(model.changing)
+                }
+                HeaderButton(symbol: "plus.rectangle.on.rectangle", label: "Add from screen", action: actions.addFromScreen)
+                    .disabled(model.changing || model.talk != .idle)
+            }
+            if expanded || (isFailed && !model.pointing) {
+                HeaderButton(symbol: "plus", label: "New", action: actions.newApp).disabled(model.changing || model.talk != .idle)
+            }
+            if model.account == .signedIn || model.pointing {
+                HeaderButton(symbol: model.pinned ? "pin.fill" : "pin", label: nil) { model.pinned.toggle() }
+                    .accessibilityLabel(model.pinned ? "Unpin" : "Pin")
+                    .help(model.pinned ? "Close when you click away" : "Keep open while you work in other apps")
+            }
+            if expanded && model.appId != nil {
+                HeaderButton(symbol: "arrow.up.right.square", label: "Open on web", action: model.openInOrigami)
             }
             HeaderButton(symbol: "xmark", label: nil, action: actions.close).help("Close (Esc)")
         }
         .padding(.horizontal, 14)
         .frame(height: NotchLayout.header)
+        .overlay {
+            if model.canPoint && (model.pointing || model.phase == .asking) {
+                HStack(spacing: 2) {
+                    mode("Make", "sparkles", active: !model.pointing, color: Flavor.lavender.color)
+                    mode("Point", "scope", active: model.pointing, color: Flavor.mint.color)
+                        .help("Find text in visible windows (\(Config.pointLabel))")
+                }.padding(3).background(Capsule().fill(.white.opacity(0.10)))
+            }
+        }
     }
 
     /// Which screen is showing; a change fades the new one in.
     private var contentKey: String {
+        if model.pointing { return "point" }
         switch model.account {
         case .checking: return "checking"
         case .unreachable: return "unreachable"
@@ -101,6 +151,14 @@ struct NotchRoot: View {
     private var isFailed: Bool { if case .failed = model.phase { return true } else { return false } }
 
     @ViewBuilder private var content: some View {
+        if let search = model.point {
+            PointView(model: model, search: search, actions: actions)
+        } else {
+            makeContent
+        }
+    }
+
+    @ViewBuilder private var makeContent: some View {
         switch model.account {
         case .checking:
             Placeholder()
@@ -135,8 +193,8 @@ private struct HeaderButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .foregroundStyle(.secondary)
-        .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.06)))
+        .foregroundStyle(.white.opacity(0.75))
+        .background(Capsule().fill(.white.opacity(label == nil ? 0.001 : 0.10)))
     }
 }
 
@@ -156,15 +214,99 @@ private struct Message: View {
     var secondary: (String, () -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(text).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button(button.0, action: button.1).buttonStyle(.borderedProminent).tint(.white.opacity(0.9)).foregroundStyle(.black)
-                if let secondary { Button(secondary.0, action: secondary.1).buttonStyle(.bordered) }
+        HStack(spacing: 20) {
+            PaperStack(flavor: .lavender, mood: .still)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(text).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button(button.0, action: button.1).buttonStyle(.borderedProminent).tint(.white.opacity(0.9)).foregroundStyle(.black)
+                    if let secondary { Button(secondary.0, action: secondary.1).buttonStyle(.bordered) }
+                }
+                .controlSize(.regular)
+                Text("Point works offline. Press ⌃⌥F to find text on your Mac.").font(.system(size: 11)).foregroundStyle(Flavor.mint.color)
             }
-            .controlSize(.regular)
-        }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
         .padding(.horizontal, 14).padding(.bottom, 16)
+    }
+}
+
+private struct PaperStack: View {
+    let flavor: Flavor
+    let mood: OriMood
+    var body: some View {
+        ZStack {
+            Ori(flavor: .peach, mood: .still, size: 43).rotationEffect(.degrees(-19)).offset(x: -7, y: -2)
+            Ori(flavor: flavor == .mint ? .lavender : .mint, mood: .still, size: 44).rotationEffect(.degrees(-4)).offset(y: -3)
+            Ori(flavor: flavor, mood: mood, size: 45).rotationEffect(.degrees(10)).offset(x: 6, y: 3)
+        }.frame(width: 61, height: 56).accessibilityHidden(true)
+    }
+}
+
+private struct Desk: ViewModifier {
+    let color: Color
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, 16).frame(height: 88)
+            .background(RoundedRectangle(cornerRadius: 18).fill(color.opacity(0.13)))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(color.opacity(0.20)))
+    }
+}
+
+private struct PointView: View {
+    @ObservedObject var model: NotchModel
+    let search: WindowSearch
+    let actions: NotchActions
+    @FocusState private var focused: Bool
+    private let tint = Flavor.mint.color
+
+    var body: some View {
+        let matches = search.matches
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 15) {
+                PaperStack(flavor: .mint, mood: search.loading ? .reading : .idle)
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField("Find text on screen", text: Binding(get: { model.point?.query ?? "" }, set: { model.point?.query = $0 }))
+                        .textFieldStyle(.plain).font(.system(size: 20)).focused($focused)
+                        .onSubmit { if let first = matches.first { actions.find(first) } }
+                    Label(search.loading ? "Reading visible windows…" : "Only on this Mac  ·  \(search.windows.count) windows", systemImage: "lock")
+                        .font(.system(size: 12)).foregroundStyle(tint)
+                }
+                Button(action: actions.refreshPoint) {
+                    Image(systemName: "arrow.clockwise").frame(width: 34, height: 34)
+                        .background(Circle().fill(tint.opacity(0.15))).foregroundStyle(tint)
+                }.buttonStyle(PressStyle()).disabled(search.loading).help("Read windows again")
+            }.modifier(Desk(color: tint))
+            if let problem = search.problem {
+                Text(problem).fixedSize(horizontal: false, vertical: true)
+            } else if search.loading {
+                ProgressView().controlSize(.small)
+            } else if search.windows.isEmpty {
+                Text("No readable windows. Open a document and refresh.")
+            } else if search.query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 {
+                Text("Search " + search.windows.map(\.app).joined(separator: ", ") + "  ·  Type at least two characters").lineLimit(2)
+            } else if matches.isEmpty {
+                Text("No match. Try a shorter phrase or refresh after switching windows.")
+            }
+            ForEach(matches) { match in
+                Button { actions.find(match) } label: {
+                    HStack(spacing: 12) {
+                        if let bundle = match.window.bundle {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: bundle.path)).resizable().frame(width: 28, height: 28)
+                        } else {
+                            Image(systemName: "macwindow").frame(width: 28)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(match.window.app + "  ·  " + match.window.title).font(.system(size: 11)).foregroundStyle(.secondary)
+                            (Text(match.before) + Text(match.hit).foregroundColor(tint) + Text(match.after)).font(.system(size: 14))
+                        }.lineLimit(1)
+                        Spacer()
+                        Image(systemName: match.id == matches.first?.id ? "return" : "arrow.up.right").foregroundStyle(tint)
+                    }.padding(.horizontal, 13).frame(height: 50)
+                        .background(.white.opacity(match.id == matches.first?.id ? 0.10 : 0.045), in: RoundedRectangle(cornerRadius: 12))
+                }.buttonStyle(PressStyle()).help("Bring forward and highlight")
+            }
+        }
+        .font(.system(size: 12)).padding(.horizontal, 16).padding(.bottom, 18)
+        .onAppear { focused = true }
     }
 }
 
@@ -174,29 +316,70 @@ private struct AskView: View {
     @ObservedObject var model: NotchModel
     let selectOnScreen: () -> Void
     @FocusState private var focused: Bool
+    private let tint = Flavor.lavender.color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                if model.talk == .listening { LevelMeter(level: model.level).transition(.opacity) }
-                if model.talk == .hearing { Ori(mood: .reading, size: 16).transition(.opacity) }
-                TextField(model.talk == .listening ? "Listening…" : model.talk == .hearing ? "Hearing you…" : "What should I make from this?  Or hold \(Config.talkLabel) and say it", text: $model.goal)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 15))
-                    .focused($focused)
-                    .onSubmit(model.make)
-                Button(action: model.make) {
-                    Image(systemName: "arrow.up").font(.system(size: 12)).frame(width: 26, height: 26)
-                        .background(Circle().fill(model.canMake ? .white : .white.opacity(0.15)))
-                        .foregroundStyle(model.canMake ? .black : .secondary)
+            if model.adding {
+                HStack(spacing: 10) {
+                    Ori(flavor: model.ideaTitle.map(Flavor.of), mood: model.changing ? .reading : .still, size: 30)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.ideaTitle ?? "Current app").font(.system(size: 15)).lineLimit(1)
+                        Text(model.changing ? model.stage ?? "Adding…" : "Add new items and keep your settings")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Cancel", action: model.cancelAdding).disabled(model.changing)
+                    Button("Add \(model.included.count)", action: model.make)
+                        .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
+                        .disabled(!model.canMake)
                 }
-                .buttonStyle(PressStyle())
-                .disabled(!model.canMake)
-                .help(model.included.isEmpty ? "Choose something to use first" : "Make it (Return)")
+                .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.07)))
+            } else {
+                if let question = model.question {
+                    HStack(alignment: .top) {
+                        Text(question).font(.system(size: 16)).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Back", action: model.dismissQuestion).buttonStyle(.borderless).foregroundStyle(tint)
+                    }.padding(.horizontal, 5)
+                }
+                HStack(spacing: 14) {
+                    PaperStack(flavor: .lavender, mood: model.readingScreen ? .reading : .idle)
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField(model.question == nil ? "What should I make?" : "Your answer", text: $model.goal)
+                            .textFieldStyle(.plain).font(.system(size: 20)).focused($focused).onSubmit(model.make)
+                        HStack(spacing: 6) {
+                            if model.talk == .listening { LevelMeter(level: model.level) }
+                            else { Image(systemName: "waveform") }
+                            Text(model.talk == .idle ? "Hold \(Config.talkLabel) to speak" : model.talk == .listening ? "Listening…" : "Transcribing…")
+                            if model.goal.isEmpty && model.question == nil && model.canMake {
+                                Text(model.fragment == nil ? "·  ↵  Choose for me" : "·  ↵  Add context")
+                            }
+                        }.font(.system(size: 12)).foregroundStyle(tint)
+                    }
+                    Button(action: model.make) {
+                        Image(systemName: "arrow.up").font(.system(size: 19)).frame(width: 38, height: 38)
+                            .background(Circle().fill(model.canMake ? tint : tint.opacity(0.18)))
+                            .foregroundStyle(model.canMake ? Color.black : tint)
+                    }.buttonStyle(PressStyle()).disabled(!model.canMake || model.talk != .idle)
+                        .help(model.included.isEmpty ? "Choose a source first" : "Continue (Return)")
+                }.modifier(Desk(color: tint))
+                if !model.choices.isEmpty {
+                    Flow {
+                        ForEach(model.choices, id: \.self) { choice in
+                            Button { model.goal = choice; model.make() } label: { Text(choice).lineLimit(1).frame(maxWidth: 440) }
+                                .buttonStyle(.bordered).disabled(!model.canMake)
+                        }
+                    }
+                } else if model.question == nil && model.talk == .idle {
+                    HStack(spacing: 8) {
+                        hint("Compare", "slider.horizontal.3", .blueberry, "Compare options by the differences that matter. Let me adjust priorities.")
+                        hint("Plan", "calendar", .peach, "Make a schedule with adjustable times and a checklist.")
+                        hint("Track", "checklist", .mint, "Track status, notes and next steps for each item.")
+                        hint("Study", "rectangle.stack", .strawberry, "Quiz me with flashcards. Let me retry missed questions.")
+                    }
+                }
             }
-            .padding(.horizontal, 12).padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.07)))
-
             if model.readingScreen {
                 HStack(spacing: 6) {
                     Ori(mood: .reading, size: 14)
@@ -204,7 +387,38 @@ private struct AskView: View {
                 }
             } else {
                 Chips(model: model, selectOnScreen: selectOnScreen)
-                    .transition(.opacity)
+                    .disabled(model.changing).transition(.opacity)
+                if !model.included.isEmpty {
+                    if model.reviewing {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(model.included) { source in
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Label(source.app, systemImage: source.symbol).foregroundStyle(.secondary)
+                                        switch source.kind {
+                                        case .selection(let text): Text(text)
+                                        case .tab(let url, _): Text(url)
+                                        case .window(_, let lines): Text(lines.joined(separator: "\n"))
+                                        case .shot(let shot):
+                                            if shot.needsPicture {
+                                                Image(nsImage: NSImage(cgImage: shot.image, size: .zero)).resizable().scaledToFit().frame(maxHeight: 112)
+                                                Text("Sent as a picture").foregroundStyle(.secondary)
+                                            } else {
+                                                Text(shot.lines.joined(separator: "\n"))
+                                            }
+                                        }
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }.font(.system(size: 12)).textSelection(.enabled).padding(10)
+                        }.frame(height: 140).background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.06)))
+                    }
+                    if !model.canMake && !model.changing && model.talk == .idle {
+                        Text("Use up to 12 sources and 4 screen regions.").font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if let notice = model.notice {
+                Text(notice).font(.system(size: 12)).foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76))
             }
             if let problem = model.talkProblem {
                 Label(problem, systemImage: "mic.slash").font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76))
@@ -218,41 +432,48 @@ private struct AskView: View {
         .padding(.horizontal, 14).padding(.bottom, 14)
         .animation(Motion.contentIn, value: model.readingScreen)
         .animation(Motion.contentIn, value: model.talk)
-        .onAppear { focused = true }
+        .onAppear { focused = !model.adding }
+        .onChange(of: model.question) { focused = true }
+    }
+
+    private func hint(_ name: String, _ icon: String, _ flavor: Flavor, _ request: String) -> some View {
+        Button { model.goal = request; focused = true } label: {
+            Label(name, systemImage: icon).font(.system(size: 12))
+                .frame(maxWidth: .infinity).frame(height: 32)
+                .foregroundStyle(flavor.color)
+                .background(flavor.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        }.buttonStyle(PressStyle()).help(request)
     }
 }
 
 private struct Chips: View {
     @ObservedObject var model: NotchModel
     let selectOnScreen: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// Moves a chip between "used" and "also on screen", sliding it there unless motion is reduced.
-    private func move(_ id: String) {
-        withAnimation(reduceMotion ? nil : Motion.spring) { model.toggle(id) }
-    }
 
     var body: some View {
-        let used = model.sources.filter(\.included)
-        let offered = model.sources.filter { !$0.included }
-        VStack(alignment: .leading, spacing: 8) {
-            Flow(spacing: 6) {
-                ForEach(used) { s in Chip(source: s, used: true) { move(s.id) } }
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 14) {
+                Text(model.included.isEmpty ? "Choose sources" : "\(model.included.count) selected")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if !model.included.isEmpty {
+                    Button { model.reviewing.toggle() } label: {
+                        Label(model.reviewing ? "Hide preview" : "Review before sending", systemImage: "eye")
+                    }.buttonStyle(PressStyle())
+                }
                 Button(action: selectOnScreen) {
-                    Label("Select on screen", systemImage: "viewfinder").font(.system(size: 11))
-                        .padding(.horizontal, 9).padding(.vertical, 5)
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
-                        .contentShape(Capsule())
+                    Label("Capture  \(Config.selectShortcutLabel)", systemImage: "viewfinder")
+                        .foregroundStyle(Flavor.lemon.color)
+                }.buttonStyle(PressStyle()).help("Drag around part of the screen")
+            }.font(.system(size: 12)).padding(.top, 4)
+            if !model.sources.isEmpty {
+                let grid = LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3), spacing: 6) {
+                    ForEach(model.sources) { s in
+                        Chip(source: s, used: s.included) { model.toggle(s.id) }
+                    }
                 }
-                .buttonStyle(PressStyle())
-                .foregroundStyle(.secondary)
-                .help("Drag over anything on screen to use it (\(Config.selectShortcutLabel))")
-            }
-            if !offered.isEmpty {
-                Text("Also on screen").font(.system(size: 11)).foregroundStyle(.tertiary)
-                Flow(spacing: 6) {
-                    ForEach(offered) { s in Chip(source: s, used: false) { move(s.id) } }
-                }
+                if model.sources.count > 6 { ScrollView { grid }.frame(height: 78) }
+                else { grid }
             }
         }
     }
@@ -270,21 +491,22 @@ private struct Chip: View {
                     Image(nsImage: NSImage(cgImage: shot.image, size: .zero)).resizable().aspectRatio(contentMode: .fill)
                         .frame(width: 18, height: 14).clipShape(RoundedRectangle(cornerRadius: 3))
                 } else if let icon = source.icon {
-                    Image(nsImage: icon).resizable().frame(width: 14, height: 14)
+                    Image(nsImage: icon).resizable().frame(width: 18, height: 18)
                 } else {
                     Image(systemName: source.symbol).font(.system(size: 10))
                 }
-                Text(source.title).lineLimit(1).truncationMode(.middle).frame(maxWidth: 220, alignment: .leading)
-                Image(systemName: used ? "xmark" : "plus").font(.system(size: 8)).foregroundStyle(.tertiary)
+                Text(source.title).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: used ? "checkmark.circle.fill" : "plus").font(.system(size: 12)).foregroundStyle(used ? Flavor.mint.color : Color.white.opacity(0.48))
             }
             .font(.system(size: 11))
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Capsule().fill(.white.opacity(used ? 0.12 : 0.04)))
-            .foregroundStyle(used ? .primary : .secondary)
-            .contentShape(Capsule())
+            .padding(.horizontal, 9).frame(height: 34)
+            .background(RoundedRectangle(cornerRadius: 10).fill(used ? Flavor.mint.color.opacity(0.14) : .white.opacity(0.075)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Flavor.mint.color.opacity(used ? 0.4 : 0)))
+            .foregroundStyle(.white.opacity(used ? 1 : 0.80))
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .help(used ? "\(source.app) · Used. Click to leave it out." : "\(source.app) · Click to use it too.")
+        .help(used ? "\(source.app) · \(source.title) · Used. Click to leave it out." : "\(source.app) · \(source.title) · Click to use it too.")
     }
 }
 
@@ -297,7 +519,7 @@ private struct WorkingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Ori(flavor: model.ideaTitle.map(Flavor.of), mood: .folding, size: 30)
+                PaperStack(flavor: model.ideaTitle.map(Flavor.of) ?? .lavender, mood: .folding)
                 Text(model.ideaTitle ?? "Choosing what to make")
                     .font(.system(size: 15))
                     .contentTransition(.opacity)
@@ -330,8 +552,23 @@ private struct WorkingView: View {
             .animation(Motion.spring, value: model.included.map(\.reading))
             .animation(Motion.contentIn, value: model.ideaTitle)
             .animation(Motion.contentIn, value: model.stage)
-            HStack {
+            if !model.preview.isEmpty {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(Array(model.preview.enumerated()), id: \.offset) { _, row in
+                        Text(row).font(.system(size: 12)).monospacedDigit().lineLimit(1).help(row)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.08)))
+            }
+            HStack(spacing: 8) {
+                Text("Keep working • reopen with \(Config.shortcutLabel)").font(.system(size: 11)).foregroundStyle(.secondary)
                 Spacer()
+                if !model.preview.isEmpty {
+                    Button("Copy preview") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(model.preview.joined(separator: "\n"), forType: .string)
+                    }.buttonStyle(.bordered).controlSize(.small)
+                }
                 Button("Stop", action: model.stop).buttonStyle(.bordered).controlSize(.small)
             }
         }
@@ -352,12 +589,20 @@ private struct ShowingFrame: View {
                 if let notice = model.notice {
                     Text(notice).font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76)).lineLimit(2)
                 }
+                if let feedback = model.feedback, model.notice == nil {
+                    Label(feedback, systemImage: "checkmark.circle").foregroundStyle(.secondary).font(.system(size: 11))
+                }
                 HStack(spacing: 8) {
+                    if model.talk == .listening { LevelMeter(level: model.level) }
                     TextField(placeholder, text: $model.change)
                         .textFieldStyle(.plain).font(.system(size: 13))
                         .onSubmit(model.sendChange)
                         .disabled(model.changing || model.appId == nil)
-                    if model.changing { ProgressView().controlSize(.mini) }
+                    if model.changing {
+                        ProgressView().controlSize(.mini)
+                    } else if model.change.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 {
+                        HeaderButton(symbol: "arrow.up", label: "Apply", action: model.sendChange)
+                    }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.07)))
@@ -369,7 +614,7 @@ private struct ShowingFrame: View {
 
     private var placeholder: String {
         if model.appId == nil { return "Finishing the app…" }
-        if model.changing { return "Changing the app" }
+        if model.changing { return model.stage ?? "Changing the app" }
         let hints = model.suggestions.prefix(2)
         return hints.isEmpty ? "Say what to change" : "Change it: “\(hints.joined(separator: "”, “"))”"
     }

@@ -17,6 +17,7 @@ export const GET = own<P>(async ({ db }, { id }) => {
 
 const change = z
   .object({
+    requirePrivate: z.literal(true),
     title: z.string().min(1).max(200),
     idea: ideaSchema,
     program: z.string().min(1).max(80_000),
@@ -31,12 +32,15 @@ const change = z
 
 /** Replace whichever fields are sent; the rest stay as they were. */
 export const PATCH = ownWith<z.infer<typeof change>, P>(change, async (body, { db }, { id }) => {
-  const { data, error } = await db
+  const { requirePrivate, ...fields } = body;
+  const update = db
     .from("apps")
-    .update(body as TablesUpdate<"apps">)
-    .eq("id", id)
-    .select()
-    .maybeSingle();
+    .update(fields as TablesUpdate<"apps">)
+    .eq("id", id);
+  if (requirePrivate) update.is("shareId", null);
+  const { data, error } = await update.select().maybeSingle();
+  if (!data && !error && requirePrivate)
+    return Response.json({ error: "App unavailable or shared. Reopen it and stop sharing before adding screen content." }, { status: 409 });
   if (error) throw error;
   if (!data) throw missing();
   return Response.json(toApp(data));
@@ -48,4 +52,3 @@ export const DELETE = own<P>(async ({ db }, { id }) => {
   if (!data.length) throw missing();
   return new Response(null, { status: 204 });
 });
-

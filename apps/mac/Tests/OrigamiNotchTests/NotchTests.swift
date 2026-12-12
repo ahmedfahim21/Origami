@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import OrigamiNotch
 
@@ -92,7 +93,7 @@ import Testing
             (CGRect(x: 0.1, y: 0.81, width: 0.3, height: 0.05), "Zen 13"),
             (CGRect(x: 0.6, y: 0.49, width: 0.2, height: 0.05), "₹1,04,990"),
         ]
-        #expect(RegionPicker.readingOrder(boxes) == ["Zen 13", "₹89,990", "Aero 14", "₹1,04,990"])
+        #expect(RegionPicker.readingOrder(boxes) == ["Zen 13 | ₹89,990", "Aero 14 | ₹1,04,990"])
     }
 
     @Test func shrinksBigPicturesForSending() throws {
@@ -156,6 +157,149 @@ import Testing
         // Still the box alone: what else is on screen is offered, not used.
         #expect(m.included.count == 1)
         #expect(m.sources.count == 5)
+    }
+
+    @Test func addsRegionsOnlyAfterConfirmationAndCanUndo() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        model.handle(["type": "built", "appId": "saved", "title": "Laptops"])
+        var sent: [(String, [String: Any])] = []
+        model.callPage = { sent.append(($0, $1)) }
+        model.add(shot: try shot(["Aero"]))
+        model.add(shot: try shot(["Zen"]))
+        model.screenRead(context())
+        #expect(model.adding && model.phase == .asking)
+        #expect(model.included.map(\.app) == ["Numbers", "Numbers"])
+        #expect(sent.isEmpty)
+        model.make()
+        model.make()
+        #expect(sent.count == 1)
+        #expect(sent[0].0 == "window.origami.append(sources)")
+        let payload = try #require(sent[0].1["sources"] as? [[String: Any]])
+        #expect(payload.map { $0["lines"] as? [String] } == [["Zen"], ["Aero"]])
+        model.handle(["type": "updated", "count": 2])
+        #expect(model.phase == .showing && model.canUndo && !model.adding)
+        #expect(model.appId == "saved" && model.feedback == "Added 2 items")
+        model.undo()
+        #expect(sent.last?.0 == "window.origami.undo()")
+        model.handle(["type": "undone"])
+        #expect(!model.canUndo && !model.changing && model.appId == "saved")
+    }
+
+    @Test func failedAdditionCanBeCancelledWithoutLosingTheOpenApp() {
+        let model = NotchModel()
+        model.account = .signedIn
+        model.handle(["type": "built", "appId": "saved", "title": "Shortlist"])
+        model.beginAdding()
+        model.screenRead(context(selection: true))
+        model.make()
+        model.handle(["type": "failed", "message": "Nothing found"])
+        #expect(model.adding && !model.changing && model.notice == "Nothing found")
+        model.cancelAdding()
+        #expect(model.phase == .showing && model.appId == "saved")
+        #expect(model.included.isEmpty && model.notice == nil)
+    }
+
+    @Test func reopensRecentWithoutSendingCurrentSources() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        model.screenRead(context())
+        model.handle(["type": "recent", "apps": [["id": "saved", "title": "Dinner"]]])
+        var request: [String: Any] = [:]
+        model.callPage = { js, body in
+            #expect(js == "window.origami.resume(id)")
+            request = body
+        }
+        model.resume(try #require(model.recent.first))
+        #expect(request.keys.count == 1 && request["id"] as? String == "saved")
+        #expect(model.included.isEmpty && model.phase == .working)
+        model.handle(["type": "built", "appId": "saved", "title": "Dinner"])
+        #expect(model.phase == .showing && model.ideaTitle == "Dinner")
+        model.handle(["type": "signedOut"])
+        #expect(model.recent.isEmpty && model.appId == nil)
+    }
+
+    @Test func readableRegionNeverPassesPixelsToWebKit() throws {
+        let m = NotchModel()
+        let lines = [String(repeating: "A", count: 60)]
+        m.add(shot: try shot(lines))
+        let payload = try #require(m.included.first?.payload)
+        #expect(Set(payload.keys) == ["id", "kind", "app", "title", "lines"])
+        #expect(payload["id"] as? String == m.included.first?.id)
+        #expect(payload["kind"] as? String == "window")
+        #expect(payload["app"] as? String == "Numbers")
+        #expect(payload["title"] as? String == "Selection in Numbers")
+        #expect(payload["lines"] as? [String] == lines)
+    }
+
+    @Test func shortSelectionStaysLocalUntilClarified() throws {
+        let m = NotchModel()
+        m.account = .signedIn
+        m.screenRead(context(selection: true))
+        var sent: [[String: Any]] = []
+        m.callPage = { _, body in sent.append(body) }
+        m.make()
+        #expect(sent.isEmpty && m.phase == .asking)
+        #expect(m.question?.contains("Battery 18 h") == true)
+        m.add(shot: try shot())
+        #expect(m.included.count == 2)
+        m.spoke("Compare runtimes")
+        #expect(sent.count == 1 && m.phase == .working)
+        m.handle(["type": "clarify", "question": "Which matters most?", "choices": ["Battery life", "Price"]])
+        #expect(m.question == "Which matters most?" && m.choices == ["Battery life", "Price"])
+        #expect(m.phase == .asking && m.included.count == 2)
+        m.goal = "Battery life"
+        m.make()
+        let ask = try #require(sent.last?["ask"] as? [String: Any])
+        #expect(ask["goal"] as? String == "Compare runtimes\nBattery life")
+        #expect(ask["question"] as? String == "Which matters most?")
+        #expect(ask["interactive"] as? Bool == true)
+        #expect(m.question == nil && m.phase == .working)
+    }
+
+    @Test func backRestoresTheRequestWithoutResending() {
+        let m = NotchModel()
+        m.account = .signedIn
+        m.screenRead(context())
+        m.goal = "Help me decide"
+        var calls = 0
+        m.callPage = { _, _ in calls += 1 }
+        m.make()
+        m.handle(["type":"clarify", "question":"Which matters more?", "choices":["Price"]])
+        m.make()
+        m.dismissQuestion()
+        #expect(calls == 1 && m.goal == "Help me decide")
+        #expect(m.question == nil && m.notice == nil && m.choices.isEmpty && m.phase == .asking)
+        #expect(m.included.map(\.id) == ["w0"])
+    }
+
+    @Test func pointIsLocalEvenWhenSignedOutAndIgnoresBackgroundTabs() {
+        let model = NotchModel()
+        model.callPage = { _, _ in Issue.record("Point must not call the web page") }
+        model.account = .signedOut
+        model.point = WindowSearch(query: "zen")
+        model.point?.receive(context())
+        #expect(model.point?.matches.map(\.window.app) == ["Preview", "Notes"])
+        #expect(model.point?.matches.map(\.hit) == ["Zen", "Zen"])
+        model.point?.query = "Forge"
+        #expect(model.point?.matches.isEmpty == true)
+        model.point = nil
+        #expect(model.phase == .asking && model.sources.isEmpty)
+    }
+
+    @Test func compactNotchFitsWithSeveralSources() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        model.screenRead(context(selection: true))
+        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, togglePoint: {}, find: { _ in }, refreshPoint: {})
+        for search in [nil, WindowSearch(query: "Zen")] {
+            model.point = search
+            model.point?.receive(context())
+            let root = NotchRoot(model: model, notchHeight: 32, openSize: NotchGeometry.openSize, actions: actions)
+            let size = NSHostingView(rootView: root).fittingSize
+            #expect(size.width == NotchLayout.compactWidth)
+            #expect(size.height > 140 && size.height < 500)
+        }
     }
 
     @Test func togglesOnlyTheOneClicked() {

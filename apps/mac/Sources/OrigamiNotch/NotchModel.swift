@@ -61,7 +61,12 @@ final class NotchModel: ObservableObject {
             case .window(let title, let lines): return ["id": id, "kind": "window", "app": app, "title": title, "lines": lines]
             case .selection(let text): return ["id": id, "kind": "selection", "app": app, "text": text]
             case .tab(let url, let title): return ["id": id, "kind": "tab", "app": app, "url": url, "title": title]
-            case .shot(let shot): return ["id": id, "kind": "shot", "app": app, "lines": shot.lines, "png": shot.png.base64EncodedString()]
+            case .shot(let shot):
+                // Keep the pixels in native memory when the text is enough.
+                if !shot.needsPicture {
+                    return ["id": id, "kind": "window", "app": app, "title": "Selection in \(app)", "lines": shot.lines]
+                }
+                return ["id": id, "kind": "shot", "app": app, "lines": shot.lines, "png": shot.png.base64EncodedString()]
             }
         }
     }
@@ -71,6 +76,48 @@ final class NotchModel: ObservableObject {
     @Published private(set) var sources: [Source] = []
     @Published private(set) var readingScreen = false
     @Published private(set) var problems: [String] = []
+    struct Recent: Identifiable {
+        let id: String
+        let title: String
+    }
+    @Published var reviewing = false
+    @Published var question: String?
+    @Published var choices: [String] = []
+    private var priorGoal = ""
+    private var previousQuestion = ""
+    private var restoring = false
+    @Published var point: WindowSearch?
+    var pointing: Bool { point != nil }
+    var canPoint: Bool { !adding && phase != .working && !changing && talk == .idle }
+
+    /// A tiny selection often leaves out the subject. Ask locally before spending a build.
+    var fragment: String? {
+        guard included.count == 1, case .selection(let raw) = included[0].kind else { return nil }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count < 32, text.split(whereSeparator: \.isWhitespace).count <= 4,
+              !text.contains("\n"), !text.contains("://") else { return nil }
+        return text
+    }
+
+    func dismissQuestion() {
+        goal = priorGoal
+        clearQuestion()
+        notice = nil
+    }
+
+    private func clearQuestion() {
+        priorGoal = ""
+        previousQuestion = ""
+        question = nil
+        choices = []
+    }
+
+    @Published var pinned = false
+    @Published private(set) var adding = false
+    @Published private(set) var canUndo = false
+    @Published private(set) var preview: [String] = []
+    @Published private(set) var recent: [Recent] = []
+    @Published private(set) var feedback: String?
     @Published var goal = ""
     @Published private(set) var stage: String?
     @Published private(set) var ideaTitle: String?
@@ -95,7 +142,55 @@ final class NotchModel: ObservableObject {
     var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     var included: [Source] { sources.filter(\.included) }
-    var canMake: Bool { account == .signedIn && phase != .working && !readingScreen && !included.isEmpty }
+    var canMake: Bool {
+        !pointing && talk == .idle && account == .signedIn && !changing && !readingScreen && !included.isEmpty && included.count <= 12
+            && included.filter { if case .shot = $0.kind { return true }; return false }.count <= 4
+            && phase != .working && phase != .showing
+    }
+
+    func loadRecent() {
+        if account == .signedIn { callPage("window.origami.recent()", [:]) }
+    }
+
+    func resume(_ app: Recent) {
+        guard phase == .asking, !adding, account == .signedIn, !readingScreen else { return }
+        phase = .working
+        restoring = true
+        clearQuestion()
+        stage = "Opening saved app"
+        ideaTitle = app.title
+        preview = []
+        sources = []
+        callPage("window.origami.resume(id)", ["id": app.id])
+    }
+
+    /// A capture stays local until Add is pressed. The current app remains mounted.
+    func beginAdding() {
+        guard phase == .showing, !changing, appId != nil else { return }
+        sources = []
+        adding = true
+        phase = .asking
+        notice = nil
+        feedback = nil
+    }
+
+    func cancelAdding() {
+        guard adding, !changing else { return }
+        adding = false
+        sources = []
+        phase = .showing
+        notice = nil
+    }
+
+    func undo() {
+        guard phase == .showing, canUndo, !changing else { return }
+        changing = true
+        notice = nil
+        feedback = nil
+        stage = "Restoring your app"
+        callPage("window.origami.undo()", [:])
+    }
+
 
     // MARK: What's on screen
 
@@ -109,6 +204,7 @@ final class NotchModel: ObservableObject {
     func screenRead(_ ctx: ScreenReader.Context, keepShots: Bool = true) {
         readingScreen = false
         problems = ctx.problems
+        reviewing = false
         let shots = keepShots ? sources.filter { if case .shot = $0.kind { return true } else { return false } } : []
         let focused = shots.isEmpty
         var next = shots
@@ -132,14 +228,19 @@ final class NotchModel: ObservableObject {
     }
 
     func add(shot: Shot) {
-        // A box is what they meant: it replaces what was picked by default.
-        for i in sources.indices { sources[i].included = false }
+        if phase == .showing { beginAdding() }
+        guard phase != .working, !changing else { return }
+        // A new region replaces automatic defaults but keeps prior hand-picked regions.
+        for i in sources.indices where question == nil {
+            if case .shot = sources[i].kind { continue }
+            sources[i].included = false
+        }
         sources.insert(Source(id: "x\(shot.id.uuidString.prefix(8))", app: shot.app, kind: .shot(shot), icon: nil, included: true), at: 0)
         if phase != .working { phase = .asking }
     }
 
     func toggle(_ id: String) {
-        guard phase != .working, let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        guard phase != .working, !changing, let i = sources.firstIndex(where: { $0.id == id }) else { return }
         sources[i].included.toggle()
     }
 
@@ -174,7 +275,7 @@ final class NotchModel: ObservableObject {
     func spoke(_ words: String) {
         talk = .idle
         level = 0
-        guard !words.isEmpty else { return }
+        guard !words.isEmpty, !adding else { return }
         switch phase {
         case .showing:
             change = words
@@ -191,24 +292,60 @@ final class NotchModel: ObservableObject {
 
     func make() {
         guard canMake else { return }
+        if adding {
+            changing = true
+            stage = "Reading your selection"
+            notice = nil
+            callPage("window.origami.append(sources)", ["sources": included.map(\.payload)])
+            return
+        }
+        let reply = goal.trimmingCharacters(in: .whitespacesAndNewlines)
+        if question != nil && reply.isEmpty && !previousQuestion.isEmpty {
+            notice = "Answer the question or go back to edit your request."
+            return
+        }
+        if reply.isEmpty, let fragment {
+            question = "What does “\(fragment)” refer to, and what would you like to do with it?"
+            choices = []
+            return
+        }
+        let request = [priorGoal, reply].filter { !$0.isEmpty }.joined(separator: "\n")
+        guard request.utf16.count <= 500 else {
+            notice = "Shorten your request to 500 characters."
+            return
+        }
+        let context = previousQuestion
+        goal = request
+        clearQuestion()
+        reviewing = false
+        preview = []
         for i in sources.indices { sources[i].reading = .waiting; sources[i].note = nil }
         phase = .working
         stage = "Starting"
         ideaTitle = nil
         appId = nil
         notice = nil
-        callPage("window.origami.make(ask)", ["ask": ["sources": included.map(\.payload), "goal": goal]])
+        callPage("window.origami.make(ask)", ["ask": ["sources": included.map(\.payload), "goal": goal, "interactive": true, "question": context]])
     }
 
     func stop() {
+        restoring = false
         callPage("window.origami.stop()", [:])
         phase = .asking
+        preview = []
         stage = nil
     }
 
     /// Back to asking, keeping what's on screen, for another app.
     func startOver() {
+        guard !changing else { return }
+        clearQuestion()
+        reviewing = false
         callPage("window.origami.reset()", [:])
+        adding = false
+        canUndo = false
+        preview = []
+        feedback = nil
         phase = .asking
         stage = nil
         ideaTitle = nil
@@ -225,6 +362,8 @@ final class NotchModel: ObservableObject {
         guard phase == .showing, !changing, text.count >= 3 else { return }
         changing = true
         notice = nil
+        feedback = nil
+        stage = "Changing the app"
         callPage("window.origami.change(text)", ["text": text])
     }
 
@@ -243,10 +382,54 @@ final class NotchModel: ObservableObject {
         switch type {
         case "ready":
             account = (body["signedIn"] as? Bool) == true ? .signedIn : .signedOut
+            if account == .signedOut { handle(["type": "signedOut"]) }
         case "signedOut":
+            clearQuestion()
+            restoring = false
+            goal = ""
+            change = ""
+            ideaTitle = nil
+            notice = nil
+            preview = []
             account = .signedOut
             if phase == .working { phase = .asking }
             changing = false
+            pinned = false
+            recent = []
+            adding = false
+            canUndo = false
+            appId = nil
+            sources = []
+            phase = .asking
+        case "recent":
+            recent = (body["apps"] as? [[String: String]] ?? []).compactMap { row in
+                guard let id = row["id"], let title = row["title"] else { return nil }
+                return Recent(id: id, title: title)
+            }
+        case "clarify":
+            guard phase == .working, let prompt = body["question"] as? String else { return }
+            priorGoal = goal
+            previousQuestion = prompt
+            goal = ""
+            question = prompt
+            choices = body["choices"] as? [String] ?? []
+            stage = nil
+            phase = .asking
+        case "preview":
+            guard phase == .working else { return }
+            preview = body["rows"] as? [String] ?? []
+        case "updated":
+            changing = false
+            canUndo = true
+            stage = nil
+            cancelAdding()
+            let count = body["count"] as? Int ?? 0
+            feedback = "Added \(count) \(count == 1 ? "item" : "items")"
+        case "undone":
+            changing = false
+            stage = nil
+            canUndo = false
+            feedback = "Change undone"
         case "stage":
             stage = body["text"] as? String
         case "idea":
@@ -262,27 +445,41 @@ final class NotchModel: ObservableObject {
         case "showing":
             if phase == .working { phase = .showing }
         case "built":
+            restoring = false
+            preview = []
+            changing = false
+            adding = false
+            feedback = nil
+            canUndo = false
             appId = body["appId"] as? String
             ideaTitle = (body["title"] as? String) ?? ideaTitle
             suggestions = body["suggestions"] as? [String] ?? []
             stage = nil
             phase = .showing
         case "changed":
+            canUndo = true
+            feedback = "Changes saved"
+            stage = nil
             changing = false
             change = ""
         case "failed":
             let message = body["message"] as? String ?? "Something went wrong."
-            if phase == .showing {
+            if restoring {
+                restoring = false
+                phase = .asking
+                ideaTitle = nil
+            }
+            if account == .checking {
+                account = .unreachable(message)
+            } else if phase == .showing || adding || phase == .asking {
+                stage = nil
                 changing = false
                 notice = message
-            } else if account == .checking {
-                account = .unreachable(message)
             } else {
                 phase = .failed(message)
                 stage = nil
             }
         case "heard":
-            log("Origami: heard “\((body["text"] as? String ?? "").prefix(80))”")
             let words = (body["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if words.isEmpty { talkFailed("Didn't catch any words. Try again a little closer to the microphone.") } else { spoke(words) }
         case "heardFailed":

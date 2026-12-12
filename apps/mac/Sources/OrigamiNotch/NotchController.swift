@@ -114,8 +114,22 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             close: { [weak self] in self?.close(why: "close button") },
             closeByKey: { [weak self] in self?.close(byKeyboard: true, why: "key") },
             selectOnScreen: { [weak self] in self?.selectOnScreen() },
+            addFromScreen: { [weak self] in
+                guard let self else { return }
+                self.model.beginAdding()
+                self.readScreen(front: NSWorkspace.shared.frontmostApplication)
+            },
+            newApp: { [weak self] in
+                guard let self else { return }
+                self.model.startOver()
+                self.model.loadRecent()
+                self.readScreen(front: NSWorkspace.shared.frontmostApplication, keepShots: false)
+            },
             signIn: { [weak self] in self?.startSignIn() },
-            reload: { [weak self] in self?.reload() }
+            reload: { [weak self] in self?.reload() },
+            togglePoint: { [weak self] in self?.togglePoint() },
+            find: { [weak self] in self?.find($0) },
+            refreshPoint: { [weak self] in self?.readWindows() }
         ))
     }
 
@@ -128,7 +142,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     // MARK: Size
 
-    private var showingApp: Bool { model.phase == .showing && model.account == .signedIn }
+    private var showingApp: Bool { !model.pointing && model.phase == .showing && model.account == .signedIn }
 
     /// The app at full size; everything else as tall as its content.
     private func targetFrame() -> NSRect {
@@ -171,7 +185,8 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         guard !isOpen else { return }
         log("Origami: opening (\(byKeyboard ? "keyboard" : "animated"))")
         isOpen = true
-        if reading && model.phase == .asking && model.account == .signedIn {
+        if reading && model.question == nil && model.phase == .asking && model.account == .signedIn && !model.adding {
+            model.loadRecent()
             readScreen(front: NSWorkspace.shared.frontmostApplication)
         }
         let target = targetFrame()
@@ -191,7 +206,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         // A click in any other app closes the panel; whatever is being made carries on.
         clickAway = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.picking else { return }
+                guard let self, !self.picking, !self.model.pinned else { return }
                 self.close(why: "clicked in another app")
             }
         }
@@ -202,6 +217,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         guard isOpen else { return }
         log("Origami: closing (\(why))")
         isOpen = false
+        model.point = nil
         stopWatchingClicks()
         let style = Motion.style(byKeyboard: byKeyboard, reduceMotion: Motion.reduceMotion)
         if style == .instant {
@@ -226,9 +242,40 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         clickAway = nil
     }
 
-    private func readScreen(front: NSRunningApplication?) {
+    private func readScreen(front: NSRunningApplication?, keepShots: Bool = true) {
         model.startReading()
-        reader.read(front: front) { [weak self] ctx in self?.model.screenRead(ctx) }
+        reader.read(front: front) { [weak self] ctx in self?.model.screenRead(ctx, keepShots: keepShots) }
+    }
+
+    func togglePoint() {
+        guard model.canPoint, !picking else { return }
+        if model.pointing {
+            model.point = nil
+            if model.phase == .showing { panel.makeFirstResponder(webView) }
+            if model.phase == .asking && model.account == .signedIn && !model.readingScreen && model.sources.isEmpty {
+                model.loadRecent()
+                readScreen(front: NSWorkspace.shared.frontmostApplication)
+            }
+        } else {
+            readWindows()
+            if !isOpen { open(reading: false, byKeyboard: true) }
+        }
+    }
+
+    private func readWindows() {
+        let search = WindowSearch(query: model.point?.query ?? "")
+        model.point = search
+        reader.read(front: NSWorkspace.shared.frontmostApplication, windowsOnly: true) { [weak self] context in
+            guard let self, self.model.point?.id == search.id else { return }
+            self.model.point?.receive(context)
+        }
+    }
+
+    private func find(_ match: WindowSearch.Match) {
+        close(byKeyboard: true, why: "point")
+        Pointing.point(app: match.window.app, title: match.window.title, needles: [match.hit], flavor: .mint) { [weak self] why in
+            self?.alert("Couldn’t point to the text", why)
+        }
     }
 
     // MARK: Talking
@@ -241,7 +288,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             return
         case .start:
             if !isOpen { open(byKeyboard: true) }
-            guard model.account == .signedIn, model.phase != .working else { return }
+            guard !model.pointing, model.account == .signedIn, model.phase != .working, !model.adding, !model.changing else { return }
             model.listening()
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -279,7 +326,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     /// The crosshair over every screen; what's boxed is captured, read on this Mac, and used.
     func selectOnScreen() {
-        guard !picking else { return }
+        guard !model.pointing, !picking, !model.changing, model.phase != .working, !model.readingScreen else { return }
         let front = NSWorkspace.shared.frontmostApplication
         let wasOpen = isOpen
         picking = true
@@ -295,10 +342,9 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             case nil:
                 if wasOpen { self.open(reading: false) }
             case .success(let shot):
-                if self.model.phase != .asking { self.model.startOver() }
                 self.model.add(shot: shot)
                 // Offer what else is on screen too, without using it.
-                if self.model.account == .signedIn { self.readScreen(front: front) }
+                if self.model.account == .signedIn && self.model.question == nil { self.readScreen(front: front) }
                 self.open(reading: false)
             case .failure(let failure):
                 log("Origami: \(failure)")
@@ -343,19 +389,25 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
+              url.scheme == Config.origin.scheme, url.host == Config.origin.host, url.port == Config.origin.port else {
+            log("Origami: ignored a message from outside the main page")
+            return
+        }
         guard let body = message.body as? [String: Any] else {
             log("Origami: the page sent something unexpected: \(message.body)")
             return
         }
         let wasSignedIn = model.account == .signedIn
-        log("Origami: page → \(body["type"] ?? "?") \(body.filter { $0.key != "type" }.map { "\($0.key)=\(String(describing: $0.value).prefix(120))" }.sorted().joined(separator: " "))")
         model.handle(body)
         guard body["type"] as? String == "ready" else { return }
         pageReady = true
         let pending = queued
         queued = []
         for (js, args) in pending { callPage(js, args) }
+        guard !model.pointing else { return }
         if model.account == .signedIn && !wasSignedIn && isOpen && model.phase == .asking && model.sources.isEmpty {
+            model.loadRecent()
             // Just signed in with the panel open: read the screen for them.
             readScreen(front: NSWorkspace.shared.frontmostApplication)
         }
@@ -369,7 +421,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     // Links leave the panel for the browser; the panel only ever shows Origami's own page.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
-        if url.host == Config.origin.host && url.port == Config.origin.port && action.targetFrame?.isMainFrame != false {
+        if url.scheme == Config.origin.scheme && url.host == Config.origin.host && url.port == Config.origin.port && action.targetFrame?.isMainFrame != false {
             return decisionHandler(.allow)
         }
         if action.targetFrame?.isMainFrame == false { return decisionHandler(.allow) } // maps and other embeds
