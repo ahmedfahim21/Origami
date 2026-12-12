@@ -119,13 +119,15 @@ export function desktopCard(title: string, data: AppData) {
   };
 }
 
-export interface WidgetRequest {
-  appId: string;
-  title: string;
-  items: string[];
-}
+export type WidgetRequest = { appId: string; title: string } & (
+  | { items: string[]; tasks?: never }
+  | { tasks: string[]; items?: never }
+);
 
 export function widgetCard(request: WidgetRequest, data: AppData) {
+  if (request.tasks) {
+    return { title: request.title, kind: "plan" as const, rows: request.tasks.map(name => ({ name, details: [] })) };
+  }
   const selected = new Set(request.items);
   const items = data.items.filter(item => selected.has(item.id));
   if (!items.length || items.length !== selected.size) throw new Error("The source items changed. Refresh the app and choose them again.");
@@ -180,6 +182,7 @@ export function toMac(message: MacMessage) {
 /** What the Mac app calls on this page. */
 export interface NotchApi {
   widget(ticket: string): void;
+  widgetResult(ticket: string, added: boolean): Promise<void>;
   make(ask: MakeAsk): void;
   append(sources: ScreenSource[]): void;
   recent(): void;

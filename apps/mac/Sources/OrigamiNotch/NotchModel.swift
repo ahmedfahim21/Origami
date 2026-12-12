@@ -536,9 +536,9 @@ final class NotchModel: ObservableObject {
             guard let ticket = body["ticket"] as? String, widgetTickets.remove(ticket) != nil else { return }
             widgetError(body["message"] as? String ?? "Sign in with the same account and try again.")
         case "card", "widget":
-            let addingWidget = type == "widget"
-            if addingWidget {
-                guard let ticket = body["ticket"] as? String, widgetTickets.remove(ticket) != nil, account == .signedIn else { return }
+            let ticket = body["ticket"] as? String
+            if type == "widget" {
+                guard let ticket, widgetTickets.remove(ticket) != nil, account == .signedIn else { return }
             } else {
                 guard let id = body["appId"] as? String, id == appId, account == .signedIn else { return }
             }
@@ -549,10 +549,13 @@ final class NotchModel: ObservableObject {
                 let json = try JSONSerialization.data(withJSONObject: payload)
                 let snapshot = try JSONDecoder().decode(DesktopCard.self, from: json)
                 guard (1...96).contains(snapshot.rows.count) else { throw CocoaError(.coderReadCorrupt) }
-                if addingWidget { _ = showCard(snapshot) } else { card = snapshot }
+                if let ticket, type == "widget" {
+                    callPage("await window.origami.widgetResult(ticket, added)", ["ticket": ticket, "added": showCard(snapshot)])
+                } else { card = snapshot }
             } catch {
-                if addingWidget {
+                if let ticket, type == "widget" {
                     log("Origami: invalid widget: \(error)")
+                    callPage("await window.origami.widgetResult(ticket, added)", ["ticket": ticket, "added": false])
                     widgetError("The selected items couldn’t be displayed.")
                     return
                 }

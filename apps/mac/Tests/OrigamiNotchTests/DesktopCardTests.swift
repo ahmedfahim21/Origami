@@ -13,6 +13,14 @@ import Testing
         #expect(NotchModel.widgetTicket(URL(string: "origami://session/" + ticket)!) == nil)
         #expect(NotchModel.widgetTicket(URL(string: "origami-widget://add/" + ticket + "?title=ignore")!) == nil)
         var cards: [DesktopCard] = []
+        var delivered: [Bool] = []
+        model.callPage = { js, args in
+            #expect(args["ticket"] as? String == ticket)
+            if js.contains("widgetResult") {
+                #expect(args.count == 2)
+                if let result = args["added"] as? Bool { delivered.append(result) }
+            }
+        }
         model.showCard = { cards.append($0); return true }
         let body: [String: Any] = ["type": "widget", "ticket": ticket,
             "card": ["title": "Prep", "kind": "plan", "rows": [["name": "Study graphs", "details": []]] as [[String:Any]]] as [String:Any]]
@@ -23,6 +31,11 @@ import Testing
         model.handle(body)
         #expect(cards == [try DesktopCard.checklist("Study graphs", title: "Prep")])
         #expect(model.card == nil && model.phase == .asking)
+        #expect(delivered == [true])
+        model.showCard = { _ in false }
+        model.requestWidget(ticket)
+        model.handle(body)
+        #expect(delivered == [true, false])
     }
 
     @Test func selectedTextMakesAnOfflineChecklist() throws {

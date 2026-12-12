@@ -98,15 +98,21 @@ export function NotchView() {
       toMac({ type: "failed", message: message(err) });
     };
     const api: NotchApi = {
+      async widgetResult(ticket, added) {
+        await json("transfer", { body: { kind: "finish", ticket, added } });
+      },
       async widget(ticket) {
+        let taken = false;
         try {
           const request = await json<WidgetRequest>("transfer", { body: { kind: "take", ticket, purpose: "widget" } });
+          taken = true;
           const app = await json<ApiApp>("apps/" + request.appId);
           if (!app.data || !app.program) throw new Error("This app is still being built.");
           toMac({ type: "widget", ticket, card: widgetCard(request, app.data) });
         } catch (err) {
           console.error("Creating the desktop widget failed", err);
           toMac({ type: "widgetFailed", ticket, message: message(err) });
+          if (taken) await json("transfer", { body: { kind: "finish", ticket, added: false } });
         }
       },
       recent() {

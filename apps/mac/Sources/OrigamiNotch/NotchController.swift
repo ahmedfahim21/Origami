@@ -459,6 +459,8 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         webView.callAsyncJavaScript(js, arguments: args, in: nil, in: .page) { [weak self] result in
             guard case .failure(let error) = result else { return }
             log("Origami: the page couldn't run \(js): \(error)")
+            // Losing an acknowledgement must not replace a different task in the notch.
+            if js.contains("widgetResult") { return }
             MainActor.assumeIsolated { self?.model.handle(["type": "failed", "message": "Origami's page didn't respond: \(error.localizedDescription)"]) }
         }
     }

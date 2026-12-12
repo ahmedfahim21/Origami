@@ -172,6 +172,9 @@ it("sends only confirmed, populated fields to native cards in display order", ()
     ],
   };
   const request = { title: "My widget", appId: "123", items: ["2"] };
+  expect(widgetCard({ appId: request.appId, title: "Interview", tasks: ["Trees", "Graphs"] }, data)).toEqual({
+    title: "Interview", kind: "plan", rows: [{ name: "Trees", details: [] }, { name: "Graphs", details: [] }],
+  });
   expect(widgetCard(request, data)).toEqual({ title: "My widget", kind: "decide", rows: [{ name: "Aero", details: [] }] });
   expect(() => widgetCard({ ...request, items: ["missing"] }, data)).toThrow("changed");
   expect(desktopCard("My picks", data)).toEqual({
