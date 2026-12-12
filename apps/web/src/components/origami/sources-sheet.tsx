@@ -4,10 +4,25 @@ import { type AppData, siteOf, tabOfFact, windowOf } from "@origami/core";
 import { SiteIcon } from "@origami/core/kit";
 import { ArrowUpRight, Library } from "lucide-react";
 
+import { toast } from "sonner";
+import { sourceLink } from "@/lib/sourceLink";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 import type { SourceClick } from "./sandbox-app";
+
+export function openWebSource(source: SourceClick) {
+  const win = windowOf(source.url);
+  if (win) {
+    toast(win.app + " · " + win.title, {
+      description: source.quote || source.value || "Open the original window on your Mac.",
+      duration: 10000,
+      closeButton: true,
+    });
+  } else if (/^https?:\/\//i.test(source.url)) {
+    window.open(sourceLink(source), "_blank", "noopener");
+  }
+}
 
 /** How many values in the app came from each source, and how many of those were found word for word. */
 export function sourceCounts(data: AppData) {
@@ -46,7 +61,12 @@ export function SourcesSheet({ data, openSource }: { data: AppData; openSource: 
                   </p>
                 </div>
                 {!win && (
-                  <Button variant="ghost" size="icon-sm" aria-label={`Open ${siteOf(tab.url)}`} onClick={() => openSource({ url: tab.url, quote: null, value: null })}>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Open ${siteOf(tab.url)}`}
+                    onClick={() => openSource({ url: tab.url, quote: null, value: null })}
+                  >
                     <ArrowUpRight />
                   </Button>
                 )}

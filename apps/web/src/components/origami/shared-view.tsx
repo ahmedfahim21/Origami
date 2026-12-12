@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import type { SharedApp } from "@/lib/shared";
-import { sourceLink } from "@/lib/sourceLink";
+import { openWebSource } from "./sources-sheet";
 
 import { SandboxApp } from "./sandbox-app";
 
@@ -11,12 +11,6 @@ import { SandboxApp } from "./sandbox-app";
 export function SharedView({ app }: { app: SharedApp }) {
   const [saved, setSaved] = useState<Record<string, unknown>>({});
   return (
-    <SandboxApp
-      code={app.program}
-      data={app.data}
-      saved={saved}
-      save={(key, value) => setSaved((s) => ({ ...s, [key]: value }))}
-      openSource={(s) => window.open(sourceLink(s), "_blank", "noopener")}
-    />
+    <SandboxApp code={app.program} data={app.data} saved={saved} save={(key, value) => setSaved((s) => ({ ...s, [key]: value }))} openSource={openWebSource} />
   );
 }

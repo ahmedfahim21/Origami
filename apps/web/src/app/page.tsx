@@ -8,6 +8,10 @@ import { serverClient } from "@/lib/supabase/server";
 
 const questions = [
   [
+    "How do I use the Mac notch?",
+    "With Origami running, press ⌃⌥Space to choose windows, selected text or tabs. Press ⌃⌥X to capture a region. Review the sources before making an app. Press ⌃⌥F to find text in visible windows locally, even offline.",
+  ],
+  [
     "What can I make?",
     "Try a shortlist of apartments ranked by commute, a cooking schedule that works backwards from dinner, or a quiz made from your notes online. Describe the controls you want, then adjust them instantly.",
   ],

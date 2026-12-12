@@ -1,13 +1,22 @@
 "use client";
 
 import "./maps";
-import { siteOf } from "@origami/core";
-import { Link2, LoaderCircle, MoreHorizontal, RotateCw, Share2, Sparkles, Trash2 } from "lucide-react";
+import { siteOf, windowOf } from "@origami/core";
+import { Link2, LoaderCircle, MoreHorizontal, Plus, RotateCw, Share2, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,21 +25,30 @@ import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, call, json } from "@/lib/client/api";
-import { type BuildProgress, buildApp, changeApp, refreshApp } from "@/lib/client/build";
+import { type BuildProgress, addSource, buildApp, changeApp, refreshApp } from "@/lib/client/build";
 import { announce } from "@/lib/client/useApi";
 import type { ApiApp } from "@/lib/rows";
-import { sourceLink } from "@/lib/sourceLink";
 
 import { ago } from "@/lib/time";
 
 import { Building } from "./building";
 import { Composer } from "./composer";
-import { SandboxApp, type SourceClick } from "./sandbox-app";
-import { SourcesSheet } from "./sources-sheet";
+import { SandboxApp } from "./sandbox-app";
+import { openWebSource, SourcesSheet } from "./sources-sheet";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-function ShareDialog({ app, open, onOpenChange, onChange }: { app: ApiApp; open: boolean; onOpenChange: (o: boolean) => void; onChange: (shareId: string | null) => void }) {
+function ShareDialog({
+  app,
+  open,
+  onOpenChange,
+  onChange,
+}: {
+  app: ApiApp;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onChange: (shareId: string | null) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const link = app.shareId ? `${location.origin}/s/${app.shareId}` : null;
   async function run(method: "POST" | "DELETE") {
@@ -53,7 +71,10 @@ function ShareDialog({ app, open, onOpenChange, onChange }: { app: ApiApp; open:
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Share this app</DialogTitle>
-          <DialogDescription>Anyone with the link can use the app and see where each value came from. The pages it was read from and what you did in it stay private.</DialogDescription>
+          <DialogDescription>
+            Anyone with the link can see the app, including future updates, window titles, source links and quoted text. Check for private information before
+            sharing. Your personal interactions stay private.
+          </DialogDescription>
         </DialogHeader>
         {link ? (
           <div className="space-y-3">
@@ -83,6 +104,8 @@ export function AppPage({ id }: { id: string }) {
   const [progress, setProgress] = useState<BuildProgress | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [url, setUrl] = useState("");
   const [sharing, setSharing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const latest = useRef<ApiApp | null>(null);
@@ -92,8 +115,11 @@ export function AppPage({ id }: { id: string }) {
   const patch = useCallback(
     async (change: Partial<Pick<ApiApp, "program" | "data" | "state" | "readAt" | "docs" | "title">>) => {
       const next = await json<ApiApp>(`apps/${id}`, { method: "PATCH", body: change });
-      latest.current = next;
-      setApp(next);
+      // Keep stable data and program references during control saves, even if a newer edit is pending.
+      if (latest.current?.id === id && (!change.state || change.state === latest.current.state)) {
+        latest.current = { ...latest.current, ...change, updatedAt: next.updatedAt };
+        setApp(latest.current);
+      }
       return next;
     },
     [id],
@@ -144,7 +170,7 @@ export function AppPage({ id }: { id: string }) {
       latest.current = { ...latest.current!, state };
       setApp(latest.current);
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => void patch({ state: latest.current!.state }).catch((err) => toast.error(`Couldn't save: ${message(err)}`)), 600);
+      saveTimer.current = setTimeout(() => void patch({ state }).catch((err) => toast.error(`Couldn't save: ${message(err)}`)), 600);
     },
     [patch],
   );
@@ -170,8 +196,26 @@ export function AppPage({ id }: { id: string }) {
     setBusy("Reading the pages again");
     try {
       const { data, changed, problems } = await refreshApp(current.data!);
-      await patch({ data, readAt: new Date().toISOString() });
-      toast.success(changed ? `${changed} value${changed === 1 ? "" : "s"} changed since last time` : "Nothing has changed", problems.length ? { description: problems.join(" · ") } : undefined);
+      await patch(problems.length ? { data } : { data, readAt: new Date().toISOString() });
+      if (problems.length) toast.warning("Some values could not be updated", { description: problems.join(" · ") });
+      else toast.success(changed ? String(changed) + " values changed since last time" : "Nothing has changed");
+    } catch (err) {
+      toast.error(message(err));
+    } finally {
+      setBusy(null);
+      announce();
+    }
+  }
+
+  async function addPage() {
+    if (busy || !latest.current?.data) return;
+    setBusy("Reading the new page");
+    try {
+      const { data, added } = await addSource(latest.current.data, url);
+      await patch({ data });
+      setAdding(false);
+      setUrl("");
+      toast.success("Added " + added.length + (added.length === 1 ? " item" : " items"));
     } catch (err) {
       toast.error(message(err));
     } finally {
@@ -186,8 +230,6 @@ export function AppPage({ id }: { id: string }) {
     router.replace("/app");
   }
 
-  const openSource = useCallback((source: SourceClick) => window.open(sourceLink(source), "_blank", "noopener"), []);
-
   if (loadError) return <p className="p-8 text-sm text-destructive">{loadError}</p>;
   const built = app?.program !== null && app?.data !== null && app !== null;
   const lines = progress?.program ? progress.program.split("\n").length : 0;
@@ -200,10 +242,17 @@ export function AppPage({ id }: { id: string }) {
         {built && app.readAt && <span className="hidden text-xs text-muted-foreground sm:inline">Read {ago(app.readAt)}</span>}
         {built && (
           <div className="ml-auto flex items-center gap-1">
-            <Button variant="ghost" size="sm" onClick={refresh} disabled={busy !== null}>
-              <RotateCw className={busy === "Reading the pages again" ? "animate-spin" : undefined} /> <span className="hidden sm:inline">Refresh</span>
-            </Button>
-            <SourcesSheet data={app.data!} openSource={openSource} />
+            {app.data!.tabs.length < 12 && (
+              <Button variant="ghost" size="sm" aria-label="Add a page" onClick={() => setAdding(true)} disabled={!!busy}>
+                <Plus /> <span className="hidden sm:inline">Add page</span>
+              </Button>
+            )}
+            {app.data!.tabs.some((tab) => !windowOf(tab.url)) && (
+              <Button variant="ghost" size="sm" aria-label="Refresh web pages" onClick={refresh} disabled={busy !== null}>
+                <RotateCw className={busy === "Reading the pages again" ? "animate-spin" : undefined} /> <span className="hidden sm:inline">Refresh</span>
+              </Button>
+            )}
+            <SourcesSheet data={app.data!} openSource={openWebSource} />
             <Button variant="outline" size="sm" onClick={() => setSharing(true)}>
               <Share2 /> {app.shareId ? "Shared" : "Share"}
             </Button>
@@ -238,7 +287,12 @@ export function AppPage({ id }: { id: string }) {
             lines={progress?.phase === "writing" ? lines : undefined}
             sources={app.docs.map((d) => {
               const p = progress?.pages[d.id];
-              return { id: d.id, label: siteOf(d.url), state: p?.status === "done" ? "done" : p?.status === "failed" ? "failed" : "reading", note: p?.note || d.title };
+              return {
+                id: d.id,
+                label: siteOf(d.url),
+                state: p?.status === "done" ? "done" : p?.status === "failed" ? "failed" : "reading",
+                note: p?.note || d.title,
+              };
             })}
             onStop={() => stopper.current?.abort()}
           />
@@ -253,17 +307,62 @@ export function AppPage({ id }: { id: string }) {
             )}
           </div>
         )}
-        {app && built && <SandboxApp code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openSource} onError={(m) => toast.error(m)} />}
+        {app && built && (
+          <SandboxApp code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openWebSource} onError={(m) => toast.error(m)} />
+        )}
       </main>
 
       {built && (
         <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent px-6 pt-6 pb-6">
           <div className="mx-auto max-w-2xl">
-            <Composer compact placeholder={app.idea.suggestions?.length ? `Change it: "${app.idea.suggestions.slice(0, 2).join('", "')}"` : "Say what to change"} busy={busy === "Changing the app" ? busy : null} onSend={change} />
+            <Composer
+              compact
+              placeholder={app.idea.suggestions?.length ? `Change it: "${app.idea.suggestions.slice(0, 2).join('", "')}"` : "Say what to change"}
+              busy={busy}
+              onSend={change}
+            />
           </div>
         </div>
       )}
-      {app && built && <ShareDialog app={app} open={sharing} onOpenChange={setSharing} onChange={(shareId) => setApp((a) => a && { ...a, shareId })} />}
+      {app && built && (
+        <ShareDialog
+          app={app}
+          open={sharing}
+          onOpenChange={setSharing}
+          onChange={(shareId) => {
+            latest.current = { ...latest.current!, shareId };
+            setApp(latest.current);
+          }}
+        />
+      )}
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add a public page</DialogTitle>
+            <DialogDescription>
+              Find more items using the same fields and keep your settings. {app?.shareId && "Anyone with the share link will see the changes."}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void addPage();
+            }}
+          >
+            <Input
+              type="url"
+              required
+              aria-label="Public page URL"
+              placeholder="https://…"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              disabled={!!busy}
+            />
+            <Button disabled={!url.trim() || !!busy}>{busy && <LoaderCircle className="animate-spin" />}Add page</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -279,4 +378,3 @@ export function AppPage({ id }: { id: string }) {
     </div>
   );
 }
-

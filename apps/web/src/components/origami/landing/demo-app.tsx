@@ -213,9 +213,9 @@ export function Playground({ signedIn }: { signedIn: boolean }) {
     <>
       <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 pt-8 text-center sm:pt-12">
         <PaperStack />
-        <h1 className="text-[clamp(2.6rem,5vw,4.1rem)] leading-[1.04] tracking-[-.057em] text-balance">Turn the web into tools.</h1>
+        <h1 className="text-[clamp(2.6rem,5vw,4.1rem)] leading-[1.04] tracking-[-.057em] text-balance">Turn your screen into tools.</h1>
         <p className="max-w-xl text-base text-balance text-muted-foreground sm:text-lg">
-          Describe a goal or drop in links. Origami builds an interactive app from the pages it reads.
+          Use the Mac notch to turn a selection, window or screenshot into an interactive app. On the web, start with a goal or links.
         </p>
       </div>
       <div className="mt-7">
