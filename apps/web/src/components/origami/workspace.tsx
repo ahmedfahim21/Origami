@@ -2,7 +2,7 @@
 
 import { createLibrary, defineComponent, Renderer } from "@openuidev/react-lang";
 import { taskProfile, parseSurface, type AppData, type Item } from "@origami/core";
-import { ArrowDownUp, Check, Copy, Table2 } from "lucide-react";
+import { ArrowDownUp, ChartNoAxesColumn, Check, Copy, Table2 } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod/v4";
@@ -37,6 +37,28 @@ export function workspaceProgram(data: AppData) {
   return 'root = Workspace(' + JSON.stringify(mode) + ', ' + JSON.stringify(field?.key ?? "") + ')';
 }
 
+// Keep unlike units, ambiguous quotes and unverified values out of the visual scale.
+export function comparisonScale(rows: Item[], key: string) {
+  if (/\b(id|pin|pincode|postcode|zip|phone|year|latitude|longitude|serial|model|sku)\b/i.test(key)) return null;
+  const values = new Map<string, number>();
+  let unit: string | undefined;
+  let maximum = 0;
+  for (const row of rows) {
+    const fact = row.facts[key];
+    if (!fact?.confirmed || fact.alternatives?.length || fact.num == null || !Number.isFinite(fact.num)) continue;
+    const match = fact.text.trim().match(/^([₹$£€]|INR|USD|EUR|GBP|Rs\.?)?\s*((?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(%|\/\d+|[a-zA-Z]+)?$/);
+    if (!match || fact.num !== Number(match[2]!.replaceAll(",", ""))) return null;
+    const current = (match[1] ?? "") + (match[3] ?? "");
+    if (unit !== undefined && current !== unit) return null;
+    unit = current;
+    maximum = Math.max(maximum, fact.num);
+    values.set(row.id, fact.num);
+  }
+  const bound = unit === "%" ? 100 : unit?.startsWith("/") ? Number(unit.slice(1)) : undefined;
+  if (values.size < 2 || maximum <= 0 || (bound !== undefined && (!Number.isFinite(bound) || bound < maximum))) return null;
+  return { values, maximum: bound ?? maximum };
+}
+
 function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
   const data = useContext(SourceContext)!;
   const [picked, setPicked] = useState<string[]>([]);
@@ -60,6 +82,8 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
       return x.text.localeCompare(y.text, undefined, { numeric: true }) * direction;
     });
   }
+  const axis = by || (mode === "compare" && fields.find(f => f.kind === "number"));
+  const scale = axis && axis.kind === "number" ? comparisonScale(rows, axis.key) : null;
   const selected = rows.filter(row => picked.includes(key(row)));
   const targets = selected.length ? selected : rows;
   async function copy(table: boolean) {
@@ -81,10 +105,16 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
       <Button size="sm" variant="outline" onClick={() => copy(false)}><Copy /> Copy</Button>
       <Button size="sm" variant="outline" title="Paste into Numbers or Excel" onClick={() => copy(true)}><Table2 /> Copy table</Button>
     </div>
+    {axis && scale && <div className="flex items-center gap-2 border-t px-4 pt-3 pb-2 text-xs text-muted-foreground">
+      <ChartNoAxesColumn aria-hidden className="size-4" />
+      <span>{axis.label}{axis.unit && !axis.label.includes(axis.unit) ? " · " + axis.unit : ""}</span>
+      <span className="ml-auto tabular-nums">0 – {scale.maximum.toLocaleString("en-IN")}</span>
+    </div>}
     <div className="max-h-80 divide-y overflow-auto border-t">
       {rows.map(row => {
         const id = key(row), active = picked.includes(id), showing = reveal.includes(id);
-        const details = fields.filter(f => row.facts[f.key]?.confirmed).sort((a,b) => Number(b.key === field) - Number(a.key === field));
+        const value = scale?.values.get(row.id);
+        const details = fields.filter(f => row.facts[f.key]?.confirmed && !(axis && value !== undefined && axis.key === f.key)).sort((a,b) => Number(b.key === field) - Number(a.key === field));
         return <article key={row.id + id} className="flex items-start gap-3 px-4 py-3 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
           <input type="checkbox" className="mt-1 size-4 shrink-0" aria-label={"Select " + row.name} checked={active} onChange={() => setPicked(active ? picked.filter(k => k !== id) : [...picked,id])} />
           {mode === "compare" && row.image?.startsWith("https://") &&
@@ -93,9 +123,16 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
           <div className="min-w-0 flex-1 wrap-anywhere">
             <div className="flex items-start justify-between gap-3">
               <span>{row.name}</span>
+              {axis && value !== undefined && <span className="shrink-0 tabular-nums" title={row.facts[axis.key].quote ?? undefined}>{row.facts[axis.key].text}</span>}
               {mode === "recall" && <Button size="sm" variant="secondary" aria-expanded={showing} onClick={() => setReveal(showing ? reveal.filter(k => k !== id) : [...reveal,id])}>{showing ? "Hide" : "Reveal"}</Button>}
             </div>
-            {(mode !== "recall" || showing) && <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs leading-relaxed">
+            {axis && scale && value !== undefined &&
+              <div role="meter" aria-label={axis.label + " for " + row.name} aria-valuenow={value} aria-valuemin={0}
+                aria-valuemax={scale.maximum} aria-valuetext={row.facts[axis.key].text} className="my-2 h-2 overflow-hidden rounded-full bg-muted">
+                <div className="h-full origin-left rounded-full bg-chart-1 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
+                  style={{ transform: "scaleX(" + value / scale.maximum + ")" }} />
+              </div>}
+            {details.length > 0 && (mode !== "recall" || showing) && <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs leading-relaxed">
               {details.map(f => <div key={f.key} title={row.facts[f.key].quote ?? undefined}>
                 <dt className="inline text-muted-foreground">{f.label} </dt>
                 <dd className="inline tabular-nums">{row.facts[f.key].text}

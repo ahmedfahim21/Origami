@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { DEMO_DATA } from "@/lib/demo";
-import { exportRows, LiveWorkspace, workspaceProgram } from "./workspace";
+import { comparisonScale, exportRows, LiveWorkspace, workspaceProgram } from "./workspace";
 
 it("renders the OpenUI comparison in best-first order with only verified fields", () => {
   const data = structuredClone(DEMO_DATA);
@@ -9,6 +9,8 @@ it("renders the OpenUI comparison in best-first order with only verified fields"
   data.items[0].facts.interest = { ...data.items[0].facts.interest, confirmed: false, text: "unverified" };
   const html = renderToStaticMarkup(<LiveWorkspace data={data} />);
   expect(html).toContain("Sort results");
+  expect(html.match(/role="meter"/g)).toHaveLength(3);
+  expect(html).toContain('aria-label="Budget fit for NIT Trichy · ECE" aria-valuenow="5" aria-valuemin="0" aria-valuemax="5" aria-valuetext="5/5"');
   expect(html.match(/(?:NIT Trichy|IIT Madras|BITS Pilani) · \w+(?=<)/g)).toEqual(["NIT Trichy · ECE","IIT Madras · Civil","BITS Pilani · CSE"]);
   expect(html).not.toContain("unverified");
 });
@@ -30,4 +32,17 @@ it("exports just the selected row, neutralizes spreadsheet formulas and hides un
   row.facts.location.confirmed = false;
   expect(exportRows(DEMO_DATA, [row], true)).toBe("Item\tBranch interest\tBudget fit\n'=SUM(A1) Hello\t3/5\t4/5");
   expect(exportRows(DEMO_DATA, [row], false)).toBe("College finder\n• =SUM(A1) Hello\n  Branch interest — 3/5\n  Budget fit — 4/5");
+});
+
+it("keeps zero-based comparisons honest for Indian grouping, missing and mixed units", () => {
+  const rows = structuredClone(DEMO_DATA.items);
+  const values = [0, 105000, 35000];
+  rows.forEach((row, index) => Object.assign(row.facts.budget, { text: "₹" + values[index]!.toLocaleString("en-IN"), num: values[index] }));
+  expect(comparisonScale(rows, "budget")).toEqual({ maximum: 105000, values: new Map(rows.map((row,i) => [row.id, values[i]])) });
+  rows[1].facts.budget.text = "$105,000";
+  expect(comparisonScale(rows, "budget")).toBeNull();
+  rows[1].facts.budget.confirmed = false;
+  expect(comparisonScale(rows, "budget")).toEqual({ maximum: 35000, values: new Map([[rows[0].id,0],[rows[2].id,35000]]) });
+  rows[0].facts.budget.confirmed = false;
+  expect(comparisonScale(rows, "budget")).toBeNull();
 });

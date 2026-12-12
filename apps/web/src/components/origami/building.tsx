@@ -4,6 +4,7 @@ import type { AppData } from "@origami/core";
 import { flavorOf, Ori } from "@origami/core/kit";
 import { Check, Square, X } from "lucide-react";
 
+import { artFor } from "@/lib/art";
 import { LiveWorkspace } from "./workspace";
 import { Button } from "@/components/ui/button";
 
@@ -36,10 +37,13 @@ export function Building({
   lines?: number;
   onStop?: () => void;
 }) {
+  const data = preview ?? partial;
+  const art = data ? artFor(data.idea) : null;
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-10 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200">
       <div className="flex items-center gap-4" role="status">
-        <Ori flavor={flavorOf(title)} mood="folding" className="size-14" />
+        {art ? <img src={art} alt="" className="h-20 w-28 shrink-0 rounded-2xl object-cover motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200" />
+          : <Ori flavor={flavorOf(title)} mood="folding" className="h-20 w-28 shrink-0 p-3" />}
         <div className="min-w-0">
           <h2 className="line-clamp-2 text-2xl tracking-tight">{title}</h2>
           <p className="text-sm text-muted-foreground">
@@ -52,7 +56,7 @@ export function Building({
           const step = stage === "Saving" ? 2 : preview ? 1 : 0;
           return <li key={label} aria-current={step === index ? "step" : undefined}
             className={index > step ? "text-muted-foreground" : ""}>
-            <div className={"mb-2 h-1 rounded-full transition-colors " + (index < step ? "bg-good" : index === step ? "bg-primary motion-safe:animate-pulse" : "bg-muted")} />
+            <div className={"mb-2 h-1 rounded-full transition-colors " + (index < step ? "bg-good" : index === step ? "bg-primary" : "bg-muted")} />
             {label}
           </li>;
         })}
@@ -79,7 +83,7 @@ export function Building({
           ))}
         </ul>
       )}
-      {(preview || partial) && <LiveWorkspace data={(preview || partial)!} />}
+      {data && <LiveWorkspace data={data} />}
       {preview && !!lines && stage !== "Saving" && <p className="text-xs text-muted-foreground tabular-nums">{preview.idea.kind === "plan" ? "Laying out your plan" : preview.idea.kind === "learn" ? "Putting your study tools together" : "Building your comparison"} <span className="sr-only">{lines} lines written</span></p>}
       {onStop && (
         <div>

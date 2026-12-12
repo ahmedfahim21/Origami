@@ -103,6 +103,11 @@ export default function App() {
               <span className="w-5 text-sm text-muted-foreground tabular-nums">{active && ranked.findIndex(r => r.sum === ranked[i].sum) + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate">{item.name}</p>
+                {active && <div role="meter" aria-label={item.name + " fit"} aria-valuenow={score} aria-valuemin={0} aria-valuemax={100}
+                  className="my-2 h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full origin-left rounded-full bg-chart-1 motion-safe:transition-transform motion-safe:duration-200"
+                    style={{ transform: "scaleX(" + score / 100 + ")" }} />
+                </div>}
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   {fields.map((f) => <label key={f.key} className="flex items-center gap-1">
                     {f.label}

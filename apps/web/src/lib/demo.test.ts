@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { prepareApp } from "./prepare";
 import { DEMO_CODE, DEMO_DATA, offerInPaise } from "./demo";
@@ -14,9 +14,33 @@ describe("the landing page's sample app", () => {
     ]);
     expect(DEMO_DATA.tabs.map(t => t.title)).toEqual(["IIT Madras · Sample ratings", "NIT Trichy · Sample ratings", "BITS Pilani · Sample ratings"]);
   });
+  it("reuses identical checked programs, isolates input edits and retries failures and expired entries", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+    try {
+      const code = DEMO_CODE + "\n// cache behaviour";
+      const [first, concurrent] = await Promise.all([prepareApp(code, DEMO_DATA), prepareApp(code, structuredClone(DEMO_DATA))]);
+      expect(first.ok).toBe(true);
+      expect(concurrent).toBe(first);
+      expect(await prepareApp(code, DEMO_DATA)).toBe(first);
+      const changed = structuredClone(DEMO_DATA);
+      changed.items[0].facts.interest.text = "1/5";
+      expect(await prepareApp(code, changed)).not.toBe(first);
+      const failure = await prepareApp("invalid code", DEMO_DATA);
+      expect(failure.ok).toBe(false);
+      expect(await prepareApp("invalid code", DEMO_DATA)).not.toBe(failure);
+      clock.mockReturnValue(1_800_000_600_001);
+      const afterExpiry = await prepareApp(code, DEMO_DATA);
+      expect(afterExpiry).not.toBe(first);
+      expect(afterExpiry).toEqual(first);
+    } finally { clock.mockRestore(); }
+  });
   it("passes the same checks a generated app must, and compiles for the sandbox", async () => {
     const prepared = await prepareApp(DEMO_CODE, DEMO_DATA);
     expect(prepared.ok ? [] : prepared.errors).toEqual([]);
-    if (prepared.ok) expect(prepared.css).toContain(".bg-blueberry");
+    if (prepared.ok) {
+      expect(prepared.css).toContain(".bg-blueberry");
+      expect(prepared.css).toContain(".bg-chart-1");
+      expect(prepared.js).toContain("aria-valuenow");
+    }
   }, 60_000);
 });
