@@ -2,13 +2,11 @@
 
 import "./maps";
 import { siteOf } from "@origami/core";
-import { AppView, type Source } from "@origami/core/ui";
-import { Link2, LoaderCircle, MoreHorizontal, RotateCw, Share2, Sparkles, Square, Trash2 } from "lucide-react";
+import { Link2, LoaderCircle, MoreHorizontal, RotateCw, Share2, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import AIPlan, { type PlanStep } from "@/components/kokonutui/ai-plan";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -23,7 +21,10 @@ import { announce } from "@/lib/client/useApi";
 import type { ApiApp } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 
+import { Building } from "./building";
 import { Composer } from "./composer";
+import { SandboxApp, type SourceClick } from "./sandbox-app";
+import { SourcesSheet } from "./sources-sheet";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const ago = (iso: string) => {
@@ -33,32 +34,6 @@ const ago = (iso: string) => {
   const hours = Math.round(mins / 60);
   return hours < 48 ? `${hours} h ago` : new Date(iso).toLocaleDateString();
 };
-
-/** The pages being read, then the app being written, as a plan that ticks off. */
-function Building({ app, progress, onStop }: { app: ApiApp; progress: BuildProgress | null; onStop: () => void }) {
-  const steps: PlanStep[] = [
-    ...app.docs.map((d) => {
-      const p = progress?.pages[d.id];
-      return {
-        id: d.id,
-        title: `Read ${siteOf(d.url)}`,
-        detail: p?.note || d.title,
-        status: (p?.status === "done" ? "done" : p?.status === "failed" ? "error" : "running") as PlanStep["status"],
-      };
-    }),
-    { id: "write", title: "Write the app", detail: "Choosing the parts and laying them out", status: progress?.phase === "writing" ? "running" : "pending" },
-  ];
-  return (
-    <div className="mx-auto w-full max-w-xl space-y-4 py-10">
-      <AIPlan title={`Making ${app.title}`} steps={steps} />
-      <div className="flex justify-end">
-        <Button variant="outline" size="sm" onClick={onStop}>
-          <Square className="fill-current" /> Stop
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 function ShareDialog({ app, open, onOpenChange, onChange }: { app: ApiApp; open: boolean; onOpenChange: (o: boolean) => void; onChange: (shareId: string | null) => void }) {
   const [busy, setBusy] = useState(false);
@@ -216,11 +191,11 @@ export function AppPage({ id }: { id: string }) {
     router.replace("/app");
   }
 
-  const openSource = useCallback((source: Source) => window.open(sourceLink(source), "_blank", "noopener"), []);
+  const openSource = useCallback((source: SourceClick) => window.open(sourceLink(source), "_blank", "noopener"), []);
 
   if (loadError) return <p className="p-8 text-sm text-destructive">{loadError}</p>;
   const built = app?.program !== null && app?.data !== null && app !== null;
-  const streaming = !built && progress?.program != null && progress.data != null;
+  const lines = progress?.program ? progress.program.split("\n").length : 0;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -233,6 +208,7 @@ export function AppPage({ id }: { id: string }) {
             <Button variant="ghost" size="sm" onClick={refresh} disabled={busy !== null}>
               <RotateCw className={busy === "Reading the pages again" ? "animate-spin" : undefined} /> <span className="hidden sm:inline">Refresh</span>
             </Button>
+            <SourcesSheet data={app.data!} openSource={openSource} />
             <Button variant="outline" size="sm" onClick={() => setSharing(true)}>
               <Share2 /> {app.shareId ? "Shared" : "Share"}
             </Button>
@@ -262,7 +238,18 @@ export function AppPage({ id }: { id: string }) {
             <Skeleton className="h-64 md:col-span-2" />
           </div>
         )}
-        {app && !built && !streaming && !buildError && <Building app={app} progress={progress} onStop={() => stopper.current?.abort()} />}
+        {app && !built && !buildError && (
+          <Building
+            title={app.title}
+            stage={progress?.phase === "writing" ? "Writing the app" : "Reading the pages"}
+            lines={progress?.phase === "writing" ? lines : undefined}
+            sources={app.docs.map((d) => {
+              const p = progress?.pages[d.id];
+              return { id: d.id, label: siteOf(d.url), state: p?.status === "done" ? "done" : p?.status === "failed" ? "failed" : "reading", note: p?.note || d.title };
+            })}
+            onStop={() => stopper.current?.abort()}
+          />
+        )}
         {app && !built && buildError && (
           <div className="mx-auto max-w-md space-y-4 py-16 text-center">
             <p className="text-sm text-destructive">{buildError}</p>
@@ -273,25 +260,7 @@ export function AppPage({ id }: { id: string }) {
             )}
           </div>
         )}
-        {app && (built || streaming) && (
-          <>
-            {streaming && (
-              <div className="mb-6 flex items-center justify-between text-xs text-muted-foreground" aria-live="polite">
-                <span className="flex items-center gap-1.5">
-                  <LoaderCircle className="size-3.5 animate-spin" /> Writing the app
-                </span>
-                <Button variant="outline" size="sm" onClick={() => stopper.current?.abort()}>
-                  <Square className="fill-current" /> Stop
-                </Button>
-              </div>
-            )}
-            <AppView
-              program={built ? app.program! : progress!.program!}
-              streaming={!built}
-              host={{ data: built ? app.data! : progress!.data!, saved: app.state, save, openSource }}
-            />
-          </>
-        )}
+        {app && built && <SandboxApp code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openSource} onError={(m) => toast.error(m)} />}
       </main>
 
       {built && (

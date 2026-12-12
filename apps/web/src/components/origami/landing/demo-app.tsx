@@ -1,13 +1,13 @@
 "use client";
 
-import "../maps";
-import { AppView } from "@origami/core/ui";
 import { useState } from "react";
 
-import { DEMO_DATA, DEMO_PROGRAM } from "@/lib/demo";
+import { DEMO_CODE, DEMO_DATA } from "@/lib/demo";
 
-/** The real renderer, running a sample app: drag the weights, it re-ranks. Sources stay on the page (they're samples). */
+import { SandboxApp } from "../sandbox-app";
+
+/** A sample app in the real sandbox: drag the weights, it re-ranks. Sources stay on the page (they're samples). */
 export function DemoApp() {
   const [saved, setSaved] = useState<Record<string, unknown>>({});
-  return <AppView program={DEMO_PROGRAM} streaming={false} host={{ data: DEMO_DATA, saved, save: (k, v) => setSaved((s) => ({ ...s, [k]: v })), openSource: () => {} }} />;
+  return <SandboxApp code={DEMO_CODE} data={DEMO_DATA} saved={saved} save={(k, v) => setSaved((s) => ({ ...s, [k]: v }))} openSource={() => {}} />;
 }

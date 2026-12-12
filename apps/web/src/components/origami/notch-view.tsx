@@ -3,7 +3,6 @@
 import "./maps";
 
 import { type AppData, type Idea, siteOf, windowOf } from "@origami/core";
-import { AppView, type Source } from "@origami/core/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, json, whenSignedOut } from "@/lib/client/api";
@@ -12,6 +11,8 @@ import { inMacApp, type MakeAsk, type NotchApi, partsOf, toMac } from "@/lib/not
 import type { ApiApp } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 import { browserClient } from "@/lib/supabase/browser";
+
+import { SandboxApp, type SourceClick } from "./sandbox-app";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -22,7 +23,6 @@ interface Shown {
   idea: Idea | null;
   data: AppData;
   program: string;
-  streaming: boolean;
   state: Record<string, unknown>;
 }
 
@@ -63,7 +63,7 @@ export function NotchView() {
       if (docs.length + parts.pictures.length === 0) throw new Error("None of it could be read. A page behind a sign-in can only be used while it's the tab in front.");
 
       toMac({ type: "stage", text: "Choosing what to make" });
-      let showing = false;
+      let written = 0;
       const made = await makeApp(
         { docs, pictures: parts.pictures, goal: goal.trim() || undefined, about: about.current || undefined },
         {
@@ -75,13 +75,13 @@ export function NotchView() {
             toMac({ type: "source", key: key(tabId), state: error || count === 0 ? "failed" : "done", note: error ?? (count ? `${count} found` : "Nothing for this app") }),
           data: (data) => {
             toMac({ type: "stage", text: "Writing the app" });
-            setShown({ id: null, idea: data.idea, data, program: "", streaming: true, state: {} });
           },
+          // The app can't run until it's whole, so the notch shows honest progress meanwhile.
           program: (program) => {
-            setShown((s) => (s ? { ...s, program } : s));
-            if (!showing) {
-              showing = true;
-              toMac({ type: "showing" });
+            const lines = program.split("\n").length;
+            if (lines - written >= 10) {
+              written = lines;
+              toMac({ type: "stage", text: `Writing the app · ${lines} lines` });
             }
           },
         },
@@ -89,8 +89,8 @@ export function NotchView() {
       );
       const created = await json<ApiApp>("apps", { body: { idea: made.idea, docs: made.docs }, signal: ctl.signal });
       await json<ApiApp>(`apps/${created.id}`, { method: "PATCH", body: { data: made.data, program: made.program, readAt: new Date().toISOString(), docs: [] }, signal: ctl.signal });
-      setShown({ id: created.id, idea: made.idea, data: made.data, program: made.program, streaming: false, state: {} });
-      if (!showing) toMac({ type: "showing" });
+      setShown({ id: created.id, idea: made.idea, data: made.data, program: made.program, state: {} });
+      toMac({ type: "showing" });
       toMac({ type: "built", appId: created.id, title: made.idea.title, suggestions: made.idea.suggestions ?? [] });
     } catch (err) {
       if (ctl.signal.aborted) return;
@@ -170,7 +170,7 @@ export function NotchView() {
     }, 600);
   }, []);
 
-  const openSource = useCallback((source: Source) => {
+  const openSource = useCallback((source: SourceClick) => {
     const win = windowOf(source.url);
     if (win) toMac({ type: "focus", app: win.app, title: win.title });
     else toMac({ type: "open", url: sourceLink(source) });
@@ -181,7 +181,9 @@ export function NotchView() {
   }
   return (
     <div className="h-dvh overflow-y-auto bg-black px-5 pt-1 pb-6 text-foreground">
-      {shown?.program && <AppView program={shown.program} streaming={shown.streaming} host={{ data: shown.data, saved: shown.state, save, openSource }} />}
+      {shown?.program && (
+        <SandboxApp code={shown.program} data={shown.data} saved={shown.state} save={save} openSource={openSource} theme="dark" onError={(m) => toMac({ type: "failed", message: `The app hit a problem: ${m}` })} />
+      )}
     </div>
   );
 }
