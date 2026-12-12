@@ -168,14 +168,15 @@ describe("POST /api/find", () => {
         [
           { type: "server_tool_use", id: "s1", name: "web_search", input: { query: "laptops" } },
           { type: "web_search_tool_result", tool_use_id: "s1", content: [{ type: "web_search_result", url: "https://a.test/air", title: "Air", encrypted_content: "x", page_age: null }] },
-          { type: "tool_use", id: "c1", name: "choose_pages", input: { pages: [{ url: "https://a.test/air", title: "Air", why: "Specs" }] } },
+          { type: "tool_use", id: "c1", name: "choose_pages", input: { reply: "Here's the Air.", pages: [{ url: "https://a.test/air", title: "Air", why: "Specs" }] } },
         ],
         "tool_use",
       ),
     );
     const res = await find.POST(post("find", { goal: "compare laptops" }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ pages: [{ url: "https://a.test/air", title: "Air", why: "Specs" }] });
+    expect(await res.json()).toEqual({ reply: "Here's the Air.", pages: [{ url: "https://a.test/air", title: "Air", why: "Specs" }] });
+    expect((sent() as unknown as { messages: { content: string }[] }).messages[0]!.content).toBe("What they want to do: compare laptops");
   });
   it("refuses an empty goal", async () => expect((await find.POST(post("find", { goal: "" }))).status).toBe(400));
 });

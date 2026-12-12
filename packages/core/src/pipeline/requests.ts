@@ -59,7 +59,7 @@ export const ideasRequest = z.object({ tabs: z.array(tabDoc).min(1).max(12), goa
 export const extractRequest = z.object({ tab: tabDoc, idea });
 export const composeRequest = z.object({ data: appData });
 
-export const findRequest = z.object({ goal: text(500).min(3) });
+export const findRequest = z.object({ goal: text(500).min(3), earlier: z.array(text(500)).max(10).optional() });
 export const askRequest = z.object({
   page: tabDoc,
   selection: text(2000).optional(),

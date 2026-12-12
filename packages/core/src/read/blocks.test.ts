@@ -1,7 +1,7 @@
 import { parseHTML } from "linkedom";
 import { describe, expect, it, vi } from "vitest";
 
-import { readBlocks, readPage } from "./blocks";
+import { readBlocks, readPage, readPreview } from "./blocks";
 
 const page = (body: string, head = "") => parseHTML(`<!doctype html><html><head><title> A  page </title>${head}</head><body>${body}</body></html>`).document as unknown as Document;
 const texts = (body: string, head = "") => readBlocks(page(body, head), "t1").map((b) => b.text);
@@ -48,4 +48,15 @@ describe("readPage", () => {
       title: "A page",
       blocks: [{ id: "t1.1", text: "Hi" }],
     }));
+});
+
+describe("readPreview", () => {
+  it("takes the share image and description from meta tags", () => {
+    const { document } = parseHTML(`<html><head><base href="https://a.test/p/"><meta property="og:image" content="/img/x.jpg"><meta name="description" content="  A   page about things. "></head><body></body></html>`);
+    expect(readPreview(document as unknown as Document)).toEqual({ image: "https://a.test/img/x.jpg", description: "A page about things." });
+  });
+  it("gives nothing when there's nothing, and refuses odd image schemes", () => {
+    const { document } = parseHTML(`<html><head><meta property="og:image" content="javascript:alert(1)"></head><body></body></html>`);
+    expect(readPreview(document as unknown as Document)).toEqual({ image: null, description: null });
+  });
 });

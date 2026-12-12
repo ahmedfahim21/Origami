@@ -12,10 +12,16 @@ export interface FoundPage {
   why: string;
 }
 
+export interface FoundPages {
+  /** What Burned says back, in a sentence or two. */
+  reply: string;
+  pages: FoundPage[];
+}
+
 const MAX_PAGES = 6;
 const MAX_TURNS = 4;
 
-const choice = z.object({ pages: z.array(z.object({ url: z.string(), title: z.string(), why: z.string() })) });
+const choice = z.object({ reply: z.string(), pages: z.array(z.object({ url: z.string(), title: z.string(), why: z.string() })) });
 
 const CHOOSE: Anthropic.Beta.BetaTool = {
   name: "choose_pages",
@@ -24,6 +30,7 @@ const CHOOSE: Anthropic.Beta.BetaTool = {
   input_schema: {
     type: "object",
     properties: {
+      reply: { type: "string", description: "One or two short, warm sentences to the user about what you found and what these pages will help with. No lists, no URLs." },
       pages: {
         type: "array",
         items: {
@@ -38,7 +45,7 @@ const CHOOSE: Anthropic.Beta.BetaTool = {
         },
       },
     },
-    required: ["pages"],
+    required: ["reply", "pages"],
     additionalProperties: false,
   },
 };
@@ -57,8 +64,10 @@ const searchedUrls = (content: Anthropic.Beta.BetaContentBlock[]) =>
 
 const sameUrl = (a: string, b: string) => a.replace(/[#/]+$/, "") === b.replace(/[#/]+$/, "");
 
-export async function findPages(goal: string, messages: ClaudeMessages = claude()): Promise<FoundPage[]> {
-  const history: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: `What they want to do: ${goal}` }];
+/** `earlier`: what they asked before in the same task, so a follow-up is read in its light. */
+export async function findPages(goal: string, earlier: string[] = [], messages: ClaudeMessages = claude()): Promise<FoundPages> {
+  const context = earlier.length ? `Earlier in this task they asked:\n${earlier.map((e) => `- ${e}`).join("\n")}\n\nNow: ${goal}` : `What they want to do: ${goal}`;
+  const history: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: context }];
   const seen = new Set<string>();
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const startedAt = Date.now();
@@ -77,11 +86,11 @@ export async function findPages(goal: string, messages: ClaudeMessages = claude(
 
     const call = response.content.find((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use" && b.name === CHOOSE.name);
     if (call) {
-      const { pages } = choice.parse(call.input);
+      const { reply, pages } = choice.parse(call.input);
       const real = pages.filter((p) => /^https?:\/\//.test(p.url) && [...seen].some((u) => sameUrl(u, p.url)));
       const unique = real.filter((p, n) => real.findIndex((q) => sameUrl(q.url, p.url)) === n).slice(0, MAX_PAGES);
       if (unique.length === 0) throw new Error("The search didn't find pages with what you need. Try saying it differently.");
-      return unique;
+      return { reply: reply.trim(), pages: unique };
     }
     history.push({ role: "assistant", content: response.content });
     // A paused search continues as it is; otherwise it stopped without choosing.

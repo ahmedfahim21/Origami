@@ -160,3 +160,29 @@ export function readBlocks(doc: Document, tabId: string, { maxChars = 48_000, is
 export function readPage(doc: Document, tab: { id: string; url: string }, options?: ReadOptions): TabDoc {
   return { ...tab, title: clean(doc.title) || tab.url, blocks: readBlocks(doc, tab.id, options) };
 }
+
+/** What a link card shows for a page: its share image and summary, from its own meta tags. */
+export interface Preview {
+  image: string | null;
+  description: string | null;
+}
+
+export function readPreview(doc: Document): Preview {
+  const meta = (...names: string[]) => {
+    for (const n of names) {
+      const v = doc.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.getAttribute("content")?.trim();
+      if (v) return v;
+    }
+    return null;
+  };
+  const raw = meta("og:image", "twitter:image", "og:image:url");
+  let image: string | null = null;
+  // A page's own tag may be junk; a card without a picture is fine.
+  const base = URL.canParse(doc.baseURI) ? doc.baseURI : undefined;
+  if (raw && URL.canParse(raw, base)) {
+    const url = new URL(raw, base);
+    if (url.protocol === "https:" || url.protocol === "http:") image = url.href;
+  }
+  const description = meta("og:description", "description", "twitter:description");
+  return { image, description: description ? clean(description).slice(0, 300) : null };
+}
