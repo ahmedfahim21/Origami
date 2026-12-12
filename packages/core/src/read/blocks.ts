@@ -2,8 +2,8 @@ import type { Block, PageImage, TabDoc } from "../types";
 
 /**
  * Turn a page into numbered blocks of text, so the model can say which block a
- * fact came from and we can check it and scroll to it. Runs in the page (the
- * extension) and in tests (linkedom), so it uses only plain DOM.
+ * fact came from and we can check it and scroll to it. Runs on the server and in
+ * tests (both linkedom), so it uses only plain DOM.
  */
 
 const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "NAV", "FOOTER", "IFRAME", "BUTTON", "SELECT", "CANVAS", "VIDEO", "AUDIO"]);
@@ -17,7 +17,7 @@ const TEXT = 3;
 export interface ReadOptions {
   /** Stop after this much text. ~4 chars a token in English. */
   maxChars?: number;
-  /** The extension passes a real visibility test; linkedom has no layout. */
+  /** For a real browser DOM, a visibility test; linkedom has no layout. */
   isHidden?: (el: Element) => boolean;
 }
 
@@ -155,6 +155,23 @@ export function readBlocks(doc: Document, tabId: string, { maxChars = 48_000, is
     }
   }
   return blocks;
+}
+
+/** A page from plain text, such as a window's text read through macOS accessibility: one block per line. */
+export function readText(lines: string[], tab: { id: string; url: string; title: string }, { maxChars = 48_000 } = {}): TabDoc {
+  const blocks: Block[] = [];
+  const seen = new Set<string>();
+  let total = 0;
+  for (const line of lines) {
+    for (const piece of pieces(line.replace(/\s+/g, " ").trim())) {
+      if (piece.length < 2 || seen.has(piece)) continue;
+      if (total + piece.length > maxChars) return { ...tab, blocks };
+      seen.add(piece);
+      total += piece.length;
+      blocks.push({ id: `${tab.id}.${blocks.length + 1}`, text: piece });
+    }
+  }
+  return { ...tab, blocks };
 }
 
 const MAX_IMAGES = 40;

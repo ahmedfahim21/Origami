@@ -7,7 +7,7 @@ import type { ChatRequest } from "../sarvam/client";
 import { MODELS } from "../sarvam/models";
 import type { AppData, Idea, TabDoc } from "../types";
 import { addTab, buildAppData, type FoundItem, nextTabId, refreshTab, withPictures } from "./appData";
-import { composeApp, type ComposeEvent, type Deps, extractItems, refineApp, stripFences, suggestIdeas } from "./pipeline";
+import { type Deps, extractItems } from "./pipeline";
 import { parseIdeas, toKey } from "./schemas";
 
 const idea: Idea = {
@@ -45,32 +45,9 @@ const fakes = (...replies: (string | Error)[]): Deps => {
     },
   };
 };
-const run = async (gen: AsyncGenerator<ComposeEvent>) => { const out: ComposeEvent[] = []; for await (const e of gen) out.push(e); return out; };
 
 beforeEach(() => { calls.length = 0; vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(() => vi.restoreAllMocks());
-
-describe("suggestIdeas", () => {
-  const raw = { ...idea, fields: [{ ...idea.fields[0], key: "Price (INR)" }] };
-  const asked: ClaudeJsonRequest<z.ZodType>[] = [];
-  const claudeSays = (reply: unknown) => (async (req: ClaudeJsonRequest<z.ZodType>) => {
-    asked.push(req);
-    return req.schema.parse(reply);
-  }) as unknown as typeof claudeJson;
-  beforeEach(() => void (asked.length = 0));
-
-  it("asks Claude, and returns usable ideas with clean keys", async () => {
-    expect(await suggestIdeas(tabs, { ask: claudeSays({ ideas: [raw] }) })).toEqual([{ ...idea, fields: [{ ...idea.fields[0], key: "priceINR" }] }]);
-    expect(asked[0]).toMatchObject({ effort: "low", tag: "ideas" });
-    expect(asked[0]!.user).toContain("TAB t1: Tab t1\nPrice ₹99,900");
-  });
-  it("puts what the user asked for first", async () => {
-    await suggestIdeas(tabs, { goal: "cheapest one", ask: claudeSays({ ideas: [] }) });
-    expect(asked[0]!.user).toContain("They say what they want: cheapest one\nPut the app that does exactly this first.");
-  });
-  it("returns nothing for unrelated tabs", async () => expect(await suggestIdeas(tabs, { ask: claudeSays({ ideas: [] }) })).toEqual([]));
-  it("fails loudly on the wrong shape", async () => expect(suggestIdeas(tabs, { ask: claudeSays({ nope: 1 }) })).rejects.toThrow());
-});
 
 describe("parseIdeas", () => {
   it("drops repeats, empty ideas and extras, and units on text", () => {
@@ -177,51 +154,6 @@ describe("refreshTab", () => {
   it("doesn't replace a confirmed value with one it can't confirm", () => {
     const bad = { price: { text: "₹5", num: null, blockIds: [], quote: null, confirmed: false } };
     expect(refreshTab(data, "t1", [{ tabId: "t1", name: "Air", facts: bad }]).data.items[0]!.facts.price!.text).toBe("₹99,900");
-  });
-});
-
-describe("composeApp", () => {
-  it("streams, checks and finishes", async () => {
-    expect(await run(composeApp(data, { deps: fakes(GOOD) }))).toEqual([
-      { type: "delta", text: GOOD.slice(0, 10) },
-      { type: "delta", text: GOOD.slice(10) },
-      { type: "done", program: GOOD, repaired: false },
-    ]);
-  });
-  it("repairs once, telling the model what was wrong", async () => {
-    const events = await run(composeApp(data, { deps: fakes(BAD, GOOD) }));
-    expect(events.at(-2)).toMatchObject({ type: "repairing" });
-    expect(events.at(-1)).toEqual({ type: "done", program: GOOD, repaired: true });
-    expect(calls[1]!.messages.at(-1)!.content).toContain('no item "i7"');
-  });
-  it("gives up after one repair", async () => {
-    const events = await run(composeApp(data, { deps: fakes(BAD, BAD) }));
-    expect(events.at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("came back broken") });
-  });
-  it("reports a failed call", async () => {
-    expect(await run(composeApp(data, { deps: fakes(new Error("boom")) }))).toEqual([{ type: "error", message: "boom" }]);
-  });
-  it("accepts a fenced program", async () => {
-    expect((await run(composeApp(data, { deps: fakes(`\`\`\`openui-lang\n${GOOD}\n\`\`\``) }))).at(-1)).toEqual({ type: "done", program: GOOD, repaired: false });
-  });
-});
-
-describe("refineApp", () => {
-  it("changes only what the patch names", async () => {
-    const events = await run(refineApp(data, GOOD, "change the advice", { deps: fakes('take = Take("Get i1 instead.", ["i1"])') }));
-    const done = events.at(-1);
-    if (done?.type !== "done") throw new Error("not done");
-    const before = new Set(GOOD.split("\n"));
-    const after = done.program.split("\n");
-    expect(after.filter((l) => !before.has(l))).toEqual(['take = Take("Get i1 instead.", ["i1"])']);
-    expect([...before].filter((l) => !after.includes(l))).toEqual(['take = Take("Get i2.", ["i2"])']);
-  });
-});
-
-describe("helpers", () => {
-  it("strips only a whole fence", () => {
-    expect(stripFences("```\na\n```")).toBe("a");
-    expect(stripFences("a ``` b")).toBe("a ``` b");
   });
 });
 

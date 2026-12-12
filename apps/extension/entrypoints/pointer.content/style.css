@@ -1,8 +1,0 @@
-@import "@origami/core/ui.css";
-
-@source "./";
-@source "../../lib";
-
-:host {
-  font-size: 14px;
-}

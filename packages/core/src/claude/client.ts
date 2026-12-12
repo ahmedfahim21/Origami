@@ -32,14 +32,20 @@ export interface ClaudeJsonRequest<T extends z.ZodType> {
   maxTokens: number;
   effort: "low" | "medium" | "high";
   tag: string;
+  /** Defaults to CLAUDE_MODEL. Haiku answers fastest, for steps the person waits on. */
+  model?: string;
 }
+
+export const FAST_MODEL = "claude-haiku-5-5";
 
 /** One answer in a fixed shape. */
 export async function claudeJson<T extends z.ZodType>(req: ClaudeJsonRequest<T>, messages: ClaudeMessages = claude()): Promise<z.infer<T>> {
   const startedAt = Date.now();
+  const model = req.model ?? CLAUDE_MODEL;
   const response = await messages.parse({
-    ...fallback(),
-    model: CLAUDE_MODEL,
+    // Haiku has no server-side fallback: it refuses the parameter.
+    ...(model === FAST_MODEL ? {} : fallback()),
+    model,
     max_tokens: req.maxTokens,
     system: req.system,
     messages: [{ role: "user", content: req.user }],

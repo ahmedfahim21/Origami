@@ -1,0 +1,89 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AppData } from "../types";
+import type { Allowed } from "./check";
+import { type StreamText, type Turn, type WriteEvent, writeApp } from "./write";
+
+const allowed: Allowed = { react: { names: new Set(["useState"]), defaultName: "React" }, origami: { names: new Set(["useApp", "Fact"]) } };
+const data: AppData = {
+  idea: { kind: "decide", title: "Pick a phone", pitch: "", item: "phone", fields: [{ key: "price", label: "Price", kind: "number", unit: "₹", better: "lower" }] },
+  tabs: [{ id: "t1", url: "https://shop.example/a", title: "A" }],
+  items: [{ id: "i1", tabId: "t1", name: "Phone A", facts: { price: { text: "₹1,29,999", num: 129999, blockIds: ["t1.1"], quote: "₹1,29,999", confirmed: true } } }],
+};
+const GOOD = `import { useApp, Fact } from "origami";
+export default function App() {
+  const { items } = useApp();
+  return <div>{items.map((i) => <Fact key={i.id} item={i} field="price" />)}</div>;
+}`;
+const BAD = GOOD.replace('import { useApp, Fact } from "origami";', 'import { useApp, Fact } from "origami";\nimport { Chart } from "left-pad";');
+
+/** Answers each turn with the next reply, recording what it was asked. */
+const scripted = (...replies: string[]) => {
+  const turns: Turn[] = [];
+  const stream: StreamText = async function* (turn) {
+    turns.push(turn);
+    yield replies[turns.length - 1] ?? "";
+  };
+  return { turns, stream };
+};
+const run = async (gen: AsyncGenerator<WriteEvent>) => { const out: WriteEvent[] = []; for await (const e of gen) out.push(e); return out; };
+
+beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+describe("writeApp", () => {
+  it("streams the code and finishes with the checked app", async () => {
+    const { turns, stream } = scripted(GOOD);
+    const events = await run(writeApp(data, { allowed, catalog: "CATALOG", about: "I game a lot", stream }));
+    expect(events).toEqual([{ type: "delta", text: GOOD }, { type: "done", program: GOOD, repaired: false }]);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]!.system).toContain("CATALOG");
+    expect(turns[0]!.messages[0]!.content).toContain("Pick a phone");
+    expect(turns[0]!.messages[0]!.content).toContain("I game a lot");
+  });
+
+  it("tells the writer the look and Emil Kowalski's motion rules", async () => {
+    const { turns, stream } = scripted(GOOD);
+    await run(writeApp(data, { allowed, catalog: "CATALOG", stream }));
+    const system = turns[0]!.system;
+    for (const rule of ["never ease-in", "under 300 ms", "Never scale from 0", "active:scale-[0.97]", "transform and opacity", "mint, strawberry, blueberry, lemon, lavender, peach", "no orange"]) {
+      expect(system).toContain(rule);
+    }
+  });
+
+  it("asks once for a fix with the exact problems, then says it repaired", async () => {
+    const { turns, stream } = scripted(BAD, GOOD);
+    const events = await run(writeApp(data, { allowed, catalog: "CATALOG", stream }));
+    const repairing = events.find((e) => e.type === "repairing") as Extract<WriteEvent, { type: "repairing" }>;
+    expect(repairing.problems.join(" ")).toContain("left-pad");
+    expect(events.at(-1)).toEqual({ type: "done", program: GOOD, repaired: true });
+    expect(turns).toHaveLength(2);
+    expect(turns[1]!.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(turns[1]!.messages[1]!.content).toBe(BAD);
+    expect(turns[1]!.messages[2]!.content).toContain("left-pad");
+  });
+
+  it("fails loudly when the fix still doesn't pass", async () => {
+    const { stream } = scripted(BAD, BAD);
+    const events = await run(writeApp(data, { allowed, catalog: "CATALOG", stream }));
+    expect(events.at(-1)).toMatchObject({ type: "error" });
+    expect((events.at(-1) as { message: string }).message).toContain("left-pad");
+  });
+
+  it("changes an existing app from a request, sending the current code", async () => {
+    const { turns, stream } = scripted(GOOD);
+    await run(writeApp(data, { allowed, catalog: "CATALOG", change: { code: BAD, request: "add a battery column" }, stream }));
+    expect(turns[0]!.messages[0]!.content).toContain("add a battery column");
+    expect(turns[0]!.messages[0]!.content).toContain("left-pad");
+  });
+
+  it("reports a stream that breaks part-way", async () => {
+    const stream: StreamText = async function* () {
+      yield "import";
+      throw new Error("overloaded");
+    };
+    const events = await run(writeApp(data, { allowed, catalog: "CATALOG", stream }));
+    expect(events[0]).toEqual({ type: "delta", text: "import" });
+    expect(events.at(-1)).toMatchObject({ type: "error" });
+  });
+});

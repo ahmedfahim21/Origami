@@ -1,3 +1,5 @@
+"use client";
+
 import { cn } from "cn"
 
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {

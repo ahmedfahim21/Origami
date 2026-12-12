@@ -1,0 +1,142 @@
+"use client";
+
+import type { AppData, Field, Idea } from "@origami/core";
+import { createContext, useCallback, useContext, useState } from "react";
+
+import { cn } from "@/lib/utils";
+
+/**
+ * The "origami" module a generated app imports: its data, values that link to their sources,
+ * and state that is kept with the app. Runs inside the sandbox; everything that leaves it goes
+ * to the page around it as a message.
+ */
+
+export interface SandboxFact {
+  text: string;
+  num: number | null;
+  confirmed: boolean;
+  quote: string | null;
+}
+
+export interface SandboxItem {
+  id: string;
+  name: string;
+  image: string | null;
+  site: string;
+  url: string;
+  facts: Record<string, SandboxFact>;
+}
+
+export interface Runtime {
+  idea: Idea;
+  fields: Field[];
+  items: SandboxItem[];
+  saved: Record<string, unknown>;
+  save: (key: string, value: unknown) => void;
+  open: (source: { url: string; quote: string | null; value: string | null }) => void;
+}
+
+export const RuntimeContext = createContext<Runtime | null>(null);
+
+/** The app's runtime outside React (for openSource); set by the sandbox before it renders. */
+let current: Runtime | null = null;
+export function setRuntime(runtime: Runtime) {
+  current = runtime;
+}
+
+function useRuntime(): Runtime {
+  const runtime = useContext(RuntimeContext);
+  if (!runtime) throw new Error("The app ran without its data.");
+  return runtime;
+}
+
+export function toRuntimeItems(data: AppData, siteOf: (url: string) => string): SandboxItem[] {
+  return data.items.map((item) => {
+    const url = data.tabs.find((t) => t.id === item.tabId)?.url ?? "";
+    return {
+      id: item.id,
+      name: item.name,
+      image: item.image ?? null,
+      site: url ? siteOf(url) : "",
+      url,
+      facts: Object.fromEntries(Object.entries(item.facts).map(([k, f]) => [k, { text: f.text, num: f.num, confirmed: f.confirmed, quote: f.quote }])),
+    };
+  });
+}
+
+export function useApp() {
+  const { idea, fields, items } = useRuntime();
+  return { idea, fields, items };
+}
+
+export const num = (item: SandboxItem, key: string): number | null => item.facts[key]?.num ?? null;
+export const text = (item: SandboxItem, key: string): string | null => item.facts[key]?.text ?? null;
+export const has = (item: SandboxItem, key: string): boolean => Boolean(item.facts[key]);
+
+/** Opens where an item, or one of its values, came from. */
+export function openSource(item: SandboxItem, key?: string) {
+  const fact = key ? item.facts[key] : undefined;
+  current?.open({ url: item.url, quote: fact?.quote ?? null, value: fact?.text ?? null });
+}
+
+/** A value as its page words it; clicking it shows the page at that line. */
+export function Fact({ item, field, className }: { item: SandboxItem; field: string; className?: string }) {
+  const fact = item.facts[field];
+  if (!fact) return <span className={cn("text-muted-foreground", className)}>Not listed</span>;
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        openSource(item, field);
+      }}
+      title={fact.confirmed ? `From ${item.site}${fact.quote ? `: “${fact.quote}”` : ""}` : `${item.site} may not say this; it couldn't be confirmed`}
+      className={cn(
+        "cursor-pointer rounded-sm text-left tabular-nums decoration-dotted underline-offset-4 transition-colors duration-150 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        fact.confirmed ? "decoration-muted-foreground/50" : "text-muted-foreground underline",
+        className,
+      )}
+    >
+      {fact.text}
+    </button>
+  );
+}
+
+/** A small chip naming the page an item came from. */
+export function Source({ item, className }: { item: SandboxItem; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        openSource(item);
+      }}
+      className={cn(
+        "inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background/60 px-2 py-0.5 text-xs text-muted-foreground transition-colors duration-150 hover:text-foreground",
+        className,
+      )}
+    >
+      <span aria-hidden className="grid size-3.5 place-items-center rounded-full bg-muted text-[9px] uppercase">
+        {item.site.slice(0, 1)}
+      </span>
+      {item.site}
+    </button>
+  );
+}
+
+/** useState that is kept with the app. */
+export function useSaved<T>(key: string, initial: T): [T, (next: T | ((prev: T) => T)) => void] {
+  const { saved, save } = useRuntime();
+  const [value, setValue] = useState<T>(() => (key in saved ? (saved[key] as T) : initial));
+  const set = useCallback(
+    (next: T | ((prev: T) => T)) => {
+      setValue((prev) => {
+        const resolved = typeof next === "function" ? (next as (prev: T) => T)(prev) : next;
+        save(key, resolved);
+        return resolved;
+      });
+    },
+    [key, save],
+  );
+  return [value, set];
+}

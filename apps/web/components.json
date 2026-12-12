@@ -1,0 +1,17 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "new-york",
+  "rsc": true,
+  "tsx": true,
+  "tailwind": { "config": "", "css": "src/app/globals.css", "baseColor": "neutral", "cssVariables": true, "prefix": "" },
+  "aliases": { "components": "@/components", "utils": "@/lib/utils", "ui": "@/components/ui", "lib": "@/lib", "hooks": "@/hooks" },
+  "iconLibrary": "lucide",
+  "registries": {
+    "@kokonutui": "https://kokonutui.com/r/{name}.json",
+    "@cult": "https://www.cult-ui.com/r/{name}.json",
+    "@tailark": "https://tailark.com/r/{name}.json",
+    "@canvasui": "https://www.canvasui.dev/r/{name}.json",
+    "@beautifului": "https://www.beautifului.dev/r/{name}.json",
+    "@mapcn": "https://mapcn.dev/r/{name}.json"
+  }
+}

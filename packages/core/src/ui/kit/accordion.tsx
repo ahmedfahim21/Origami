@@ -1,3 +1,5 @@
+"use client";
+
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 import { Accordion as AccordionPrimitive } from "radix-ui";

@@ -1,0 +1,83 @@
+import { windowUrl } from "@origami/core";
+import { describe, expect, it } from "vitest";
+
+import { macCallback } from "./macConnect";
+import { clipForm, partsOf, type ScreenSource, sourceMessage } from "./notch";
+
+const sources: ScreenSource[] = [
+  { id: "s1", kind: "selection", app: "Preview", text: "Battery: 18 h\nPrice: ₹89,990" },
+  { id: "w1", kind: "window", app: "Preview", title: "specs.pdf", lines: ["Zen 13", "Battery 18 h"] },
+  { id: "w2", kind: "window", app: "Finder", title: "Downloads", lines: [] },
+  { id: "b1", kind: "tab", app: "Google Chrome", url: "https://example.com/aero", title: "Aero 14 review" },
+  { id: "b2", kind: "tab", app: "Safari", url: "file:///Users/me/secret.html", title: "local file" },
+  { id: "x1", kind: "shot", app: "Numbers", lines: ["Model", "Price", "Zen 13", "₹89,990", "Aero 14", "₹1,04,990", "Forge 16", "₹1,49,990"], png: "AAAA" },
+  { id: "x2", kind: "shot", app: "Photos", lines: ["Q3"], png: "iVBORw0KGgo=" },
+];
+
+describe("partsOf", () => {
+  it("makes pages here, leaves web tabs for the server and sends boxes with little text as pictures, numbered in order", () => {
+    const parts = partsOf(sources);
+    expect(parts.docs.map((d) => [d.id, d.url, d.title, d.blocks.map((b) => b.text)])).toEqual([
+      ["t1", windowUrl("Preview", "Selected text"), "Selected in Preview", ["Battery: 18 h", "Price: ₹89,990"]],
+      ["t2", windowUrl("Preview", "specs.pdf"), "specs.pdf", ["Zen 13", "Battery 18 h"]],
+      ["t4", windowUrl("Numbers", "Selection in Numbers"), "Selection in Numbers", ["Model", "Price", "Zen 13", "₹89,990", "Aero 14", "₹1,04,990", "Forge 16", "₹1,49,990"]],
+    ]);
+    expect(parts.toRead).toEqual([{ id: "t3", url: "https://example.com/aero" }]);
+    expect(parts.pictures).toEqual([{ tabId: "t5", app: "Photos", png: "iVBORw0KGgo=" }]);
+    // An empty window and a file:// tab are left out, and don't use up a number.
+    expect(parts.keys).toEqual({ t1: "s1", t2: "w1", t3: "b1", t4: "x1", t5: "x2" });
+  });
+
+  it("stops at 12 pages and 4 pictures", () => {
+    const many: ScreenSource[] = Array.from({ length: 20 }, (_, i) => ({ id: `w${i}`, kind: "window", app: "Notes", title: `n${i}`, lines: [`note ${i}`] }));
+    expect(partsOf(many).docs).toHaveLength(12);
+    const pics: ScreenSource[] = Array.from({ length: 6 }, (_, i) => ({ id: `x${i}`, kind: "shot", app: "Photos", lines: [], png: "AAAA" }));
+    const parts = partsOf(pics);
+    expect(parts.pictures.map((p) => p.tabId)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(Object.values(parts.keys)).toEqual(["x0", "x1", "x2", "x3"]);
+  });
+});
+
+describe("macCallback", () => {
+  const session = { access_token: "a.b.c", refresh_token: "r1" };
+  it("puts the state and tokens in the fragment of the app's address", () => {
+    const url = new URL(macCallback("abcdefghijklmnop", session));
+    expect(url.protocol).toBe("origami:");
+    expect(Object.fromEntries(new URLSearchParams(url.hash.slice(1)))).toEqual({ state: "abcdefghijklmnop", access_token: "a.b.c", refresh_token: "r1" });
+  });
+  it.each([[null], ["short"], ["has spaces in it ok"], ["<script>alert(1)</script>xx"]])("refuses to hand over a session without a proper state (%s)", (state) => {
+    expect(() => macCallback(state, session)).toThrow("only works when the Origami Mac app opens it");
+  });
+});
+
+describe("sourceMessage", () => {
+  const link = (s: { url: string }) => `${s.url}#quoted`;
+
+  it("points at the value in the window it came from", () => {
+    const url = windowUrl("Numbers", "Laptops 2026");
+    expect(sourceMessage({ url, quote: "Zen 13 costs ₹89,990", value: "₹89,990" }, link)).toEqual({
+      type: "focus", app: "Numbers", title: "Laptops 2026", value: "₹89,990", quote: "Zen 13 costs ₹89,990",
+    });
+  });
+
+  it("opens a web source at its quote", () => {
+    expect(sourceMessage({ url: "https://example.com/aero", quote: "18 hours", value: "18" }, link)).toEqual({ type: "open", url: "https://example.com/aero#quoted" });
+  });
+
+  it("keeps a missing value and quote as null, for the Mac to bring the window forward alone", () => {
+    expect(sourceMessage({ url: windowUrl("Preview", "a.pdf"), quote: null, value: null }, link)).toEqual({ type: "focus", app: "Preview", title: "a.pdf", value: null, quote: null });
+  });
+});
+
+describe("clipForm", () => {
+  it("turns the Mac's base64 recording into the WAV file the route takes, byte for byte", async () => {
+    const bytes = new Uint8Array([82, 73, 70, 70, 0, 255, 16, 128]);
+    const form = clipForm(btoa(String.fromCharCode(...bytes)));
+    const file = form.get("audio") as File;
+    expect([...form.keys()]).toEqual(["audio"]);
+    expect(file.name).toBe("ask.wav");
+    expect(file.type).toBe("audio/wav");
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+  });
+});
+

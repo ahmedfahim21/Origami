@@ -2,8 +2,8 @@
 "use client";
 /*
  * Map, from mapcn (https://mapcn.dev, MIT, (c) 2025 Anmoldeep Singh), on MapLibre.
- * Changed for Origami: the worker is served by whoever hosts the map (an extension
- * may not run remotely hosted code), set with setMapWorkerUrl before first use.
+ * Changed for Origami: the worker is served by whoever hosts the map, set with
+ * setMapWorkerUrl before first use.
  */
 
 import type * as MapLibreGL from "maplibre-gl";
@@ -32,7 +32,7 @@ type MapLibreModule = typeof MapLibreGL;
 let maplibrePromise: Promise<MapLibreModule> | null = null;
 let workerUrl: string | null = null;
 
-/** Where MapLibre's worker is served from, e.g. the extension's own copy of maplibre-gl-worker.mjs. */
+/** Where MapLibre's worker is served from, e.g. the site's own copy of maplibre-gl-worker.mjs. */
 export function setMapWorkerUrl(url: string) {
   workerUrl = url;
 }

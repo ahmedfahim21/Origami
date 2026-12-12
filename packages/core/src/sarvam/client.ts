@@ -116,7 +116,7 @@ function requestBody(req: ChatRequest, stream: boolean): string {
   });
 }
 
-async function post(body: string, opts: RequestOptions): Promise<Response> {
+async function post(body: string | FormData, opts: RequestOptions, url: string = ENDPOINT): Promise<Response> {
   const { timeoutMs = 60_000, retries = 3, sleep = defaultSleep, tag, fetch: doFetch = fetch, signal } = opts;
   const key = apiKey();
   for (let attempt = 1; ; attempt++) {
@@ -130,9 +130,10 @@ async function post(body: string, opts: RequestOptions): Promise<Response> {
         // Stopped while waiting for a slot: don't start at all.
         signal?.throwIfAborted();
         const timeout = AbortSignal.timeout(timeoutMs);
-        return doFetch(ENDPOINT, {
+        return doFetch(url, {
           method: "POST",
-          headers: { "content-type": "application/json", "api-subscription-key": key },
+          // A form sets its own content type, with the boundary.
+          headers: typeof body === "string" ? { "content-type": "application/json", "api-subscription-key": key } : { "api-subscription-key": key },
           body,
           signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         });
@@ -253,3 +254,26 @@ export async function* chatStream(req: ChatRequest, opts: RequestOptions = {}): 
   }
   if (!finished) throw new SarvamError(200, "stream ended before the reply finished");
 }
+
+// --- Speech to text (Saaras) ------------------------------------------------
+
+const SPEECH = "https://api.sarvam.ai/speech-to-text";
+
+/**
+ * What someone said, as text. Saaras in code-mix mode keeps English words in English when
+ * they're mixed into Hindi, Tamil and the rest, which is how people ask for things. The
+ * language is found from the audio.
+ */
+export async function transcribe(audio: Blob, opts: RequestOptions & { filename?: string } = {}): Promise<{ transcript: string; languageCode: string | null }> {
+  const form = new FormData();
+  // A real extension helps Sarvam pick the codec.
+  form.set("file", audio, opts.filename ?? "ask.wav");
+  form.set("model", "saaras:v4");
+  form.set("mode", "codemix");
+  form.set("language_code", "unknown");
+  const res = await post(form, { timeoutMs: 30_000, tag: "transcribe", ...opts }, SPEECH);
+  const body = (await res.json()) as { transcript?: unknown; language_code?: string | null };
+  if (typeof body.transcript !== "string") throw new SarvamError(200, "speech-to-text answered with no transcript");
+  return { transcript: body.transcript.trim(), languageCode: body.language_code ?? null };
+}
+

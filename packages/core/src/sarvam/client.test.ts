@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { chat, chatJson, chatStream, type ChatRequest, retryAfterMs, SarvamError } from "./client";
+import { chat, chatJson, chatStream, type ChatRequest, retryAfterMs, SarvamError, transcribe } from "./client";
 import { MODELS } from "./models";
 
 const req: ChatRequest = { model: MODELS.conversations, messages: [{ role: "user", content: "hi" }], maxTokens: 100 };
@@ -136,3 +136,32 @@ describe("retryAfterMs", () => {
     expect(retryAfterMs("soon")).toBeNull();
   });
 });
+
+describe("transcribe", () => {
+  const audio = new Blob(["RIFF"], { type: "audio/wav" });
+
+  it("sends the clip to Saaras in code-mix mode, finding the language itself", async () => {
+    const fetch = mock(json({ transcript: "  laptops under 1 lakh compare करो ", language_code: "hi-IN" }));
+    await expect(transcribe(audio, { fetch, sleep })).resolves.toEqual({ transcript: "laptops under 1 lakh compare करो", languageCode: "hi-IN" });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("https://api.sarvam.ai/speech-to-text");
+    expect(init!.headers).toEqual({ "api-subscription-key": "test-key" });
+    const form = init!.body as FormData;
+    expect([...form.keys()]).toEqual(["file", "model", "mode", "language_code"]);
+    expect(form.get("model")).toBe("saaras:v4");
+    expect(form.get("mode")).toBe("codemix");
+    expect(form.get("language_code")).toBe("unknown");
+    expect((form.get("file") as File).name).toBe("ask.wav");
+  });
+
+  it("fails loudly when the answer has no transcript", async () => {
+    const fetch = mock(json({ language_code: "en-IN" }));
+    await expect(transcribe(audio, { fetch, sleep })).rejects.toThrow("no transcript");
+  });
+
+  it("passes Sarvam's own error through", async () => {
+    const fetch = mock(json({ error: { message: "Audio too long" } }, 400));
+    await expect(transcribe(audio, { fetch, sleep })).rejects.toMatchObject({ status: 400, message: expect.stringContaining("Audio too long") });
+  });
+});
+
