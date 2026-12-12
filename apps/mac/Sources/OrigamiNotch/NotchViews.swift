@@ -37,7 +37,6 @@ struct NotchRoot: View {
                     .id(contentKey)
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
-            .animation(Motion.contentIn, value: contentKey)
         }
         .frame(width: panelWidth, height: expanded ? geometry.open.height : nil, alignment: .top)
         .foregroundStyle(.white)
@@ -55,7 +54,7 @@ struct NotchRoot: View {
 
     private var showsModes: Bool { model.canPoint && (model.pointing || model.phase == .asking) }
 
-    private func mode(_ title: String, _ symbol: String, active: Bool, color: Color) -> some View {
+    private func mode(_ title: String, _ symbol: String, active: Bool) -> some View {
         Button(action: actions.togglePoint) {
             HStack(spacing: 5) {
                 if sideWidth >= 170 { Image(systemName: symbol) }
@@ -63,8 +62,8 @@ struct NotchRoot: View {
             }
             .font(.system(size: 12)).fixedSize()
             .frame(width: sideWidth >= 170 ? 70 : 52, height: 26)
-            .foregroundStyle(active ? Color.black : Color.white.opacity(0.8))
-            .background(Capsule().fill(active ? color : .white.opacity(0.10)))
+            .foregroundStyle(active ? Color.primary : Color.secondary)
+            .background(Capsule().fill(.white.opacity(active ? 0.16 : 0.001)))
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle()).disabled(active)
@@ -73,14 +72,14 @@ struct NotchRoot: View {
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 5) {
-                Ori(flavor: flavor ?? .lemon, mood: oriMood, size: 18).rotationEffect(.degrees(-9))
+                Ori(mood: oriMood, size: 18)
                 if !showsModes || sideWidth >= 157 {
                     Text(expanded ? (model.ideaTitle ?? "Origami") : "Origami")
-                        .font(.system(size: 13, design: .rounded)).lineLimit(1).truncationMode(.middle)
+                        .font(.body).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
                 if showsModes {
-                    mode("Make", "sparkles", active: !model.pointing, color: Flavor.lavender.color)
+                    mode("Make", "square.and.pencil", active: !model.pointing)
                         .help("Make an app from your screen")
                 } else if expanded && model.appId != nil && model.canUndo {
                     HeaderButton(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
@@ -94,7 +93,7 @@ struct NotchRoot: View {
 
             HStack(spacing: 2) {
                 if showsModes {
-                    mode("Point", "scope", active: model.pointing, color: Flavor.mint.color)
+                    mode("Point", "scope", active: model.pointing)
                         .help("Find text in visible windows (\(Config.pointLabel))")
                 }
                 Spacer(minLength: 0)
@@ -153,20 +152,13 @@ struct NotchRoot: View {
         }
     }
 
-    /// The app's flavour once there is an idea to take it from; ink before that.
-    private var flavor: Flavor? {
-        guard let title = model.ideaTitle, model.phase == .working || model.phase == .showing else { return nil }
-        return Flavor.of(title)
-    }
-
     /// What Ori is doing: reading your screen, folding the app, pleased with it, or stuck.
     private var oriMood: OriMood {
         switch model.account {
-        case .checking: return .idle
-        case .unreachable, .signedOut: return .still
+        case .checking, .unreachable, .signedOut: return .still
         case .signedIn:
             switch model.phase {
-            case .asking: return model.readingScreen ? .reading : .idle
+            case .asking: return model.readingScreen ? .reading : .still
             case .working: return .folding
             case .failed: return .stuck
             case .showing: return model.changing ? .folding : .done
@@ -189,14 +181,17 @@ struct NotchRoot: View {
         case .checking:
             Placeholder()
         case .unreachable(let why):
-            Message(text: "Can't reach Origami at \(Config.origin.absoluteString). \(why)", button: ("Try again", actions.reload))
+            Message(symbol: "wifi.slash", title: "Can’t connect to Origami", text: why,
+                    button: ("Try Again", actions.reload), secondary: model.canPoint ? ("Use Point Offline", actions.togglePoint) : nil)
         case .signedOut:
-            Message(text: "Sign in to make apps from what's on your screen. It's the same account as the Origami site.", button: ("Sign in with Google", actions.signIn))
+            Message(symbol: "person.crop.circle", title: "Sign in to make apps",
+                    text: "Use your Origami account to save apps and open them on the web.",
+                    button: ("Sign in with Google", actions.signIn), secondary: ("Use Point Offline", actions.togglePoint))
         case .signedIn:
             switch model.phase {
             case .asking: AskView(model: model, selectOnScreen: actions.selectOnScreen)
             case .working: WorkingView(model: model)
-            case .failed(let why): Message(text: why, button: ("Try again", model.make), secondary: ("Change what's used", { model.phase = .asking }))
+            case .failed(let why): Message(symbol: "exclamationmark.triangle", title: "Couldn’t make this app", text: why, button: ("Try Again", model.make), secondary: ("Change what's used", { model.phase = .asking }))
             case .showing: ShowingFrame(model: model)
             }
         }
@@ -235,45 +230,36 @@ private struct Placeholder: View {
 }
 
 private struct Message: View {
+    let symbol: String
+    let title: String
     let text: String
     let button: (String, () -> Void)
     var secondary: (String, () -> Void)?
 
     var body: some View {
-        HStack(spacing: 20) {
-            PaperStack(flavor: .lavender, mood: .still)
-            VStack(alignment: .leading, spacing: 12) {
-                Text(text).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol).font(.system(size: 24))
+                .foregroundStyle(.secondary).frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.title3)
+                Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button(button.0, action: button.1).buttonStyle(.borderedProminent).tint(.white.opacity(0.9)).foregroundStyle(.black)
-                    if let secondary { Button(secondary.0, action: secondary.1).buttonStyle(.bordered) }
-                }
-                .controlSize(.regular)
-                Text("Point works offline. Press ⌃⌥F to find text on your Mac.").font(.system(size: 11)).foregroundStyle(Flavor.mint.color)
+                    Spacer()
+                    if let secondary { Button(secondary.0, action: secondary.1) }
+                    Button(button.0, action: button.1).buttonStyle(.borderedProminent)
+                }.padding(.top, 9)
             }
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
-        .padding(.horizontal, 14).padding(.bottom, 16)
+        }
+        .padding(16).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 12).padding(.bottom, 12)
     }
 }
 
-private struct PaperStack: View {
-    let flavor: Flavor
-    let mood: OriMood
-    var body: some View {
-        ZStack {
-            Ori(flavor: .peach, mood: .still, size: 43).rotationEffect(.degrees(-19)).offset(x: -7, y: -2)
-            Ori(flavor: flavor == .mint ? .lavender : .mint, mood: .still, size: 44).rotationEffect(.degrees(-4)).offset(y: -3)
-            Ori(flavor: flavor, mood: mood, size: 45).rotationEffect(.degrees(10)).offset(x: 6, y: 3)
-        }.frame(width: 61, height: 56).accessibilityHidden(true)
-    }
-}
-
-private struct Desk: ViewModifier {
-    let color: Color
+private struct InputSurface: ViewModifier {
     func body(content: Content) -> some View {
-        content.padding(.horizontal, 16).frame(height: 88)
-            .background(RoundedRectangle(cornerRadius: 18).fill(color.opacity(0.13)))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(color.opacity(0.20)))
+        content.padding(.horizontal, 14).frame(height: 56)
+            .background(.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.09)))
     }
 }
 
@@ -282,29 +268,28 @@ private struct PointView: View {
     let search: WindowSearch
     let actions: NotchActions
     @FocusState private var focused: Bool
-    private let tint = Flavor.mint.color
+    private let tint = Color(nsColor: .systemBlue)
 
     var body: some View {
         let matches = search.matches
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 15) {
-                PaperStack(flavor: .mint, mood: search.loading ? .reading : .idle)
-                VStack(alignment: .leading, spacing: 6) {
-                    TextField("Find text on screen", text: Binding(get: { model.point?.query ?? "" }, set: { model.point?.query = $0 }))
-                        .textFieldStyle(.plain).font(.system(size: 20)).focused($focused)
-                        .onSubmit { if let first = matches.first { actions.find(first) } }
-                    Label(search.loading ? "Reading visible windows…" : "Only on this Mac  ·  \(search.windows.count) windows", systemImage: "lock")
-                        .font(.system(size: 12)).foregroundStyle(tint)
+            HStack(spacing: 11) {
+                Image(systemName: "magnifyingglass").font(.system(size: 19)).foregroundStyle(.secondary)
+                TextField("Find on screen", text: Binding(get: { model.point?.query ?? "" }, set: { model.point?.query = $0 }))
+                    .textFieldStyle(.plain).font(.system(size: 20)).focused($focused)
+                    .onSubmit { if let first = matches.first { actions.find(first) } }
+                if search.loading {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button(action: actions.refreshPoint) {
+                        Image(systemName: "arrow.clockwise").frame(width: 24, height: 24)
+                    }.buttonStyle(.borderless).help("Read windows again")
                 }
-                Button(action: actions.refreshPoint) {
-                    Image(systemName: "arrow.clockwise").frame(width: 34, height: 34)
-                        .background(Circle().fill(tint.opacity(0.15))).foregroundStyle(tint)
-                }.buttonStyle(PressStyle()).disabled(search.loading).help("Read windows again")
-            }.modifier(Desk(color: tint))
+            }.modifier(InputSurface())
             if let problem = search.problem {
                 Text(problem).fixedSize(horizontal: false, vertical: true)
             } else if search.loading {
-                ProgressView().controlSize(.small)
+                Text("Reading visible windows…").foregroundStyle(.secondary)
             } else if search.windows.isEmpty {
                 Text("No readable windows. Open a document and refresh.")
             } else if search.query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 {
@@ -330,8 +315,10 @@ private struct PointView: View {
                         .background(.white.opacity(match.id == matches.first?.id ? 0.10 : 0.045), in: RoundedRectangle(cornerRadius: 12))
                 }.buttonStyle(PressStyle()).help("Bring forward and highlight")
             }
+            Divider()
+            Label("On this Mac only", systemImage: "lock").font(.caption).foregroundStyle(.secondary)
         }
-        .font(.system(size: 12)).padding(.horizontal, 16).padding(.bottom, 18)
+        .font(.system(size: 12)).padding(.horizontal, 14).padding(.bottom, 14)
         .onAppear { focused = true }
     }
 }
@@ -342,13 +329,13 @@ private struct AskView: View {
     @ObservedObject var model: NotchModel
     let selectOnScreen: () -> Void
     @FocusState private var focused: Bool
-    private let tint = Flavor.lavender.color
+    private let tint = Color(nsColor: .systemBlue)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.adding {
                 HStack(spacing: 10) {
-                    Ori(flavor: model.ideaTitle.map(Flavor.of), mood: model.changing ? .reading : .still, size: 30)
+                    Ori(mood: model.changing ? .reading : .still, size: 24)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(model.ideaTitle ?? "Current app").font(.system(size: 15)).lineLimit(1)
                         Text(model.changing ? model.stage ?? "Adding…" : "Add new items and keep your settings")
@@ -357,7 +344,7 @@ private struct AskView: View {
                     Spacer()
                     Button("Cancel", action: model.cancelAdding).disabled(model.changing)
                     Button("Add \(model.included.count)", action: model.make)
-                        .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
+                        .buttonStyle(.borderedProminent)
                         .disabled(!model.canMake)
                 }
                 .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.07)))
@@ -369,27 +356,23 @@ private struct AskView: View {
                         Button("Back", action: model.dismissQuestion).buttonStyle(.borderless).foregroundStyle(tint)
                     }.padding(.horizontal, 5)
                 }
-                HStack(spacing: 14) {
-                    PaperStack(flavor: .lavender, mood: model.readingScreen ? .reading : .idle)
-                    VStack(alignment: .leading, spacing: 6) {
-                        TextField(model.question == nil ? "What should I make?" : "Your answer", text: $model.goal)
-                            .textFieldStyle(.plain).font(.system(size: 20)).focused($focused).onSubmit(model.make)
-                        HStack(spacing: 6) {
-                            if model.talk == .listening { LevelMeter(level: model.level) }
-                            else { Image(systemName: "waveform") }
-                            Text(model.talk == .idle ? "Hold \(Config.talkLabel) to speak" : model.talk == .listening ? "Listening…" : "Transcribing…")
-                            if model.goal.isEmpty && model.question == nil && model.canMake {
-                                Text(model.fragment == nil ? "·  ↵  Choose for me" : "·  ↵  Add context")
-                            }
-                        }.font(.system(size: 12)).foregroundStyle(tint)
+                HStack(spacing: 11) {
+                    if model.talk == .listening {
+                        LevelMeter(level: model.level)
+                    } else {
+                        Image(systemName: "sparkles").font(.system(size: 19)).foregroundStyle(.secondary)
                     }
+                    TextField(model.question == nil ? "What would you like to make?" : "Your answer", text: $model.goal)
+                        .textFieldStyle(.plain).font(.system(size: 20)).focused($focused).onSubmit(model.make)
                     Button(action: model.make) {
-                        Image(systemName: "arrow.up").font(.system(size: 19)).frame(width: 38, height: 38)
-                            .background(Circle().fill(model.canMake ? tint : tint.opacity(0.18)))
-                            .foregroundStyle(model.canMake ? Color.black : tint)
-                    }.buttonStyle(PressStyle()).disabled(!model.canMake || model.talk != .idle)
-                        .help(model.included.isEmpty ? "Choose a source first" : "Continue (Return)")
-                }.modifier(Desk(color: tint))
+                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, model.canMake ? tint : Color.secondary.opacity(0.4))
+                    }
+                    .buttonStyle(.plain).disabled(!model.canMake)
+                    .accessibilityLabel("Continue")
+                    .help(model.included.isEmpty ? "Choose a source first" : "Continue (Return)")
+                }.modifier(InputSurface())
                 if !model.choices.isEmpty {
                     Flow {
                         ForEach(model.choices, id: \.self) { choice in
@@ -397,23 +380,26 @@ private struct AskView: View {
                                 .buttonStyle(.bordered).disabled(!model.canMake)
                         }
                     }
-                } else if model.question == nil && model.talk == .idle {
-                    HStack(spacing: 8) {
-                        hint("Compare", "slider.horizontal.3", .blueberry, "Compare options by the differences that matter. Let me adjust priorities.")
-                        hint("Plan", "calendar", .peach, "Make a schedule with adjustable times and a checklist.")
-                        hint("Track", "checklist", .mint, "Track status, notes and next steps for each item.")
-                        hint("Study", "rectangle.stack", .strawberry, "Quiz me with flashcards. Let me retry missed questions.")
-                    }
                 }
             }
             if model.readingScreen {
-                HStack(spacing: 6) {
-                    Ori(mood: .reading, size: 14)
-                    Text("Reading your screen").font(.system(size: 11)).foregroundStyle(.secondary)
+                VStack(spacing: 6) {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("Reading your screen…").foregroundStyle(.secondary)
+                    }.frame(height: 24)
+                    VStack(spacing: 0) {
+                        ForEach(0..<min(4, model.sources.isEmpty ? 4 : model.sources.count), id: \.self) { _ in
+                            HStack {
+                                RoundedRectangle(cornerRadius: 5).fill(.white.opacity(0.12)).frame(width: 20, height: 20)
+                                RoundedRectangle(cornerRadius: 4).fill(.white.opacity(0.08)).frame(width: 160, height: 10)
+                                Spacer()
+                            }.frame(height: 35)
+                        }
+                    }.padding(.horizontal, 10)
                 }
             } else {
-                Chips(model: model, selectOnScreen: selectOnScreen)
-                    .disabled(model.changing).transition(.opacity)
+                SourceList(model: model, selectOnScreen: selectOnScreen).disabled(model.changing)
                 if !model.included.isEmpty {
                     if model.reviewing {
                         ScrollView {
@@ -443,6 +429,27 @@ private struct AskView: View {
                     }
                 }
             }
+            if !model.adding {
+                Divider()
+                HStack(spacing: 10) {
+                    if model.question == nil && model.talk == .idle {
+                        Menu {
+                            hint("Compare", "slider.horizontal.3", "Compare options by the differences that matter. Let me adjust priorities.")
+                            hint("Plan", "calendar", "Make a schedule with adjustable times and a checklist.")
+                            hint("Track", "checklist", "Track status, notes and next steps for each item.")
+                            hint("Study", "rectangle.stack", "Quiz me with flashcards. Let me retry missed questions.")
+                        } label: {
+                            Label("Suggestions", systemImage: "lightbulb")
+                        }.menuStyle(.borderlessButton).fixedSize()
+                    }
+                    Spacer()
+                    Label(model.talk == .idle ? "Hold \(Config.talkLabel) to speak" : model.talk == .listening ? "Listening…" : "Transcribing…", systemImage: "waveform")
+                    if model.goal.isEmpty && model.question == nil && model.canMake {
+                        Divider().frame(height: 12)
+                        Text(model.fragment == nil ? "Choose for me  ↵" : "Add context  ↵")
+                    }
+                }.font(.system(size: 12)).foregroundStyle(.secondary).frame(height: 18)
+            }
             if let notice = model.notice {
                 Text(notice).font(.system(size: 12)).foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76))
             }
@@ -456,83 +463,82 @@ private struct AskView: View {
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 14)
-        .animation(Motion.contentIn, value: model.readingScreen)
-        .animation(Motion.contentIn, value: model.talk)
         .onAppear { focused = !model.adding }
         .onChange(of: model.question) { focused = true }
     }
 
-    private func hint(_ name: String, _ icon: String, _ flavor: Flavor, _ request: String) -> some View {
-        Button { model.goal = request; focused = true } label: {
-            Label(name, systemImage: icon).font(.system(size: 12))
-                .frame(maxWidth: .infinity).frame(height: 32)
-                .foregroundStyle(flavor.color)
-                .background(flavor.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-        }.buttonStyle(PressStyle()).help(request)
+    private func hint(_ name: String, _ icon: String, _ request: String) -> some View {
+        Button { model.goal = request; focused = true } label: { Label(name, systemImage: icon) }
     }
 }
 
-private struct Chips: View {
+private struct SourceList: View {
     @ObservedObject var model: NotchModel
     let selectOnScreen: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 14) {
-                Text(model.included.isEmpty ? "Choose sources" : "\(model.included.count) selected")
+                Text(model.included.isEmpty ? "Choose sources" : "Sources · \(model.included.count) selected")
                     .foregroundStyle(.secondary)
                 Spacer()
                 if !model.included.isEmpty {
                     Button { model.reviewing.toggle() } label: {
-                        Label(model.reviewing ? "Hide preview" : "Review before sending", systemImage: "eye")
-                    }.buttonStyle(PressStyle())
+                        Label(model.reviewing ? "Hide Preview" : "Review", systemImage: "eye")
+                    }.help("Review what will be sent")
                 }
                 Button(action: selectOnScreen) {
                     Label("Capture  \(Config.selectShortcutLabel)", systemImage: "viewfinder")
-                        .foregroundStyle(Flavor.lemon.color)
-                }.buttonStyle(PressStyle()).help("Drag around part of the screen")
-            }.font(.system(size: 12)).padding(.top, 4)
+                }.help("Drag around part of the screen")
+            }
+            .buttonStyle(.borderless).font(.system(size: 12)).frame(height: 24).padding(.horizontal, 4)
             if !model.sources.isEmpty {
-                let grid = LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3), spacing: 6) {
-                    ForEach(model.sources) { s in
-                        Chip(source: s, used: s.included) { model.toggle(s.id) }
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(model.sources) { source in
+                            SourceRow(source: source) { model.toggle(source.id) }
+                        }
                     }
                 }
-                if model.sources.count > 6 { ScrollView { grid }.frame(height: 78) }
-                else { grid }
+                .frame(height: min(4, CGFloat(model.sources.count)) * 35)
+                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
     }
 }
 
-private struct Chip: View {
+private struct SourceRow: View {
     let source: NotchModel.Source
-    let used: Bool
     let toggle: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 5) {
+            HStack(spacing: 9) {
                 if case .shot(let shot) = source.kind {
-                    Image(nsImage: NSImage(cgImage: shot.image, size: .zero)).resizable().aspectRatio(contentMode: .fill)
-                        .frame(width: 18, height: 14).clipShape(RoundedRectangle(cornerRadius: 3))
+                    Image(nsImage: NSImage(cgImage: shot.image, size: .zero)).resizable().scaledToFill()
+                        .frame(width: 20, height: 18).clipShape(RoundedRectangle(cornerRadius: 4))
                 } else if let icon = source.icon {
-                    Image(nsImage: icon).resizable().frame(width: 18, height: 18)
+                    Image(nsImage: icon).resizable().frame(width: 20, height: 20)
                 } else {
-                    Image(systemName: source.symbol).font(.system(size: 10))
+                    Image(systemName: source.symbol).frame(width: 20)
                 }
-                Text(source.title).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: used ? "checkmark.circle.fill" : "plus").font(.system(size: 12)).foregroundStyle(used ? Flavor.mint.color : Color.white.opacity(0.48))
+                Text(source.title).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(source.app).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Image(systemName: source.included ? "checkmark.circle.fill" : "circle")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(source.included ? Color.white : Color.secondary.opacity(0.6), Color(nsColor: .systemBlue))
+                    .font(.system(size: 16)).frame(width: 18)
             }
-            .font(.system(size: 11))
-            .padding(.horizontal, 9).frame(height: 34)
-            .background(RoundedRectangle(cornerRadius: 10).fill(used ? Flavor.mint.color.opacity(0.14) : .white.opacity(0.075)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Flavor.mint.color.opacity(used ? 0.4 : 0)))
-            .foregroundStyle(.white.opacity(used ? 1 : 0.80))
-            .contentShape(Rectangle())
+            .padding(.horizontal, 10).frame(height: 35)
+            .background(.white.opacity(hovering ? 0.09 : 0)).contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
-        .help(used ? "\(source.app) · \(source.title) · Used. Click to leave it out." : "\(source.app) · \(source.title) · Click to use it too.")
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityValue(source.included ? "Selected" : "Not selected")
+        .help("\(source.app) · \(source.title)")
     }
 }
 
@@ -545,7 +551,7 @@ private struct WorkingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                PaperStack(flavor: model.ideaTitle.map(Flavor.of) ?? .lavender, mood: .folding)
+                Ori(mood: .folding, size: 24)
                 Text(model.ideaTitle ?? "Choosing what to make")
                     .font(.system(size: 15))
                     .contentTransition(.opacity)
