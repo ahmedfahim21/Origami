@@ -7,6 +7,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ORIGAMI_URL="${ORIGAMI_URL:-http://127.0.0.1:4747}"
+ORIGAMI_VERSION="${ORIGAMI_VERSION:-0.2.0}"
+ORIGAMI_BUILD="${ORIGAMI_BUILD:-2}"
+if ! [[ "$ORIGAMI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$ORIGAMI_BUILD" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Expected a numeric major.minor.patch and a positive build number." >&2
+  exit 1
+fi
+export ORIGAMI_VERSION ORIGAMI_BUILD
 FINAL="build/Origami.app"
 APP="build/staging/Origami.app"
 
@@ -31,8 +38,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>Origami</string>
   <key>CFBundleDisplayName</key><string>Origami</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.2.0</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>${ORIGAMI_VERSION}</string>
+  <key>CFBundleVersion</key><string>$ORIGAMI_BUILD</string>
   <key>LSMinimumSystemVersion</key><string>14.4</string>
   <key>CFBundleURLTypes</key>
   <array><dict>
@@ -51,11 +58,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSAppleEventsUsageDescription</key><string>Origami reads the tabs in your browser's front window when you ask it to make an app.</string>
   <key>NSMicrophoneUsageDescription</key><string>Origami listens while you hold Control and Option, so you can say what to make.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-  <key>OrigamiURL</key><string>${ORIGAMI_URL}</string>
+  <key>OrigamiURL</key><string></string>
 </dict>
 </plist>
 PLIST
 
+plutil -replace OrigamiURL -string "$ORIGAMI_URL" "$APP/Contents/Info.plist"
 IDENTITY="Origami Development"
 if ! security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
   if [[ -f "$FINAL/Contents/MacOS/Origami" ]] && codesign -dr- "$FINAL" 2>&1 | grep -q "certificate leaf"; then
