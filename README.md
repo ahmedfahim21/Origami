@@ -179,4 +179,4 @@ For a manual check, select two lines in Notes, press ⌃⌥W and import a checkl
 
 ### Mac preview archive
 
-Run `apps/mac/scripts/package.sh`. It builds the host and extension, unpacks the archive for signature and version checks, then writes a ZIP and SHA-256 checksum in `apps/mac/build`. GitHub Actions workflows are local during development. This preview requires the matching local web server for generation and has no Apple notarization.
+Run `apps/mac/scripts/package.sh`. It builds the host and extension, unpacks the archive for signature and version checks, then writes a ZIP and SHA-256 checksum in `apps/mac/build`. GitHub Actions runs [Checks](.github/workflows/checks.yml) on pull requests and pushes to main. Download the verified ZIP and checksum from the origami-mac-preview artifact. A version tag such as `v1.2.3` also creates a [draft prerelease](.github/workflows/release.yml) for manual review. This preview requires the matching local web server for generation and has no Apple notarization.

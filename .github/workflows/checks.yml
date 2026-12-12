@@ -1,0 +1,74 @@
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @origami/web exec next typegen
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter @origami/web build --webpack
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check toolchain and packaging scripts
+        run: |
+          # OpenUIApple requires Swift 6.4. Prefer the default toolchain if supported.
+          if (( $(xcodebuild -version | awk '/^Xcode / { print int($2) }') < 27 )); then
+            for candidate in /Applications/Xcode_27*.app; do
+              if [[ -d "$candidate" ]]; then
+                export DEVELOPER_DIR="$candidate/Contents/Developer"
+                echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+                break
+              fi
+            done
+          fi
+          xcodebuild -version
+          swift --version
+          (( $(xcodebuild -version | awk '/^Xcode / { print int($2) }') >= 27 ))
+          test "$(uname -m)" = arm64
+          for file in apps/mac/scripts/*.sh; do bash -n "$file"; done
+      - run: swift test --package-path apps/mac --disable-automatic-resolution
+      - name: Build and verify host and WidgetKit extension
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            export ORIGAMI_VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          ORIGAMI_BUILD="$GITHUB_RUN_NUMBER" apps/mac/scripts/package.sh
+          git diff --exit-code -- apps/mac/Package.resolved
+      - uses: actions/upload-artifact@v7
+        with:
+          name: origami-mac-preview
+          path: |
+            apps/mac/build/Origami-*.zip
+            apps/mac/build/Origami-*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

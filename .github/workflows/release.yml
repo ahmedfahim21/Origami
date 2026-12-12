@@ -1,0 +1,34 @@
+name: Draft Mac preview
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  draft:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: origami-mac-preview
+      - name: Check the archive against the release tag
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha256sum --check "Origami-${GITHUB_REF_NAME#v}-arm64.zip.sha256"
+      - name: Create a private draft for manual review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --prerelease --title "Origami $GITHUB_REF_NAME · Mac preview" \
+            --notes "Apple silicon, macOS 14.4+. Ad hoc signature, no notarization. Start the matching local web app with pnpm dev for account and generation features." \
+            "Origami-${GITHUB_REF_NAME#v}-arm64.zip" "Origami-${GITHUB_REF_NAME#v}-arm64.zip.sha256"
