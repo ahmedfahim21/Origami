@@ -45,7 +45,7 @@ struct NotchRoot: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Image(systemName: "square.on.square.dashed").font(.system(size: 12)).foregroundStyle(.secondary)
+            Ori(flavor: flavor, mood: oriMood, size: 15)
             Text(model.phase == .showing ? (model.ideaTitle ?? "Origami") : "Origami")
                 .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
@@ -73,6 +73,27 @@ struct NotchRoot: View {
             case .working: return "working"
             case .failed: return "failed"
             case .showing: return "showing"
+            }
+        }
+    }
+
+    /// The app's flavour once there is an idea to take it from; ink before that.
+    private var flavor: Flavor? {
+        guard let title = model.ideaTitle, model.phase == .working || model.phase == .showing else { return nil }
+        return Flavor.of(title)
+    }
+
+    /// What Ori is doing: reading your screen, folding the app, pleased with it, or stuck.
+    private var oriMood: OriMood {
+        switch model.account {
+        case .checking: return .idle
+        case .unreachable, .signedOut: return .still
+        case .signedIn:
+            switch model.phase {
+            case .asking: return model.readingScreen ? .reading : .idle
+            case .working: return .folding
+            case .failed: return .stuck
+            case .showing: return model.changing ? .folding : .done
             }
         }
     }
@@ -176,7 +197,7 @@ private struct AskView: View {
 
             if model.readingScreen {
                 HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
+                    Ori(mood: .reading, size: 14)
                     Text("Reading your screen").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             } else {
@@ -268,9 +289,12 @@ private struct WorkingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(model.ideaTitle ?? "Choosing what to make")
-                .font(.system(size: 15))
-                .contentTransition(.opacity)
+            HStack(spacing: 10) {
+                Ori(flavor: model.ideaTitle.map(Flavor.of), mood: .folding, size: 30)
+                Text(model.ideaTitle ?? "Choosing what to make")
+                    .font(.system(size: 15))
+                    .contentTransition(.opacity)
+            }
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
                 Text(model.stage ?? "Starting").font(.system(size: 11)).foregroundStyle(.secondary)

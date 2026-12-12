@@ -308,3 +308,19 @@ import Testing
         #expect(Motion.closeDuration < Motion.openDuration)
     }
 }
+
+@Suite struct OriTests {
+    /// The web's flavorOf picks these (packages/core/src/ui/kit/ori.tsx); the notch must agree.
+    @Test func picksTheSameFlavourAsTheWeb() {
+        #expect(Flavor.of("Which laptop for college") == .strawberry)
+        #expect(Flavor.of("Plan 3 days in Hampi") == .lemon)
+        #expect(Flavor.of("app-123") == .lavender)
+    }
+
+    @Test func foldStartsAndEndsFlatAndPeaksOnce() {
+        #expect(Ori.foldCurve(0) == 0)
+        #expect(abs(Ori.foldCurve(1)) < 0.000_1)
+        #expect(Ori.foldCurve(0.45) == 1)
+        #expect(Ori.foldCurve(0.2) > 0 && Ori.foldCurve(0.2) < 1)
+    }
+}
