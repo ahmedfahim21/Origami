@@ -23,40 +23,11 @@ Supabase stores accounts and apps. Share links expose app data, source titles an
 
 ## Run it
 
-You need:
+Use Node 22 or newer and pnpm. Origami uses the hosted Supabase project for development and normal use. The Mac app calls the web API. Database passwords belong only in a secure prompt or secret manager.
 
-- Node 22 or newer
-- pnpm
-- Docker, for the local Supabase
-- an [Anthropic API key](https://console.anthropic.com)
-- a [Sarvam API key](https://dashboard.sarvam.ai)
-
-Run `pnpm install` first.
-
-1. Put your keys in `apps/web/.env` (see `apps/web/.env.example`). Use the local Supabase values that `supabase start` prints, or your hosted project's:
-
-   ```
-   ANTHROPIC_API_KEY=your-key
-   SARVAM_API_KEY=your-key
-   NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
-   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-   ```
-
-2. Start Supabase, which also applies the schema in `supabase/migrations`:
-
-   ```bash
-   pnpm exec supabase start
-   ```
-
-3. Start the web app:
-
-   ```bash
-   pnpm dev
-   ```
-
-4. Open http://127.0.0.1:4747, sign in with Google, and say what you want to do.
-
-Sign-in is Google only. For the local Supabase, make an OAuth client (type Web) in Google Cloud with the redirect URI `http://127.0.0.1:54321/auth/v1/callback`. Export its ID and secret as `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` before `supabase start`.
+1. Run `pnpm install`.
+2. Configure `apps/web/.env` using `apps/web/.env.example`. Set the hosted project URL and publishable key, plus the server-side [Anthropic](https://console.anthropic.com) and [Sarvam](https://dashboard.sarvam.ai) API keys.
+3. Run `pnpm dev`. Open http://127.0.0.1:4747 and sign in with Google.
 
 ### The Mac notch app
 
@@ -83,13 +54,7 @@ A menu bar app that opens from the notch. Press ⌃⌥Space in any app, say what
 pnpm test && pnpm typecheck
 ```
 
-The data routes have their own tests, which run against the local Supabase:
-
-```bash
-pnpm --filter @origami/web test:db
-```
-
-They cover tokens, row level security, sharing and limits.
+The optional database fixture suites create test accounts and schema objects. Keep them isolated from the hosted project.
 
 Run `swift test --package-path apps/mac` for the native suite and `pnpm build` for production. If Turbopack cannot start its local worker, use `pnpm --filter @origami/web build --webpack`.
 
