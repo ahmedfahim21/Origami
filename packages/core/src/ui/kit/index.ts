@@ -20,4 +20,5 @@ export { cn } from "cn";
 export { SiteIcon } from "./site-icon";
 export { EmberGlow } from "./ember-glow";
 export { OrigamiMark } from "./origami-mark";
+export { FLAVORS, type Flavor, flavorOf, Ori, type OriMood } from "./ori";
 export { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./dialog";

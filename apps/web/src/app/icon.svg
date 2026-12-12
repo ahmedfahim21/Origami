@@ -1,12 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <g stroke-linejoin="round" stroke-width="1.2">
-    <path d="M16 16 L16 3 L4.5 4.5 Z" fill="#FFB88A" stroke="#FFB88A"/>
-    <path d="M16 16 L29 16 L27.5 4.5 Z" fill="#F0601F" stroke="#F0601F"/>
-    <path d="M16 16 L16 29 L27.5 27.5 Z" fill="#FFB88A" stroke="#FFB88A"/>
-    <path d="M16 16 L3 16 L4.5 27.5 Z" fill="#F0601F" stroke="#F0601F"/>
-    <path d="M16 16 L16 3 L10 9.5 Z" fill="#FF9455" stroke="#FF9455"/>
-    <path d="M16 16 L29 16 L22.5 10 Z" fill="#C8430F" stroke="#C8430F"/>
-    <path d="M16 16 L16 29 L22 22.5 Z" fill="#FF9455" stroke="#FF9455"/>
-    <path d="M16 16 L3 16 L9.5 22 Z" fill="#C8430F" stroke="#C8430F"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <style>
+    .sheet { fill: #0a0a0a } .flap { fill: #6e6e73 } .eye { fill: #fff }
+    @media (prefers-color-scheme: dark) { .sheet { fill: #f5f5f7 } .flap { fill: #a1a1a6 } .eye { fill: #0a0a0a } }
+  </style>
+  <path class="sheet" d="M30 6 H66 L94 34 V70 Q94 94 70 94 H30 Q6 94 6 70 V30 Q6 6 30 6 Z"/>
+  <path class="flap" d="M66 6 V28 Q66 34 72 34 H94 Z"/>
+  <ellipse class="eye" cx="38" cy="56" rx="6" ry="8.5"/>
+  <ellipse class="eye" cx="62" cy="56" rx="6" ry="8.5"/>
 </svg>

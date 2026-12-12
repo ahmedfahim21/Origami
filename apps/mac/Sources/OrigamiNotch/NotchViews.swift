@@ -184,7 +184,7 @@ private struct AskView: View {
                     .transition(.opacity)
             }
             ForEach(model.problems, id: \.self) { problem in
-                Label(problem, systemImage: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(.orange.opacity(0.9))
+                Label(problem, systemImage: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -284,7 +284,7 @@ private struct WorkingView: View {
                             case .waiting: Image(systemName: "circle").foregroundStyle(.tertiary)
                             case .reading: ProgressView().controlSize(.mini)
                             case .done: Image(systemName: "checkmark").foregroundStyle(.green)
-                            case .failed: Image(systemName: "xmark").foregroundStyle(.orange)
+                            case .failed: Image(systemName: "xmark").foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76))
                             }
                         }
                         .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.9)))
@@ -319,7 +319,7 @@ private struct ShowingFrame: View {
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 4) {
                 if let notice = model.notice {
-                    Text(notice).font(.system(size: 11)).foregroundStyle(.orange).lineLimit(2)
+                    Text(notice).font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76)).lineLimit(2)
                 }
                 HStack(spacing: 8) {
                     TextField(placeholder, text: $model.change)
