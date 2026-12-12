@@ -1,5 +1,7 @@
 import { API_URL, type AppData, type AskEvent, type ComposeEvent, type FoundItem, type FoundPages, type Idea, type TabDoc, type Turn } from "@origami/core";
 
+import { getAbout } from "./about";
+
 /** Origami's server. Only extension pages and the background can call it: it checks the extension's origin. */
 
 async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
@@ -34,7 +36,7 @@ export async function findPages(goal: string, earlier: string[] = []): Promise<F
 }
 
 export async function fetchIdeas(tabs: TabDoc[], goal?: string): Promise<Idea[]> {
-  return ((await (await post("ideas", { tabs, goal })).json()) as { ideas: Idea[] }).ideas;
+  return ((await (await post("ideas", { tabs, goal, about: (await getAbout()) || undefined })).json()) as { ideas: Idea[] }).ideas;
 }
 
 export async function extract(tab: TabDoc, idea: Idea): Promise<FoundItem[]> {
@@ -42,11 +44,11 @@ export async function extract(tab: TabDoc, idea: Idea): Promise<FoundItem[]> {
 }
 
 export async function* compose(data: AppData): AsyncGenerator<ComposeEvent> {
-  yield* lines<ComposeEvent>(await post("compose", { data }));
+  yield* lines<ComposeEvent>(await post("compose", { data, about: (await getAbout()) || undefined }));
 }
 
 export async function* refine(data: AppData, program: string, request: string): AsyncGenerator<ComposeEvent> {
-  yield* lines<ComposeEvent>(await post("refine", { data, program, request }));
+  yield* lines<ComposeEvent>(await post("refine", { data, program, request, about: (await getAbout()) || undefined }));
 }
 
 export async function* ask(question: { page: TabDoc; selection?: string; question: string; history: Turn[] }, signal?: AbortSignal): AsyncGenerator<AskEvent> {

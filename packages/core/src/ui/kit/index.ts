@@ -20,3 +20,4 @@ export { cn } from "cn";
 export { favicon, SiteIcon } from "./site-icon";
 export { EmberGlow } from "./ember-glow";
 export { OrigamiMark } from "./origami-mark";
+export { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./dialog";

@@ -27,9 +27,9 @@ const REASONING_TOKENS = 8192;
 const roomFor = (model: ModelSpec, tokens: number) => (model.alwaysReasons ? tokens + REASONING_TOKENS : tokens);
 
 /** Claude chooses what to build: GLM and Sarvam's own model usually offered one idea, and odd ones for trips. */
-export async function suggestIdeas(tabs: TabDoc[], opts: { ask?: typeof claudeJson; goal?: string } = {}): Promise<Idea[]> {
-  const { ask = claudeJson, goal } = opts;
-  const [system, user] = ideasMessages(tabs, goal);
+export async function suggestIdeas(tabs: TabDoc[], opts: { ask?: typeof claudeJson; goal?: string; about?: string } = {}): Promise<Idea[]> {
+  const { ask = claudeJson, goal, about } = opts;
+  const [system, user] = ideasMessages(tabs, goal, about);
   return parseIdeas(await ask({ system: system!.content, user: user!.content, schema: ideasSchema, maxTokens: IDEAS_TOKENS, effort: "low", tag: "ideas" }));
 }
 
@@ -69,6 +69,8 @@ export type ComposeEvent =
 interface ComposeOptions extends RequestOptions {
   deps?: Deps;
   model?: ModelSpec;
+  /** What the person has said about themselves; see aboutThem. */
+  about?: string;
 }
 
 /**
@@ -79,7 +81,7 @@ async function* writeApp(
   data: AppData,
   messages: ChatMessage[],
   finish: (written: string) => string,
-  { deps = live, model = MODELS[ROLES.compose], ...request }: ComposeOptions,
+  { deps = live, model = MODELS[ROLES.compose], about, ...request }: ComposeOptions,
 ): AsyncGenerator<ComposeEvent> {
   const call = (m: ChatMessage[], tag: string) => deps.chatStream({ model, messages: m, maxTokens: roomFor(model, COMPOSE_TOKENS) }, { tag, ...request });
   try {
@@ -94,7 +96,7 @@ async function* writeApp(
 
     yield { type: "repairing", problems };
     let again = "";
-    for await (const delta of call(repairMessages(data, program, problems), "repair")) again += delta;
+    for await (const delta of call(repairMessages(data, program, problems, about), "repair")) again += delta;
     program = stripFences(again);
     const left = checkApp(program, data);
     if (left.length > 0) return yield { type: "error", message: `The app came back broken: ${left.slice(0, 3).join(" ")}` };
@@ -106,10 +108,10 @@ async function* writeApp(
 }
 
 export function composeApp(data: AppData, opts: ComposeOptions = {}): AsyncGenerator<ComposeEvent> {
-  return writeApp(data, composeMessages(data), (written) => written, opts);
+  return writeApp(data, composeMessages(data, opts.about), (written) => written, opts);
 }
 
 /** Change an existing app. Only the statements the model rewrites change; the rest stay as they were. */
 export function refineApp(data: AppData, program: string, request: string, opts: ComposeOptions = {}): AsyncGenerator<ComposeEvent> {
-  return writeApp(data, refineMessages(data, program, request), (patch) => mergeStatements(program, patch), opts);
+  return writeApp(data, refineMessages(data, program, request, opts.about), (patch) => mergeStatements(program, patch), opts);
 }

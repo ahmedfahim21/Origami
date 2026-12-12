@@ -15,6 +15,11 @@ import {
   cn,
   DropdownMenu,
   DropdownMenuContent,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -25,17 +30,19 @@ import {
   SiteIcon,
   Skeleton,
   type Source,
+  Textarea,
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@origami/core/ui";
-import { BookOpen, ChevronDown, ExternalLink, LayoutPanelLeft, ListChecks, LoaderCircle, PanelRight, Plus, RotateCw, Scale, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, ChevronDown, ExternalLink, LayoutPanelLeft, ListChecks, LoaderCircle, PanelRight, Plus, RotateCw, Scale, Sparkles, Trash2, UserRound, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 
+import { ABOUT_MAX, getAbout, setAbout } from "../../lib/about";
 import { fetchIdeas, findPages } from "../../lib/api";
 import { highlightFrame, readFrame } from "../../lib/frames";
 import { GenTab } from "../../lib/gentab";
@@ -70,6 +77,76 @@ function useWorkspaces() {
     return () => browser.storage.local.onChanged.removeListener(update);
   }, []);
   return list;
+}
+
+/** What Origami should keep in mind about you: shapes which apps are suggested and how they're laid out. Kept only in this browser. */
+function AboutYou() {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saved, setSaved] = useState("");
+  useEffect(() => {
+    void getAbout().then(setSaved);
+  }, []);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) setDraft(saved);
+      }}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button size="icon-sm" variant="ghost" aria-label="About you" aria-pressed={saved !== ""} onClick={() => setOpen(true)} className={cn(saved && "text-brand")}>
+            <UserRound />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{saved ? "What Origami knows about you" : "Tell Origami about you"}</TooltipContent>
+      </Tooltip>
+      <DialogContent>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = (draft ?? "").trim().slice(0, ABOUT_MAX);
+            void setAbout(text).then(() => {
+              setSaved(text);
+              setOpen(false);
+            });
+          }}
+        >
+          <div className="space-y-1.5">
+            <DialogTitle>About you</DialogTitle>
+            <DialogDescription>Anything Origami should keep in mind when it suggests and builds apps. It stays in this browser and is sent only with your requests.</DialogDescription>
+          </div>
+          <Textarea
+            autoFocus
+            rows={4}
+            maxLength={ABOUT_MAX}
+            value={draft ?? ""}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Vegetarian. Based in Bengaluru, no car. I care more about battery life than price."
+            aria-label="About you"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {(draft ?? "").length} / {ABOUT_MAX}
+            </span>
+            <span className="flex gap-2">
+              <DialogClose asChild>
+                <Button type="button" variant="ghost">
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button type="submit" disabled={(draft ?? "").trim() === saved}>
+                Save
+              </Button>
+            </span>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 /** Which task you're in, and every other one: the answer to "where am I?". */
@@ -599,16 +676,19 @@ function Workspaces() {
               ))}
             </nav>
           )}
-          {ws && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button size="icon-sm" variant="ghost" className="ml-auto" aria-label={shelf ? "Hide pages" : "Show pages"} aria-pressed={shelf} onClick={() => setShelf((s) => !s)}>
-                  <PanelRight />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{shelf ? "Hide pages" : "Show pages"}</TooltipContent>
-            </Tooltip>
-          )}
+          <div className="ml-auto flex items-center gap-0.5">
+            <AboutYou />
+            {ws && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button size="icon-sm" variant="ghost" aria-label={shelf ? "Hide pages" : "Show pages"} aria-pressed={shelf} onClick={() => setShelf((s) => !s)}>
+                    <PanelRight />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{shelf ? "Hide pages" : "Show pages"}</TooltipContent>
+              </Tooltip>
+            )}
+          </div>
         </header>
 
         {/* Clips the reading sheet, which waits just off the right edge while it's closed. */}

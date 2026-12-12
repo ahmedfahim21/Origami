@@ -58,9 +58,12 @@ const appData = z.object({
   items: z.array(item).min(1).max(96),
 }) satisfies z.ZodType<AppData>;
 
-export const ideasRequest = z.object({ tabs: z.array(tabDoc).min(1).max(12), goal: text(500).optional() });
+/** What the person has said about themselves, kept in their browser and sent with each request that shapes an app. */
+const about = text(500).optional();
+
+export const ideasRequest = z.object({ tabs: z.array(tabDoc).min(1).max(12), goal: text(500).optional(), about });
 export const extractRequest = z.object({ tab: tabDoc, idea });
-export const composeRequest = z.object({ data: appData });
+export const composeRequest = z.object({ data: appData, about });
 
 export const findRequest = z.object({ goal: text(500).min(3), earlier: z.array(text(500)).max(10).optional() });
 export const askRequest = z.object({
@@ -69,4 +72,4 @@ export const askRequest = z.object({
   question: text(1000).min(1),
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: text(4000) })).max(16).optional(),
 });
-export const refineRequest = z.object({ data: appData, program: text(30_000).min(1), request: text(2000).min(1) });
+export const refineRequest = z.object({ data: appData, program: text(30_000).min(1), request: text(2000).min(1), about });

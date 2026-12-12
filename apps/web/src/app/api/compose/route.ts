@@ -4,5 +4,5 @@ import { handle, preflight } from "@/lib/handle";
 import { lines } from "@/lib/stream";
 
 /** The app itself, as one ComposeEvent per line. Failures part-way arrive as an "error" event. */
-export const POST = handle(composeRequest, async ({ data }) => lines(composeApp(data)));
+export const POST = handle(composeRequest, async ({ data, about }) => lines(composeApp(data, { about })));
 export const OPTIONS = preflight;

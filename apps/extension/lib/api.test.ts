@@ -1,7 +1,10 @@
 import type { AppData, ComposeEvent, Idea, TabDoc } from "@origami/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getAbout } from "./about";
 import { ask, compose, extract, fetchIdeas, findPages, refine } from "./api";
+
+vi.mock("./about", () => ({ getAbout: vi.fn(async () => "") }));
 
 const idea: Idea = { kind: "decide", title: "T", pitch: "P", item: "laptop", fields: [] };
 const doc: TabDoc = { id: "t1", url: "https://a.test/", title: "A", blocks: [] };
@@ -22,6 +25,19 @@ describe("the server's API", () => {
     expect(url).toBe("http://127.0.0.1:4747/api/ideas");
     expect(init).toMatchObject({ method: "POST", headers: { "content-type": "application/json" } });
     expect(JSON.parse(String(init!.body))).toEqual({ tabs: [doc], goal: "cheap" });
+  });
+  it("sends what the person said about themselves with ideas, composing and changing, and nothing when they said nothing", async () => {
+    vi.mocked(getAbout).mockResolvedValue("Vegetarian, in Pune.");
+    fetchMock.mockResolvedValue(json({ ideas: [] }));
+    await fetchIdeas([doc]);
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual({ tabs: [doc], about: "Vegetarian, in Pune." });
+    fetchMock.mockResolvedValue(new Response(`${JSON.stringify({ type: "done", program: "p", repaired: false })}\n`));
+    for await (const _ of compose({ idea, tabs: [], items: [] })) void _;
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]!.body)).about).toBe("Vegetarian, in Pune.");
+    fetchMock.mockResolvedValue(new Response(`${JSON.stringify({ type: "done", program: "p", repaired: false })}\n`));
+    for await (const _ of refine({ idea, tabs: [], items: [] }, "p", "r")) void _;
+    expect(JSON.parse(String(fetchMock.mock.calls[2]![1]!.body)).about).toBe("Vegetarian, in Pune.");
+    vi.mocked(getAbout).mockResolvedValue("");
   });
   it("asks for a tab's facts", async () => {
     const items = [{ tabId: "t1", name: "Air", facts: {} }];

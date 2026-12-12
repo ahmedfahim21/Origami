@@ -152,6 +152,15 @@ describe("POST /api/ideas", () => {
     expect(body.messages[0]!.content).toContain("Price ₹99,900");
     expect(body.messages[0]!.content).toContain("the cheapest");
   });
+  it("passes on what the person said about themselves, and leaves it out when they said nothing", async () => {
+    sarvam.mockResolvedValue(claudeJsonReply({ ideas: [idea] }));
+    await ideas.POST(post("ideas", { tabs: [tab], about: "I travel light and work remotely." }));
+    expect(sent().messages[0]!.content).toContain("About this person, in their own words.");
+    expect(sent().messages[0]!.content).toContain("I travel light and work remotely.");
+    await ideas.POST(post("ideas", { tabs: [tab] }));
+    expect(sent(1).messages[0]!.content).not.toContain("About this person");
+    expect((await ideas.POST(post("ideas", { tabs: [tab], about: "x".repeat(501) }))).status).toBe(400);
+  });
   it("returns none for unrelated tabs", async () => {
     sarvam.mockResolvedValue(claudeJsonReply({ ideas: [] }));
     expect(await (await ideas.POST(post("ideas", { tabs: [tab] }))).json()).toEqual({ ideas: [] });
@@ -201,6 +210,11 @@ describe("POST /api/refine", () => {
     expect(events.at(-1)).toEqual({ type: "done", program: PROGRAM.replace('Ranker(["i1", "i2"]', 'Ranker(["i2", "i1"]'), repaired: false });
     expect(sent().messages.at(-1)!.content).toContain("Change it: put Zen first");
   });
+  it("keeps the person's note in view while changing", async () => {
+    sarvam.mockResolvedValue(streamReply('rank = Ranker(["i2", "i1"], [c])'));
+    await (await refine.POST(post("refine", { data, program: PROGRAM, request: "put Zen first", about: "Battery matters most to me." }))).text();
+    expect(sent().messages.at(-1)!.content).toContain("Battery matters most to me.");
+  });
 });
 
 describe("POST /api/extract", () => {
@@ -227,6 +241,12 @@ describe("POST /api/compose", () => {
       { type: "delta", text: PROGRAM.slice(20) },
       { type: "done", program: PROGRAM, repaired: false },
     ]);
+  });
+  it("composes with the person's note, and keeps it for the repair", async () => {
+    sarvam.mockResolvedValueOnce(streamReply('root = App("x", [gone])')).mockResolvedValueOnce(streamReply(PROGRAM));
+    await events(await compose.POST(post("compose", { data, about: "Vegetarian." })));
+    expect(sent(0).messages.at(-1)!.content).toContain("Vegetarian.");
+    expect(sent(1).messages.some((m) => m.content.includes("Vegetarian."))).toBe(true);
   });
   it("repairs a broken app", async () => {
     sarvam.mockResolvedValueOnce(streamReply('root = App("x", [gone])')).mockResolvedValueOnce(streamReply(PROGRAM));
