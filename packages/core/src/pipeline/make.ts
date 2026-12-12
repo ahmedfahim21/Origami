@@ -83,7 +83,17 @@ async function interpret(docs: TabDoc[], { goal, about, signal, deps, interactiv
 export async function* makeApp(docs: TabDoc[], opts: MakeOptions = {}): AsyncGenerator<MakeEvent> {
   const { signal, deps, about } = opts;
   try {
-    const { idea, question, choices } = await interpret(docs, opts);
+    const { idea: picked, question, choices } = await interpret(docs, opts);
+    // A requested output ("study day") may not exist on the page. Always give the
+    // extractor somewhere to put a verifiable input, even for a one-line brief.
+    const idea = picked?.kind === "plan" ? {
+      ...picked,
+      item: "planning input",
+      fields: [
+        { key: "planningInput", label: "From selection", kind: "text" as const, unit: null, better: null },
+        ...picked.fields.filter((field) => field.key !== "planningInput").slice(0, 7),
+      ],
+    } : picked;
     if (opts.interactive && (question || !idea)) {
       return yield { type: "clarify", question: question || "What would you like to do with this selection?", choices };
     }
@@ -105,9 +115,11 @@ export async function* makeApp(docs: TabDoc[], opts: MakeOptions = {}): AsyncGen
       ]),
     );
     const results = new Map<string, FoundItem[]>();
+    const failures: string[] = [];
     while (pending.size > 0) {
       const done = await Promise.race(pending.values());
       pending.delete(done.tabId);
+      if (done.error) failures.push(done.error);
       results.set(done.tabId, done.items);
       yield { type: "found", tabId: done.tabId, count: done.items.length, ...(done.error ? { error: done.error } : {}) };
     }
@@ -115,11 +127,21 @@ export async function* makeApp(docs: TabDoc[], opts: MakeOptions = {}): AsyncGen
     // Emit progress immediately, but assign ids in source order.
     const found = docs.flatMap((doc) => results.get(doc.id)!);
     const data = withPictures(buildAppData(idea, docs, found), docs);
+    if (!data.items.length && failures.length) return yield { type: "error", message: failures.join(" · ") };
+    if (!data.items.length && opts.interactive) {
+      return yield {
+        type: "clarify",
+        question: idea.kind === "plan"
+          ? "Which topics or goals should the plan cover? Select the relevant text or add a source."
+          : 'I couldn’t find a ' + idea.item + ' in this selection. What should I look for instead?',
+        choices: [],
+      };
+    }
     if (data.items.length === 0)
       return yield { type: "error", message: `Nothing to build "${idea.title}" from: no ${idea.item} was found in what you picked.` };
     yield { type: "data", data };
     if (!opts.allowed || !opts.catalog) throw new Error("makeApp needs the component catalog to write an app.");
-    yield* writeApp(data, { allowed: opts.allowed, catalog: opts.catalog, about, signal, stream: opts.stream });
+    yield* writeApp(data, { allowed: opts.allowed, catalog: opts.catalog, about, goal: opts.goal, signal, stream: opts.stream });
   } catch (err) {
     if (signal?.aborted) return;
     console.error("make failed:", err);

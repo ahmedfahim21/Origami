@@ -47,6 +47,9 @@ export async function extractItems(tab: TabDoc, idea: Idea, opts: { deps?: Deps;
           byField[f.field] = candidate;
         }
       }
+      if (idea.kind === "plan") {
+        for (const [key, fact] of Object.entries(byField)) if (!fact.confirmed) delete byField[key];
+      }
       return { tabId: tab.id, name: name.trim(), facts: byField };
     })
     .filter((item) => Object.keys(item.facts).length > 0);

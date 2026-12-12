@@ -164,3 +164,38 @@ describe("describePicture", () => {
     await expect(describePicture("x", "A", claudeSays({ parsed_output: null }).messages)).rejects.toThrow("Couldn't read");
   });
 });
+
+describe("interactive plans", () => {
+  const plan = { ...idea, kind: "plan", title: "Interview preparation", item: "study day", pitch: "Practice coding" };
+  const ideas = JSON.stringify({ ideas: [plan], question: "", choices: [] });
+  const selection = [{ ...docs[0]!, blocks: [{ id: "t1.1", text: "Review graph traversal" }] }];
+
+  it("builds the requested schedule from a topic even without pre-existing study days", async () => {
+    const t1 = JSON.stringify({ items: [{ name: "Graph traversal", facts: [
+      { field: "planningInput", text: "graph traversal", blocks: ["t1.1"], num: null },
+      { field: "price", text: "₹500", blocks: ["t1.1"], num: 500 },
+    ] }] });
+    const goal = "14 days, 45 minutes per day";
+    const events = await run(makeApp(selection, { goal, interactive: true, deps: fakes({ ...good, ideas, t1 }), ...write(PROGRAM.replace("price", "planningInput")) }));
+    expect(events[0]).toEqual({ type: "idea", idea: { ...plan, item: "planning input", fields: [
+      { key: "planningInput", label: "From selection", kind: "text", unit: null, better: null }, ...plan.fields,
+    ] } });
+    expect(events[1]).toEqual({ type: "found", tabId: "t1", count: 1 });
+    expect(events.find((event) => event.type === "data")?.data.items).toEqual([
+      { id: "i1", tabId: "t1", image: null, name: "Graph traversal", facts: { planningInput: {
+        text: "graph traversal", num: null, quote: "Review graph traversal", blockIds: ["t1.1"], confirmed: true,
+      } } },
+    ]);
+    expect(turns[0]!.messages[0]!.content).toContain(goal);
+    expect(events.at(-1)?.type).toBe("done");
+  });
+
+  it("asks for missing topics, but propagates actual provider failures", async () => {
+    const options = (t1: string | Error) => ({ interactive: true, deps: fakes({ ...good, ideas, t1 }), ...write() });
+    const empty = await run(makeApp(selection, options('{"items":[]}')));
+    expect(empty.at(-1)).toEqual({ type: "clarify", question: "Which topics or goals should the plan cover? Select the relevant text or add a source.", choices: [] });
+    const failed = await run(makeApp(selection, options(new Error("model unavailable"))));
+    expect(failed.at(-1)?.type).toBe("error");
+    expect(turns).toHaveLength(0);
+  });
+});

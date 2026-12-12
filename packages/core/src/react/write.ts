@@ -56,6 +56,7 @@ export interface WriteOptions {
   allowed: Allowed;
   catalog: string;
   about?: string;
+  goal?: string;
   /** To change an existing app instead of writing a new one. */
   change?: { code: string; request: string };
   signal?: AbortSignal;
@@ -65,7 +66,7 @@ export interface WriteOptions {
 export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerator<WriteEvent> {
   const stream = opts.stream ?? streamClaude;
   const system = writeSystem(opts.catalog);
-  const first = opts.change ? changeUser(data, opts.change.code, opts.change.request, opts.about) : writeUser(data, opts.about);
+  const first = opts.change ? changeUser(data, opts.change.code, opts.change.request, opts.about) : writeUser(data, opts.about, opts.goal);
   try {
     let code = "";
     for await (const text of stream({ system, messages: [{ role: "user", content: first }] }, opts.signal)) {

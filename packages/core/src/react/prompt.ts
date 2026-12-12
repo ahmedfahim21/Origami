@@ -76,10 +76,14 @@ export function dataForModel(data: AppData): string {
   );
 }
 
-export function writeUser(data: AppData, about?: string): string {
+export function writeUser(data: AppData, about?: string, goal?: string): string {
   return [
     about ? `About the person: ${about}` : "",
     `Build this app: "${data.idea.title}". ${data.idea.pitch}`,
+    goal ? "The person’s request, including any clarification: " + JSON.stringify(goal) : "",
+    data.idea.kind === "plan"
+      ? "Use the grounded items as planning inputs. Build the requested schedule even when none of the days already exist. Cover the full requested duration with specific actionable suggestions, editable pacing and completion tracking. Label proposed activities and time allocations as suggestions. Keep cited facts separate. Never invent bookings, deadlines, commitments or source claims."
+      : "",
     `The data it will run on (shape and scale only; read it through "origami"):\n${dataForModel(data)}`,
   ]
     .filter(Boolean)
