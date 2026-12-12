@@ -5,11 +5,14 @@ import { ask, findPages } from "../lib/api";
 import { type AskMessage, chatKey, type FindMoreReply, type HandedChat, type Message, type Reply } from "../lib/messages";
 import { openInGroup } from "../lib/search";
 import { appPath, queueAdd } from "../lib/store";
+import { openWorkspace } from "../lib/workspaces";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export default defineBackground(() => {
-  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  // The toolbar button opens the workspace; the side panel opens from the pointer and Chrome's own menu.
+  void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+  browser.action.onClicked.addListener(() => void openWorkspace().catch((err: unknown) => console.error("Couldn't open Burned:", err)));
 
   // The pointer lives in web pages, whose origin the server refuses; it asks through here.
   browser.runtime.onConnect.addListener((port) => {
@@ -43,7 +46,7 @@ export default defineBackground(() => {
       }
       case "find-more":
         findPages(msg.query)
-          .then((pages) => openInGroup(pages, msg.query, tab.windowId))
+          .then(({ pages }) => openInGroup(pages, msg.query, tab.windowId))
           .then(
             ({ opened }) => reply({ ok: true, opened: opened.length }),
             (err: unknown) => reply({ ok: false, error: message(err) }),

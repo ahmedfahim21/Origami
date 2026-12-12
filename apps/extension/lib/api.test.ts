@@ -60,10 +60,10 @@ describe("the server's API", () => {
   });
   it("finds pages for a goal", async () => {
     const pages = [{ url: "https://a.test/", title: "A", why: "specs" }];
-    fetchMock.mockResolvedValue(json({ pages }));
-    expect(await findPages("compare phones")).toEqual(pages);
+    fetchMock.mockResolvedValue(json({ reply: "Here.", pages }));
+    expect(await findPages("compare phones")).toEqual({ reply: "Here.", pages });
     expect(fetchMock.mock.calls[0]![0]).toBe("http://127.0.0.1:4747/api/find");
-    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual({ goal: "compare phones" });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual({ goal: "compare phones", earlier: [] });
   });
   it("streams a change and an answer", async () => {
     fetchMock.mockResolvedValueOnce(new Response('{"type":"done","program":"p2","repaired":false}\n'));

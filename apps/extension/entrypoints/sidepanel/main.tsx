@@ -30,13 +30,14 @@ import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 
 import { Thread } from "../../lib/answer";
-import { ask, fetchIdeas, findPages } from "../../lib/api";
+import { ask, fetchIdeas } from "../../lib/api";
 import { IdeaCards } from "../../lib/ideas";
 import { quoteOf } from "../../lib/mark";
 import { chatKey, type HandedChat } from "../../lib/messages";
-import { openFirstInGroup, openInGroup } from "../../lib/search";
+import { openFirstInGroup } from "../../lib/search";
 import { appPath, createApp, deleteApp, listApps, type SavedApp } from "../../lib/store";
 import { listTabs, type OpenTab, readTab, showSource } from "../../lib/tabs";
+import { askInWorkspace } from "../../lib/workspaces";
 
 const MAX_TABS = 12;
 const EXAMPLES = ["Compare the Pixel 10 Pro and iPhone 17 Pro", "Plan 3 days in Hampi", "Learn how mRNA vaccines work", "Best robot vacuum under ₹30,000"];
@@ -126,118 +127,54 @@ function Rows({ rows }: { rows: PageRow[] }) {
   );
 }
 
+/** Web searches happen in the workspace, Disco-style: chat on the left, pages and GenTabs on the right. */
 function Search() {
   const [goal, setGoal] = useState("");
-  const [run, setRun] = useState<Run>({ at: "idle" });
-  const busy = run.at === "searching" || run.at === "reading" || run.at === "thinking";
-
-  async function go(text: string) {
+  const [error, setError] = useState<string | null>(null);
+  const go = (text: string) => {
     const g = text.trim();
-    if (g.length < 3 || busy) return;
-    setGoal(g);
-    setRun({ at: "searching", goal: g });
-    let rows: PageRow[] = [];
-    try {
-      const pages = await findPages(g);
-      const windowId = (await browser.windows.getCurrent()).id;
-      const { groupId, opened } = await openInGroup(pages, g, windowId);
-      rows = opened.map((o) => ({ ...o, status: "reading", note: "" }));
-      setRun({ at: "reading", goal: g, rows, groupId });
-      const docs = await readAll(rows, (r) => {
-        rows = r;
-        setRun({ at: "reading", goal: g, rows: r, groupId });
-      });
-      if (docs.length === 0) throw new Error("None of the pages could be read.");
-      setRun({ at: "thinking", goal: g, rows, groupId });
-      const ideas = await fetchIdeas(docs, g);
-      setRun({ at: "ideas", goal: g, rows, groupId, ideas, docs });
-    } catch (err) {
-      console.error("Search failed:", err);
-      setRun({ at: "failed", goal: g, rows, error: message(err) });
-    }
-  }
-
+    if (g.length < 3) return;
+    setError(null);
+    askInWorkspace(g).then(
+      () => setGoal(""),
+      (err: unknown) => setError(message(err)),
+    );
+  };
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="space-y-1.5">
         <PromptComposer
           value={goal}
           maxLength={500}
           rows={2}
           autoFocus
-          isLoading={busy}
-          loadingText={run.at === "searching" ? "Searching the web…" : run.at === "reading" ? "Reading the pages…" : "Thinking of apps…"}
           placeholder="What do you want to do?"
           aria-label="What do you want to do?"
           onChange={(e) => setGoal(e.target.value)}
-          onSend={() => void go(goal)}
+          onSend={() => go(goal)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
               e.preventDefault();
-              void go(goal);
+              go(goal);
             }
           }}
         />
         <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-          <Globe className="size-3.5" aria-hidden /> Searches the web and opens the best pages in a tab group
+          <Globe className="size-3.5" aria-hidden /> Opens Burned, which searches the web and shows the pages beside the chat
         </p>
       </div>
-
-      {run.at === "idle" && (
-        <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">Try</p>
-          <div className="flex flex-wrap gap-1.5">
-            {EXAMPLES.map((e) => (
-              <Button key={e} variant="outline" size="sm" className="h-auto rounded-full py-1 font-normal whitespace-normal" onClick={() => void go(e)}>
-                {e}
-              </Button>
-            ))}
-          </div>
-        </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
       )}
-
-      {run.at === "searching" && (
-        <Stage label="Searching the web">
-          <div className="space-y-2 px-2">
-            {[0, 1, 2, 3].map((n) => (
-              <Skeleton key={n} className="h-9" style={{ opacity: 1 - n * 0.2 }} />
-            ))}
-          </div>
-        </Stage>
-      )}
-
-      {run.at !== "idle" && run.at !== "searching" && run.rows.length > 0 && (
-        <Stage label={run.at === "reading" ? "Reading the pages" : `Read ${run.rows.filter((r) => r.status === "read").length} pages`} done={run.at !== "reading"}>
-          <Rows rows={run.rows} />
-        </Stage>
-      )}
-
-      {run.at === "thinking" && (
-        <Stage label="Thinking of apps">
-          <div className="space-y-2">
-            <Skeleton className="h-24 rounded-xl" />
-            <Skeleton className="h-20 rounded-xl opacity-60" />
-          </div>
-        </Stage>
-      )}
-
-      {run.at === "ideas" &&
-        (run.ideas.length === 0 ? (
-          <p className="text-sm text-muted-foreground">These pages didn't give enough to build an app. Try saying it differently.</p>
-        ) : (
-          <Stage label="Make a GenTab" done>
-            <IdeaCards ideas={run.ideas} onPick={(idea) => void make(idea, run.docs, run.goal, run.groupId).then(() => setRun({ at: "idle" }), (err: unknown) => setRun({ ...run, at: "failed", error: message(err) }))} />
-          </Stage>
-        ))}
-
-      {run.at === "failed" && (
-        <div role="alert" className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
-          <p className="text-destructive">{run.error}</p>
-          <Button size="sm" variant="outline" onClick={() => void go(run.goal)}>
-            Try again
+      <div className="flex flex-wrap gap-1.5">
+        {EXAMPLES.map((e) => (
+          <Button key={e} variant="outline" size="sm" className="h-auto rounded-full py-1 font-normal whitespace-normal" onClick={() => go(e)}>
+            {e}
           </Button>
-        </div>
-      )}
+        ))}
+      </div>
     </div>
   );
 }

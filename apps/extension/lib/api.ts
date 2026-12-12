@@ -1,4 +1,4 @@
-import { API_URL, type AppData, type AskEvent, type ComposeEvent, type FoundItem, type FoundPage, type Idea, type TabDoc, type Turn } from "@burned/core";
+import { API_URL, type AppData, type AskEvent, type ComposeEvent, type FoundItem, type FoundPages, type Idea, type TabDoc, type Turn } from "@burned/core";
 
 /** Burned's server. Only extension pages and the background can call it: it checks the extension's origin. */
 
@@ -28,9 +28,9 @@ async function* lines<T>(res: Response): AsyncGenerator<T> {
   }
 }
 
-/** Search the web for a goal; the pages worth opening. */
-export async function findPages(goal: string): Promise<FoundPage[]> {
-  return ((await (await post("find", { goal })).json()) as { pages: FoundPage[] }).pages;
+/** Search the web for a goal: a reply in words, and the pages worth opening. `earlier`: what was asked before in the task. */
+export async function findPages(goal: string, earlier: string[] = []): Promise<FoundPages> {
+  return (await (await post("find", { goal, earlier })).json()) as FoundPages;
 }
 
 export async function fetchIdeas(tabs: TabDoc[], goal?: string): Promise<Idea[]> {

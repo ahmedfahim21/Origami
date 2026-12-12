@@ -34,7 +34,10 @@ export function AnswerText({ text, onCite }: { text: string; onCite: (line: numb
 /** A conversation about a page, newest at the bottom. */
 export function Thread({ turns, streaming, onCite, className }: { turns: Turn[]; streaming: string | null; onCite: (line: number) => void; className?: string }) {
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [turns.length, streaming]);
+  useEffect(() => {
+    // Braces matter: Chrome's scrollIntoView now returns a promise, which React would take for a cleanup.
+    void end.current?.scrollIntoView({ block: "end" });
+  }, [turns.length, streaming]);
   const all: Turn[] = streaming === null ? turns : [...turns, { role: "assistant", content: streaming }];
   return (
     <div className={cn("space-y-3 text-sm leading-relaxed", className)}>

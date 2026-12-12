@@ -55,7 +55,9 @@ function useHighlight(frame: React.RefObject<HTMLIFrameElement | null>, source: 
 export function SourcePane({ source, onClose, onOpenInTab, onMissing }: { source: Source; onClose: () => void; onOpenInTab: () => void; onMissing: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [loading, setLoading] = useState(true);
-  useEffect(() => setLoading(true), [source.url]);
+  useEffect(() => {
+    setLoading(true);
+  }, [source.url]);
   useHighlight(frame, source, onMissing);
   return (
     <aside className="flex h-full min-w-0 flex-col border-l bg-card animate-in fade-in slide-in-from-right-4" aria-label={`Source: ${siteOf(source.url)}`}>
