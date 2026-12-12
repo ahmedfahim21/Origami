@@ -1,11 +1,14 @@
 import { EXTENSION_ID, type AppData, type ComposeEvent } from "@burned/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as ask from "./ask/route";
 import * as compose from "./compose/route";
 import * as extract from "./extract/route";
+import * as find from "./find/route";
 import * as ideas from "./ideas/route";
+import * as refine from "./refine/route";
 
-/** The real routes, with only Sarvam's HTTP replaced. */
+/** The real routes, with only Sarvam's and Anthropic's HTTP replaced. */
 
 const ORIGIN = `chrome-extension://${EXTENSION_ID}`;
 const post = (path: string, body: unknown, origin: string | null = ORIGIN) =>
@@ -34,12 +37,20 @@ const streamReply = (...parts: string[]) => {
   const frames = [...parts.map((content) => ({ choices: [{ delta: { content } }] })), { choices: [{ delta: {}, finish_reason: "stop" }] }];
   return new Response(`${frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join("")}data: [DONE]\n\n`);
 };
+/** A Claude reply, as the Messages API sends it. */
+const claudeReply = (content: unknown[], stop_reason = "end_turn") =>
+  new Response(JSON.stringify({ id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", content, stop_reason, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 } }), { headers: { "content-type": "application/json" } });
+const claudeJsonReply = (value: unknown) => claudeReply([{ type: "text", text: JSON.stringify(value) }]);
+const claudeError = (status: number, message: string) =>
+  new Response(JSON.stringify({ type: "error", error: { type: "api_error", message } }), { status, headers: { "content-type": "application/json" } });
+const isClaude = (n = 0) => String(sarvam.mock.calls[n]![0]).startsWith("https://api.anthropic.com/");
 const sarvamError = (status: number) => new Response(JSON.stringify({ error: { message: "upstream said no" } }), { status });
 const sent = (n = 0) => JSON.parse(String(sarvam.mock.calls[n]![1]?.body)) as { model: string; messages: { content: string }[] };
 const events = async (res: Response) => (await res.text()).trim().split("\n").map((l) => JSON.parse(l) as ComposeEvent);
 
 beforeEach(() => {
   vi.stubEnv("SARVAM_API_KEY", "test-key");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-anthropic-key");
   vi.stubGlobal("fetch", sarvam);
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -55,6 +66,9 @@ const routes = [
   ["ideas", ideas.POST, { tabs: [tab] }],
   ["extract", extract.POST, { tab, idea }],
   ["compose", compose.POST, { data }],
+  ["find", find.POST, { goal: "compare laptops" }],
+  ["ask", ask.POST, { page: tab, question: "How much?" }],
+  ["refine", refine.POST, { data, program: PROGRAM, request: "add a table" }],
 ] as const;
 
 describe.each(routes)("POST /api/%s", (path, handler, good) => {
@@ -81,7 +95,7 @@ describe.each(routes)("POST /api/%s", (path, handler, good) => {
   });
 });
 
-describe.each(routes.slice(0, 2))("POST /api/%s when Sarvam fails", (path, handler, good) => {
+describe.each([routes[1]])("POST /api/%s when Sarvam fails", (path, handler, good) => {
   it.each([
     [402, 402, "Your Sarvam credits have run out. Add more at dashboard.sarvam.ai."],
     [403, 502, "Sarvam rejected the API key. Check SARVAM_API_KEY in apps/web/.env."],
@@ -106,22 +120,85 @@ describe.each(routes.slice(0, 2))("POST /api/%s when Sarvam fails", (path, handl
   });
 });
 
+describe.each([routes[0], routes[3]])("POST /api/%s when Claude fails", (path, handler, good) => {
+  it.each([
+    [401, "invalid x-api-key", 502, "Anthropic rejected the API key. Check ANTHROPIC_API_KEY in apps/web/.env."],
+    [400, "Your credit balance is too low to access the Anthropic API.", 402, "Your Anthropic credits have run out. Add more at console.anthropic.com."],
+  ])("turns a %i into a %i that says why", async (from, upstream, to, error) => {
+    sarvam.mockResolvedValue(claudeError(from, upstream));
+    const res = await handler(post(path, good));
+    expect(res.status).toBe(to);
+    expect(await res.json()).toEqual({ error });
+  });
+  it("says when the key isn't set", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    const res = await handler(post(path, good));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "ANTHROPIC_API_KEY is not set. Add it to apps/web/.env." });
+    expect(sarvam).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/ideas", () => {
-  it("returns the ideas", async () => {
-    sarvam.mockResolvedValue(jsonReply({ ideas: [idea] }));
+  it("returns Claude's ideas", async () => {
+    sarvam.mockResolvedValue(claudeJsonReply({ ideas: [idea] }));
     const res = await ideas.POST(post("ideas", { tabs: [tab], goal: "the cheapest" }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ideas: [idea] });
-    expect(sent().model).toBe("glm5.3-flash");
-    expect(sent().messages[1]!.content).toContain("Price ₹99,900");
-    expect(sent().messages[1]!.content).toContain("the cheapest");
+    expect(isClaude()).toBe(true);
+    const body = sent() as unknown as { model: string; messages: { content: string }[]; output_config: { effort: string } };
+    expect(body.model).toBe("claude-opus-5-5");
+    expect(body.output_config.effort).toBe("low");
+    expect(body.messages[0]!.content).toContain("Price ₹99,900");
+    expect(body.messages[0]!.content).toContain("the cheapest");
   });
   it("returns none for unrelated tabs", async () => {
-    sarvam.mockResolvedValue(jsonReply({ ideas: [] }));
+    sarvam.mockResolvedValue(claudeJsonReply({ ideas: [] }));
     expect(await (await ideas.POST(post("ideas", { tabs: [tab] }))).json()).toEqual({ ideas: [] });
   });
   it.each([["no tabs", []], ["too many", Array.from({ length: 13 }, () => tab)], ["a page that isn't a website", [{ ...tab, url: "file:///etc/passwd" }]]])("refuses %s", async (_, tabs) => {
     expect((await ideas.POST(post("ideas", { tabs }))).status).toBe(400);
+  });
+});
+
+describe("POST /api/find", () => {
+  it("returns the pages Claude chose from its search", async () => {
+    sarvam.mockResolvedValue(
+      claudeReply(
+        [
+          { type: "server_tool_use", id: "s1", name: "web_search", input: { query: "laptops" } },
+          { type: "web_search_tool_result", tool_use_id: "s1", content: [{ type: "web_search_result", url: "https://a.test/air", title: "Air", encrypted_content: "x", page_age: null }] },
+          { type: "tool_use", id: "c1", name: "choose_pages", input: { pages: [{ url: "https://a.test/air", title: "Air", why: "Specs" }] } },
+        ],
+        "tool_use",
+      ),
+    );
+    const res = await find.POST(post("find", { goal: "compare laptops" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ pages: [{ url: "https://a.test/air", title: "Air", why: "Specs" }] });
+  });
+  it("refuses an empty goal", async () => expect((await find.POST(post("find", { goal: "" }))).status).toBe(400));
+});
+
+describe("POST /api/ask", () => {
+  it("streams an answer about the page", async () => {
+    sarvam.mockResolvedValue(streamReply("₹99,900 ", "[1]."));
+    const res = await ask.POST(post("ask", { page: tab, selection: "Price", question: "How much?", history: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }] }));
+    expect(res.headers.get("content-type")).toBe("application/x-ndjson");
+    expect((await res.text()).trim().split("\n").map((l) => JSON.parse(l))).toEqual([{ type: "delta", text: "₹99,900 " }, { type: "delta", text: "[1]." }, { type: "done" }]);
+    expect(sent().model).toBe("glm5.3-flash");
+    expect(sent().messages.map((m) => m.content).at(-1)).toBe('They selected: "Price"\n\nHow much?');
+  });
+  it("refuses an empty question", async () => expect((await ask.POST(post("ask", { page: tab, question: "" }))).status).toBe(400));
+});
+
+describe("POST /api/refine", () => {
+  it("changes only what it rewrote", async () => {
+    sarvam.mockResolvedValue(streamReply('rank = Ranker(["i2", "i1"], [c])'));
+    const res = await refine.POST(post("refine", { data, program: PROGRAM, request: "put Zen first" }));
+    const events = (await res.text()).trim().split("\n").map((l) => JSON.parse(l) as ComposeEvent);
+    expect(events.at(-1)).toEqual({ type: "done", program: PROGRAM.replace('Ranker(["i1", "i2"]', 'Ranker(["i2", "i1"]'), repaired: false });
+    expect(sent().messages.at(-1)!.content).toContain("Change it: put Zen first");
   });
 });
 

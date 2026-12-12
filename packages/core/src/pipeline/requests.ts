@@ -58,3 +58,12 @@ const appData = z.object({
 export const ideasRequest = z.object({ tabs: z.array(tabDoc).min(1).max(12), goal: text(500).optional() });
 export const extractRequest = z.object({ tab: tabDoc, idea });
 export const composeRequest = z.object({ data: appData });
+
+export const findRequest = z.object({ goal: text(500).min(3) });
+export const askRequest = z.object({
+  page: tabDoc,
+  selection: text(2000).optional(),
+  question: text(1000).min(1),
+  history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: text(4000) })).max(16).optional(),
+});
+export const refineRequest = z.object({ data: appData, program: text(30_000).min(1), request: text(2000).min(1) });

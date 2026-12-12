@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { z } from "zod";
+
+import type { claudeJson, ClaudeJsonRequest } from "../claude/client";
 import type { ChatRequest } from "../sarvam/client";
 import { MODELS } from "../sarvam/models";
 import type { Idea, TabDoc } from "../types";
@@ -48,17 +51,24 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("suggestIdeas", () => {
   const raw = { ...idea, fields: [{ ...idea.fields[0], key: "Price (INR)" }] };
-  it("returns usable ideas with clean keys", async () => {
-    expect(await suggestIdeas(tabs, { deps: fakes(JSON.stringify({ ideas: [raw] })) })).toEqual([{ ...idea, fields: [{ ...idea.fields[0], key: "priceINR" }] }]);
-    expect(calls[0]!.model).toBe(MODELS.glmFlash);
-    expect(calls[0]!.messages[1]!.content).toContain("TAB t1: Tab t1\nPrice ₹99,900");
+  const asked: ClaudeJsonRequest<z.ZodType>[] = [];
+  const claudeSays = (reply: unknown) => (async (req: ClaudeJsonRequest<z.ZodType>) => {
+    asked.push(req);
+    return req.schema.parse(reply);
+  }) as unknown as typeof claudeJson;
+  beforeEach(() => void (asked.length = 0));
+
+  it("asks Claude, and returns usable ideas with clean keys", async () => {
+    expect(await suggestIdeas(tabs, { ask: claudeSays({ ideas: [raw] }) })).toEqual([{ ...idea, fields: [{ ...idea.fields[0], key: "priceINR" }] }]);
+    expect(asked[0]).toMatchObject({ effort: "low", tag: "ideas" });
+    expect(asked[0]!.user).toContain("TAB t1: Tab t1\nPrice ₹99,900");
   });
-  it("passes on what the user asked for", async () => {
-    await suggestIdeas(tabs, { goal: "cheapest one", deps: fakes('{"ideas":[]}') });
-    expect(calls[0]!.messages[1]!.content).toContain("They say what they want: cheapest one");
+  it("puts what the user asked for first", async () => {
+    await suggestIdeas(tabs, { goal: "cheapest one", ask: claudeSays({ ideas: [] }) });
+    expect(asked[0]!.user).toContain("They say what they want: cheapest one\nPut the app that does exactly this first.");
   });
-  it("returns nothing for unrelated tabs", async () => expect(await suggestIdeas(tabs, { deps: fakes('{"ideas":[]}') })).toEqual([]));
-  it("fails loudly on the wrong shape", async () => expect(suggestIdeas(tabs, { deps: fakes('{"nope":1}') })).rejects.toThrow());
+  it("returns nothing for unrelated tabs", async () => expect(await suggestIdeas(tabs, { ask: claudeSays({ ideas: [] }) })).toEqual([]));
+  it("fails loudly on the wrong shape", async () => expect(suggestIdeas(tabs, { ask: claudeSays({ nope: 1 }) })).rejects.toThrow());
 });
 
 describe("parseIdeas", () => {

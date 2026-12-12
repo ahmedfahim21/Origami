@@ -1,5 +1,6 @@
 import { mergeStatements } from "@openuidev/lang-core";
 
+import { claudeJson } from "../claude/client";
 import { explain } from "../explain";
 import { verifyClaim } from "../facts/verify";
 import { checkApp } from "../openui/check";
@@ -17,7 +18,7 @@ export interface Deps {
 }
 const live: Deps = { chatJson, chatStream };
 
-const IDEAS_TOKENS = 2000;
+const IDEAS_TOKENS = 6000;
 const EXTRACT_TOKENS = 4096;
 const COMPOSE_TOKENS = 4096;
 /** Room for reasoning on models that can't turn it off. */
@@ -25,14 +26,11 @@ const REASONING_TOKENS = 8192;
 
 const roomFor = (model: ModelSpec, tokens: number) => (model.alwaysReasons ? tokens + REASONING_TOKENS : tokens);
 
-export async function suggestIdeas(tabs: TabDoc[], opts: { deps?: Deps; model?: ModelSpec; goal?: string } & RequestOptions = {}): Promise<Idea[]> {
-  const { deps = live, model = MODELS[ROLES.ideas], goal, ...request } = opts;
-  const { value } = await deps.chatJson(
-    { model, messages: ideasMessages(tabs, goal), maxTokens: roomFor(model, IDEAS_TOKENS), jsonSchema: { name: "ideas", schema: toJsonSchema(ideasSchema) } },
-    parseIdeas,
-    { tag: "ideas", ...request },
-  );
-  return value;
+/** Claude chooses what to build: GLM and Sarvam's own model usually offered one idea, and odd ones for trips. */
+export async function suggestIdeas(tabs: TabDoc[], opts: { ask?: typeof claudeJson; goal?: string } = {}): Promise<Idea[]> {
+  const { ask = claudeJson, goal } = opts;
+  const [system, user] = ideasMessages(tabs, goal);
+  return parseIdeas(await ask({ system: system!.content, user: user!.content, schema: ideasSchema, maxTokens: IDEAS_TOKENS, effort: "low", tag: "ideas" }));
 }
 
 export async function extractItems(tab: TabDoc, idea: Idea, opts: { deps?: Deps; model?: ModelSpec } & RequestOptions = {}): Promise<FoundItem[]> {

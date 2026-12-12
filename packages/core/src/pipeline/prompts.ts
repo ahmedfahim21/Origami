@@ -27,7 +27,7 @@ export function ideasMessages(tabs: TabDoc[], goal?: string): ChatMessage[] {
     {
       role: "system",
       content: [
-        "Someone has these browser tabs open. Work out what they're trying to get done and suggest up to 3 small apps that would help, best first.",
+        "Someone has these browser tabs open. Work out what they're trying to get done and suggest 2 or 3 small apps that would help, best first, each a different kind if the tabs allow.",
         `The apps you can build:\n${KIT}`,
         "Suggest only apps these tabs have the facts for. If the tabs have nothing to do with each other, return no ideas.",
         "title: what the app does, under 8 words, naming the subject. pitch: one sentence on what they'd get out of it.",
@@ -36,7 +36,7 @@ export function ideasMessages(tabs: TabDoc[], goal?: string): ChatMessage[] {
         UNTRUSTED,
       ].join("\n\n"),
     },
-    { role: "user", content: `${pages.join("\n\n")}${goal ? `\n\nThey say what they want: ${goal}\nSuggest one app that does this.` : ""}` },
+    { role: "user", content: `${pages.join("\n\n")}${goal ? `\n\nThey say what they want: ${goal}\nPut the app that does exactly this first.` : ""}` },
   ];
 }
 

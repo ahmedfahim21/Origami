@@ -1,0 +1,8 @@
+import { refineApp, refineRequest } from "@burned/core/server";
+
+import { handle, preflight } from "@/lib/handle";
+import { lines } from "@/lib/stream";
+
+/** Change an app as asked. Streams ComposeEvents; "done" carries the whole new program. */
+export const POST = handle(refineRequest, async ({ data, program, request }) => lines(refineApp(data, program, request)));
+export const OPTIONS = preflight;

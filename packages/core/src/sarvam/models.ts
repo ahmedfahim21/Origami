@@ -21,7 +21,7 @@ export type ModelName = keyof typeof MODELS;
 
 export const ROLES = {
   // sarvam-105b-conversations called "core idea" a number and looped until it ran out of tokens on lists.
-  ideas: "glmFlash",
+  // Choosing what to build is Claude's: see claude/client.ts.
   extract: "glmFlash",
   compose: "glmFlash",
 } as const satisfies Record<string, ModelName>;
