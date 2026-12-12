@@ -4,8 +4,18 @@ set -euo pipefail
 APP="$1"
 IDENTITY="$2"
 EXT="$APP/Contents/PlugIns/OrigamiChecklist.appex"
-mkdir -p "$EXT/Contents/MacOS" "$EXT/Contents/Resources"
-cp Widget/Info.plist "$EXT/Contents/"
+# Xcode supplies the XPC extension entry point and the widget's App Intents metadata.
+mkdir -p "$APP/Contents/PlugIns"
+xcodebuild -quiet -project Widget/OrigamiWidgets.xcodeproj -target OrigamiChecklist \
+    -configuration Release ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO \
+    SYMROOT="$PWD/build/widget-products" OBJROOT="$PWD/build/widget-objects" build
+ditto build/widget-products/Release/OrigamiChecklist.appex "$EXT"
+test -s "$EXT/Contents/Resources/Metadata.appintents/extract.actionsdata"
+# A plain executable exits during gallery descriptor discovery on macOS 26.
+nm "$EXT/Contents/MacOS/OrigamiChecklist" | grep ' _NSExtensionMain$' >/dev/null
+for art in study work fitness; do
+    sips -s format jpeg -s formatOptions 86 -Z 540 "../web/public/art/$art.webp" --out "$EXT/Contents/Resources/$art.jpg" >/dev/null
+done
 target="$(uname -m)-apple-macosx14.4"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
 toolchain="$(dirname "$(dirname "$(dirname "$(xcrun -f swiftc)")")")"
@@ -13,11 +23,6 @@ version="$(xcodebuild -version | awk '/Build version/{print $3}')"
 echo '["AppIntent","AppShortcutsProvider","WidgetConfigurationIntent"]' > build/intent-protocols.json
 flags=(-target "$target" -sdk "$SDK" -swift-version 5 -whole-module-optimization
        -Xfrontend -const-gather-protocols-file -Xfrontend build/intent-protocols.json)
-widgetSources=(Widget/Checklist.swift Sources/OrigamiNotch/WidgetList.swift)
-swiftc -parse-as-library -application-extension -O -module-name OrigamiChecklist "${flags[@]}" \
-    -emit-const-values-path build/OrigamiChecklist.swiftconstvalues "${widgetSources[@]}" \
-    -o "$EXT/Contents/MacOS/OrigamiChecklist"
-
 # Emit the same metadata for Shortcuts that Xcode places in a target's Resources.
 swiftc -typecheck -module-name OrigamiNotch "${flags[@]}" \
     -emit-const-values-path build/OrigamiNotch.swiftconstvalues Sources/OrigamiNotch/*.swift
@@ -32,6 +37,5 @@ extract_metadata() {
         --source-file-list "build/$module.sources" --swift-const-vals-list "build/$module.constants"
     test -s "$dest/Contents/Resources/Metadata.appintents/extract.actionsdata"
 }
-extract_metadata OrigamiChecklist "$EXT" "${widgetSources[@]}"
 extract_metadata OrigamiNotch "$APP" Sources/OrigamiNotch/*.swift
 codesign --force --sign "$IDENTITY" --entitlements Widget/Widget.entitlements "$EXT"

@@ -5,6 +5,7 @@ struct WidgetComposer: View {
     let add: (WidgetDraft) -> Void
     let cancel: () -> Void
     @FocusState private var editing: Bool
+    @State private var exportNotice: String?
 
     var body: some View {
         let result = Result { try draft.card() }
@@ -40,7 +41,7 @@ struct WidgetComposer: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Cancel", action: cancel).buttonStyle(.borderless)
-                    Button("Add to desktop") { add(draft) }
+                    Button("Open floating card") { add(draft) }
                         .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command)
                 case .failure(let error):
                     if !draft.loading {
@@ -49,9 +50,21 @@ struct WidgetComposer: View {
                     }
                     Spacer()
                     Button("Cancel", action: cancel).buttonStyle(.borderless)
-                    Button("Add to desktop") { add(draft) }.disabled(true)
+                    Button("Open floating card") { add(draft) }.disabled(true)
                 }
             }.font(.callout)
+            if draft.format == .checklist, case .success(let card) = result, card.initiallyDone.count < card.rows.count {
+                Divider()
+                HStack {
+                    Image(systemName: "square.grid.2x2").foregroundStyle(.mint)
+                    Text(exportNotice ?? "Use with Origami Checklist in Edit Widgets.").font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Copy for Widget") {
+                        exportNotice = WidgetExport.copy(card.remaining(card.initiallyDone)) ? WidgetExport.instructions : "Couldn’t copy the list."
+                    }
+                }
+            }
         }
         .padding(.horizontal, 18).padding(.bottom, 18)
         .onAppear { editing = !draft.loading }

@@ -115,9 +115,9 @@ struct NotchRoot: View {
                 }
                 if expanded && model.appId != nil {
                     if let card = model.card {
-                        HeaderButton(symbol: "macwindow.on.rectangle", label: sideWidth >= 265 ? "Widget" : nil) {
+                        HeaderButton(symbol: "macwindow.on.rectangle", label: sideWidth >= 265 ? "Float" : nil) {
                             _ = model.showCard(card)
-                        }.help("Add a widget to your desktop").accessibilityLabel("Add desktop widget")
+                        }.help("Add a card to your desktop").accessibilityLabel("Open floating card")
                         .disabled(model.changing)
                     }
                     HeaderButton(symbol: "plus.rectangle.on.rectangle", label: nil, action: actions.addFromScreen)
@@ -525,10 +525,10 @@ private struct SourceList: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 if let draft = model.selectedWidget {
-                    Button { model.addWidget(draft) } label: { Label("Add widget", systemImage: "square.grid.2x2") }
-                        .help("Add a local " + draft.format.rawValue.lowercased() + " widget to your desktop")
+                    Button { model.addWidget(draft) } label: { Label("Float card", systemImage: "square.grid.2x2") }
+                        .help("Add a local " + draft.format.rawValue.lowercased() + " card to your desktop")
                 } else if model.canStartWidget && !model.included.isEmpty {
-                    Button(action: model.beginWidget) { Label("Widget", systemImage: "square.grid.2x2") }
+                    Button(action: model.beginWidget) { Label("Card", systemImage: "square.grid.2x2") }
                         .help("Choose what to add to a desktop widget")
                 }
                 if !model.included.isEmpty {

@@ -1,10 +1,11 @@
 import AppIntents
 import SwiftUI
+import AppKit
 import WidgetKit
 
 struct ChecklistConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Origami Checklist"
-    static var description = IntentDescription("Paste from Copy for Widget, or separate tasks with a | character.")
+    static var description = IntentDescription("Leave blank for your imported list or separate tasks with |.")
     @Parameter(title: "List") var list: String?
 }
 
@@ -50,9 +51,11 @@ struct ListEntry: TimelineEntry {
     let list: WidgetList
     let done: Set<Int>
     let page: Int
+    let configurationIsAutomatic: Bool
 
     init(_ text: String) {
-        let list = WidgetList(text: text)
+        let list = WidgetList(text: text.isEmpty ? UserDefaults.standard.string(forKey: "importedList") ?? "" : text)
+        configurationIsAutomatic = text.isEmpty
         self.list = list
         page = UserDefaults.standard.integer(forKey: "page." + list.key)
         done = ToggleTask.checked(list.key).intersection(list.items.indices)
@@ -60,9 +63,10 @@ struct ListEntry: TimelineEntry {
 }
 
 struct ListProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> ListEntry { ListEntry("") }
+    func placeholder(in context: Context) -> ListEntry { ListEntry("Interview prep :: Practise arrays | Trace a graph | Mock interview") }
     func snapshot(for configuration: ChecklistConfiguration, in context: Context) async -> ListEntry {
-        ListEntry(configuration.list ?? "")
+        if context.isPreview { return placeholder(in: context) }
+        return ListEntry(configuration.list ?? "")
     }
     func timeline(for configuration: ChecklistConfiguration, in context: Context) async -> Timeline<ListEntry> {
         Timeline(entries: [ListEntry(configuration.list ?? "")], policy: .never)
@@ -72,13 +76,18 @@ struct ListProvider: AppIntentTimelineProvider {
 struct ListView: View {
     @Environment(\.widgetFamily) private var family
     let entry: ListEntry
+    var importable = false
 
     var body: some View {
         let list = entry.list
-        let limit = family == .systemLarge ? 9 : 3
+        let limit = family == .systemLarge ? 7 : family == .systemSmall ? 2 : 3
         VStack(alignment: .leading, spacing: 7) {
+            if family == .systemLarge { PaperBanner(asset: "work").frame(height: 70) }
             HStack {
-                Image(systemName: "checklist").foregroundStyle(.blue).widgetAccentable()
+                if importable {
+                    Button(intent: ImportOrigamiList()) { Image(systemName: "square.and.arrow.down").widgetAccentable() }
+                        .buttonStyle(.plain).accessibilityLabel("Import the checklist copied from Origami")
+                } else { Image(systemName: "checklist").widgetAccentable() }
                 Text(list.title).font(.body).lineLimit(1).privacySensitive()
                 Spacer(minLength: 2)
                 if list.items.count > limit {
@@ -91,8 +100,11 @@ struct ListView: View {
                 }
             }
             if list.items.isEmpty {
-                Text("Choose Copy for Widget on a desktop card, then paste into Edit Widget → List.")
-                    .font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.8)
+                if family != .systemSmall { PaperBanner(asset: "work").frame(height: 42) }
+                Text(UserDefaults.standard.string(forKey: "importProblem") ?? "Copy a list in Origami, then import it here.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button(intent: ImportOrigamiList()) { Label("Import list", systemImage: "square.and.arrow.down") }
+                    .font(.caption)
             } else {
                 ProgressView(value: Double(entry.done.count), total: Double(list.items.count))
                 ForEach(list.visible(done: entry.done, limit: limit, page: entry.page), id: \.self) { i in
@@ -109,17 +121,151 @@ struct ListView: View {
             }
             Spacer(minLength: 0)
         }
-        .containerBackground(.background, for: .widget)
+        .containerBackground(for: .widget) {
+            LinearGradient(colors: [.mint.opacity(0.18), .cyan.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
     }
 }
 
-@main struct OrigamiWidget: Widget {
+struct OrigamiWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "OrigamiChecklist", intent: ChecklistConfiguration.self, provider: ListProvider()) { entry in
-            ListView(entry: entry)
+            ListView(entry: entry, importable: (entry.configurationIsAutomatic))
         }
         .configurationDisplayName("Origami Checklist")
         .description("Keep your next tasks on the desktop and check them off here.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+
+// An explicit button is the only place that reads the app-specific pasteboard type.
+// Ordinary clipboard text, including passwords, is never a candidate for import.
+struct ImportOrigamiList: AppIntent {
+    static var title: LocalizedStringResource = "Import copied Origami checklist"
+    static var isDiscoverable: Bool = false
+
+    @MainActor func perform() async throws -> some IntentResult {
+        let store = UserDefaults.standard
+        if let text = NSPasteboard.general.string(forType: .init(WidgetList.pasteboardType)),
+           let list = WidgetList.imported(text) {
+            store.set(list.text, forKey: "importedList")
+            store.removeObject(forKey: "importProblem")
+        } else {
+            store.set("Copy for Widget first, or use Edit Widget → List.", forKey: "importProblem")
+            throw ImportProblem()
+        }
+        return .result()
+    }
+    struct ImportProblem: LocalizedError {
+        var errorDescription: String? { "Copy for Widget in Origami, or use Edit Widget → List." }
+    }
+}
+
+struct PaperBanner: View {
+    let asset: String
+    var body: some View {
+        if let url = Bundle.main.url(forResource: asset, withExtension: "jpg"),
+           let picture = NSImage(contentsOf: url) {
+            Color.clear.overlay { Image(nsImage: picture).resizable().scaledToFill() }
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+struct FocusConfiguration: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Origami Focus"
+    @Parameter(title: "What are you working on?", default: "Deep work") var subject: String
+    @Parameter(title: "Minutes", default: 25, inclusiveRange: (1, 120)) var minutes: Int
+}
+
+struct FocusEntry: TimelineEntry {
+    let date: Date
+    let title: String
+    let minutes: Int
+    let end: Date?
+    var key: String { "focus." + WidgetList(title: title, items: [String(minutes)]).key }
+    init(_ title: String, _ minutes: Int, date: Date = .now) {
+        self.title = title
+        self.minutes = minutes
+        self.date = date
+        end = UserDefaults.standard.object(forKey: "focus." + WidgetList(title: title, items: [String(minutes)]).key) as? Date
+    }
+}
+
+struct ToggleFocus: AppIntent {
+    static var title: LocalizedStringResource = "Start or stop focus"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "Session") var key: String
+    @Parameter(title: "Minutes") var minutes: Int
+    init() {}
+    init(_ entry: FocusEntry) { key = entry.key; minutes = entry.minutes }
+    func perform() async throws -> some IntentResult {
+        let defaults = UserDefaults.standard
+        if let end = defaults.object(forKey: key) as? Date, end > .now {
+            defaults.removeObject(forKey: key)
+        } else {
+            defaults.set(Date.now.addingTimeInterval(Double(minutes) * 60), forKey: key)
+        }
+        return .result()
+    }
+}
+
+struct FocusProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> FocusEntry { FocusEntry("Deep work", 25) }
+    func snapshot(for configuration: FocusConfiguration, in context: Context) async -> FocusEntry {
+        FocusEntry(configuration.subject, configuration.minutes)
+    }
+    func timeline(for configuration: FocusConfiguration, in context: Context) async -> Timeline<FocusEntry> {
+        let now = FocusEntry(configuration.subject, configuration.minutes)
+        if let end = now.end, end > now.date {
+            return Timeline(entries: [now, FocusEntry(now.title, now.minutes, date: end)], policy: .never)
+        }
+        return Timeline(entries: [now], policy: .never)
+    }
+}
+
+struct FocusView: View {
+    let entry: FocusEntry
+    @Environment(\.widgetFamily) private var family
+    var body: some View {
+        let running = (entry.end ?? .distantPast) > entry.date
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                if family == .systemSmall { PaperBanner(asset: "study").frame(height: 36) }
+                Text(entry.title).font(.callout).lineLimit(1).privacySensitive()
+                if let end = entry.end, running {
+                    Text(timerInterval: entry.date...end, countsDown: true).font(.title).monospacedDigit()
+                } else {
+                    Text(entry.end == nil ? "\(entry.minutes) min" : "Done").font(.title).monospacedDigit()
+                }
+                Button(intent: ToggleFocus(entry)) {
+                    Label(running ? "Stop" : entry.end == nil ? "Start" : "Again", systemImage: running ? "stop.fill" : "play.fill")
+                }.font(.caption)
+            }
+            if family == .systemMedium { PaperBanner(asset: "study").frame(maxWidth: 145) }
+        }
+        .containerBackground(for: .widget) {
+            LinearGradient(colors: [.purple.opacity(0.16), .pink.opacity(0.07)], startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
+struct FocusWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "OrigamiFocus", intent: FocusConfiguration.self, provider: FocusProvider()) { entry in
+            FocusView(entry: entry)
+        }
+        .configurationDisplayName("Origami Focus")
+        .description("Start a timed session from your desktop. Edit its name and duration.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+@main struct OrigamiWidgets: WidgetBundle {
+    var body: some Widget {
+        OrigamiWidget()
+        FocusWidget()
     }
 }

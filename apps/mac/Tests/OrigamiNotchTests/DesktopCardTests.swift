@@ -38,6 +38,15 @@ import Testing
         #expect(delivered == [true, false])
     }
 
+    @Test func widgetImportIsExplicitAndNumbersRowsCannotInjectFormulas() throws {
+        let list = WidgetList(title: "Today", items: ["Study", "Read"])
+        #expect(WidgetList.imported(list.text) == list)
+        #expect(WidgetList.imported("") == nil)
+        #expect(WidgetList.imported(String(repeating: "A|", count: 97)) == nil)
+        let card = try WidgetDraft(text: "Item|Price\nChai|₹20\n=1+2|@a").card()
+        #expect(card.spreadsheet == "Item\tPrice\nChai\t₹20\n'=1+2\t'@a")
+    }
+
     @Test func selectedTextMakesAnOfflineChecklist() throws {
         let card = try DesktopCard.checklist("• Book train\r\n- [ ] Check in\n\n2. Pack\n₹1,200", title: " Travel ")
         #expect(card == DesktopCard(title: "Travel", kind: .plan, rows: ["Book train", "Check in", "Pack", "₹1,200"].map { .init(name: $0, details: []) }))

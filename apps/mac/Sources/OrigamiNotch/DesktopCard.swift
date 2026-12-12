@@ -53,6 +53,21 @@ struct DesktopCard: Codable, Equatable {
         WidgetList(title: title, items: rows.indices.filter { !done.contains($0) }.map { rows[$0].name })
     }
 
+    var spreadsheet: String {
+        var fields: [String] = []
+        for detail in rows.flatMap(\.details) where !fields.contains(detail.label) { fields.append(detail.label) }
+        func cell(_ raw: String) -> String {
+            let value = raw.components(separatedBy: .newlines).joined(separator: " ")
+                .replacingOccurrences(of: "\t", with: " ").trimmingCharacters(in: .whitespaces)
+            if let first = value.first, "=+-@".contains(first) { return "'" + value }
+            return value
+        }
+        let body = rows.map { row in
+            [row.name] + fields.map { field in row.details.first { $0.label == field }?.value ?? "" }
+        }
+        return ([["Item"] + fields] + body).map { $0.map(cell).joined(separator: "\t") }.joined(separator: "\n")
+    }
+
     func summary(_ done: Set<Int>) -> String {
         ([title] + rows.enumerated().map { index, row in
             let prefix = kind == .plan ? (done.contains(index) ? "☑ " : "☐ ") : ""
@@ -213,23 +228,28 @@ struct CardView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Spacer()
+                if card.kind == .plan && done.count < card.rows.count {
+                    Button("Copy for Widget") {
+                        message = WidgetExport.copy(card.remaining(done)) ? WidgetExport.instructions : "Couldn’t copy the list."
+                    }.controlSize(.small)
+                }
                 Button {
                     floating.toggle()
                     setFloating(floating)
                 } label: { Image(systemName: floating ? "pin.fill" : "pin") }
                     .help(floating ? "Stop floating above other windows" : "Keep on top")
                     .accessibilityLabel(floating ? "Unpin" : "Pin")
-                if done.count < card.rows.count {
-                    Menu {
-                        Button("Copy list for Apple’s widget gallery") {
-                            NSPasteboard.general.clearContents()
-                            message = NSPasteboard.general.setString(card.remaining(done).text, forType: .string)
-                                ? "In Edit Widgets, add Origami Checklist. Edit its List to paste." : "Couldn’t copy the list."
+                Menu {
+                    if done.count < card.rows.count {
+                        Button("Copy for Widget") {
+                            message = WidgetExport.copy(card.remaining(done)) ? WidgetExport.instructions : "Couldn’t copy the list."
                         }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 23)
-                    .accessibilityLabel("More options")
-                }
+                    }
+                    Button("Copy summary for Notes") { copy(card.summary(done)) }
+                    Button("Copy table for Numbers") { copy(card.spreadsheet) }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 23)
+                .accessibilityLabel("Copy and export")
                 ShareLink(item: card.summary(done)) { Image(systemName: "square.and.arrow.up") }
                     .help("Share a text summary")
             }.buttonStyle(.borderless).frame(height: 18)
@@ -258,7 +278,10 @@ struct CardView: View {
                                 }
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(row.name).font(.body).strikethrough(done.contains(i))
-                                    details(row)
+                                    if !row.details.isEmpty {
+                                        DisclosureGroup("Details") { details(row) }
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }.opacity(done.contains(i) ? 0.6 : 1)
                             }
                             if i < card.rows.count - 1 { Divider() }
@@ -277,13 +300,20 @@ struct CardView: View {
         .onChange(of: done) { message = nil; saveProgress(done) }
     }
 
+    private func copy(_ value: String) {
+        NSPasteboard.general.clearContents()
+        message = NSPasteboard.general.setString(value, forType: .string) ? "Copied" : "Couldn’t copy."
+    }
+
     private func details(_ row: DesktopCard.Row) -> some View {
         ForEach(row.details.indices, id: \.self) { i in
             let detail = row.details[i]
             HStack(alignment: .firstTextBaseline) {
-                Text(detail.label).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Text(detail.value).multilineTextAlignment(.trailing).monospacedDigit()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(detail.label).font(.caption).foregroundStyle(.secondary)
+                    Text(detail.value).font(.body).foregroundStyle(.primary).monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                }.padding(.vertical, 3)
             }
         }
     }
@@ -306,5 +336,17 @@ struct CardView: View {
                 Button("Next") { index += 1; revealed = false }.disabled(index == card.rows.count - 1)
             }
         }
+    }
+}
+
+@MainActor enum WidgetExport {
+    static let instructions = "In Edit Widgets, add Origami Checklist. Click Import list on the widget."
+    static func copy(_ list: WidgetList, to board: NSPasteboard = .general) -> Bool {
+        guard WidgetList.imported(list.text) != nil else { return false }
+        let item = NSPasteboardItem()
+        guard item.setString(list.text, forType: .init(WidgetList.pasteboardType)),
+              item.setString(list.text, forType: .string) else { return false }
+        board.clearContents()
+        return board.writeObjects([item])
     }
 }
