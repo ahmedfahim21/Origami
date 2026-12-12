@@ -7,3 +7,8 @@ export function redirectTo(path: string, status: 303 | 307 = 307): Response {
   if (!path.startsWith("/") || path.startsWith("//")) throw new Error(`Not a path on this site: ${path}`);
   return new Response(null, { status, headers: { location: path } });
 }
+
+/** Only paths on this site, so the link can't send someone elsewhere. */
+export function safeNext(next: string | null): string {
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/app";
+}

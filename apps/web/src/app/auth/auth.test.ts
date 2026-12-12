@@ -5,9 +5,9 @@ const exchangeCodeForSession = vi.fn();
 const signOut = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({ serverClient: async () => ({ auth: { exchangeCodeForSession, signOut } }) }));
 
-const { GET: callback, safeNext } = await import("./callback/route");
+const { GET: callback } = await import("./callback/route");
 const { POST: signout } = await import("./signout/route");
-const { redirectTo } = await import("@/lib/redirect");
+const { redirectTo, safeNext } = await import("@/lib/redirect");
 
 // 127.0.0.1 on purpose: Next shows it as localhost in req.url, which redirects must not follow.
 const at = (query: string) => new NextRequest(new URL(`/auth/callback${query}`, "http://127.0.0.1:4747"));

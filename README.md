@@ -1,10 +1,25 @@
 # Origami
 
-Say what you want to get done. Origami searches the web, reads the best pages, and folds them into a small app you can use: a ranking you can adjust, filters for your budget, a guided finder, a day plan on a map, a board to track where things stand, a graph of how ideas connect, a quiz. Every value links back to the line of the page it came from.
+Origami opens from the Mac notch. Use the web app to build from public links, revisit tools and share them.
 
-It's a web app with accounts. Each account has a daily allowance of searches, page reads and app builds. A Mac app, still a prototype, makes apps from whatever is on your screen, and signs in with the same account.
+| Shortcut | What happens |
+|---|---|
+| ⌃⌥F | Point searches the main window of up to four visible apps. Type two or more characters and press Return or choose a match to bring it forward and highlight it. Refresh after switching windows. |
+| ⌃⌥Space | Make starts with your selection or front window. Choose other windows and tabs, review the sources, then type a goal or press Return to let Origami infer one. |
+| ⌃⌥X | Drag around a region. Repeat to collect more. In a saved app, confirm Add to extend it with the same fields. |
+| Hold ⌃⌥ | Speak a request or change. Releasing the keys sends the recording for transcription and submits the request. |
 
-Claude searches the web and suggests apps. Sarvam models read the pages and write the apps. Supabase stores accounts and data. The interface uses OpenUI, Tailwind and shadcn, with components from Kokonut UI, Cult UI, Tailark, Canvas UI, Beautiful UI and mapcn.
+Try selecting a laptop offer in Preview and adding a shop window. Ask to compare battery life within a budget. If the selection is unclear, answer the follow-up or add another source. Copy the early results while the controls are being built. Close the panel and follow the menu-bar icon, or pin the panel over your work. Recent apps reopen from the clock menu. Undo restores the last addition or edit during that session.
+
+## What leaves the Mac
+
+Point works offline without signing in. It uses Accessibility and skips browser tab enumeration. An app must expose text and positions for highlighting to work.
+
+Make reads selected text, window text and browser tab titles and URLs locally. The front window can include signed-in content. Review the selected sources before submission. Browser links are fetched as public pages. Captures with at least 60 UTF-16 units of recognised text send text only. Shorter captures send the cropped picture. Choose up to 12 sources including up to four captures.
+
+Sarvam Token Factory chooses a tool or asks a clarifying question, then extracts facts. Claude interprets pictures and writes the interactive React app. Citations check against extracted text. Check the original for important decisions. Local questions are free. Each submitted make request, including a model follow-up, uses build allowance.
+
+Supabase stores accounts and apps. Share links expose app data, source titles and quotes, including future changes. Personal control settings stay private. Stop sharing before adding screen content.
 
 ## Run it
 
@@ -15,6 +30,8 @@ You need:
 - Docker, for the local Supabase
 - an [Anthropic API key](https://console.anthropic.com)
 - a [Sarvam API key](https://dashboard.sarvam.ai)
+
+Run `pnpm install` first.
 
 1. Put your keys in `apps/web/.env` (see `apps/web/.env.example`). Use the local Supabase values that `supabase start` prints, or your hosted project's:
 
@@ -31,17 +48,17 @@ You need:
    pnpm exec supabase start
    ```
 
-3. Install and start the web app:
+3. Start the web app:
 
    ```bash
-   pnpm install && pnpm dev
+   pnpm dev
    ```
 
 4. Open http://127.0.0.1:4747, sign in with Google, and say what you want to do.
 
 Sign-in is Google only. For the local Supabase, make an OAuth client (type Web) in Google Cloud with the redirect URI `http://127.0.0.1:54321/auth/v1/callback`. Export its ID and secret as `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` before `supabase start`.
 
-### The Mac notch app (prototype)
+### The Mac notch app
 
 A menu bar app that opens from the notch. Press ⌃⌥Space in any app, say what you want or press Return, and it makes an app from the windows and browser tabs on your screen. It needs macOS 14.4 or newer and the web app running.
 
@@ -57,57 +74,8 @@ A menu bar app that opens from the notch. Press ⌃⌥Space in any app, say what
    open apps/mac/build/Origami.app
    ```
 
-3. Allow Origami under System Settings ▸ Privacy & Security ▸ Accessibility. The build is signed ad hoc, so macOS asks again after each rebuild.
+3. Allow Origami under System Settings ▸ Privacy & Security ▸ Accessibility. Screen captures need Screen Recording. Voice needs Microphone. An ad hoc signature can cause macOS to ask again after a rebuild.
 4. Press ⌃⌥Space and sign in with Google. Sign-in opens in a browser sheet, because Google doesn't allow it inside an app's web view.
-
-The first time it reads a browser's tabs, macOS asks to let Origami control that browser. It reads nothing until you press the shortcut, and it shows what it will use before anything is sent. You can turn any window or tab off.
-
-What it reads:
-
-- the text of the front window of up to four apps on screen, through Accessibility
-- the text selected in the app you were in
-- the tabs in Chrome's, Brave's, Edge's, Arc's or Safari's front window
-
-The open tab is read from the screen, so pages you're signed in to work. The other tabs are read by the server, which only fetches public pages.
-
-### A hosted Supabase project
-
-1. Link the project and push the schema. The push asks for the database password.
-
-   ```bash
-   pnpm exec supabase link --project-ref <project-ref>
-   ```
-
-   ```bash
-   pnpm exec supabase db push
-   ```
-
-2. In the project's Auth settings, set the Site URL to your site's address.
-3. Add `<site>/auth/callback` to the Redirect URLs.
-4. Under Sign In / Providers, turn on Google with your OAuth client, whose redirect URI is `https://<project-ref>.supabase.co/auth/v1/callback`. Turn off Email.
-5. Use the project's URL and publishable key in `apps/web/.env`.
-
-Neither the site nor the Mac app needs a secret Supabase key. Every request acts as the signed-in user, and row level security applies to all of them.
-
-## Use it
-
-- **Tasks**: Ask a question. Origami finds pages and says why it chose each, then reads them on the server and suggests apps. Pick one to build it. Follow-up questions add to the same task.
-- **Apps**: Use an app, then change it by typing what you want. **Refresh** reads its pages again and marks every value that changed. **Share** makes a link that anyone can open. The link shows the app and where its values came from, but not the pages it was read from or what you did in it.
-- **Settings**: Write a note about yourself, such as "vegetarian, no car". It steers which apps are suggested and how they're laid out. Settings also show your allowance for the last 24 hours.
-
-## Limits
-
-Each request that costs model time spends one unit of the account's allowance for that kind of request. A unit frees up 24 hours after it's spent. The `limits` table sets the allowance per plan:
-
-| Kind | What spends it | Free | Pro |
-|---|---|---|---|
-| `search` | Finding pages for a question | 20 | 200 |
-| `ideas` | A set of suggested apps | 30 | 300 |
-| `read` | Reading one page for an app or a refresh | 200 | 2,000 |
-| `build` | Writing a new app | 15 | 150 |
-| `change` | Changing an app | 40 | 400 |
-
-The `use_quota` function in Postgres counts and refuses requests. It holds a lock, so simultaneous requests can't spend past the limit. Users can't write to `usage`, `limits` or their own plan.
 
 ## Test it
 
@@ -123,39 +91,6 @@ pnpm --filter @origami/web test:db
 
 They cover tokens, row level security, sharing and limits.
 
-The Mac app's tests:
+Run `swift test --package-path apps/mac` for the native suite and `pnpm build` for production. If Turbopack cannot start its local worker, use `pnpm --filter @origami/web build --webpack`.
 
-```bash
-cd apps/mac && swift test
-```
-
-`pnpm --filter @origami/core fixtures` saves real pages, and `pnpm --filter @origami/core spike` compares models on them. The spike spends Sarvam credits, about ₹6 a run.
-
-## How it works
-
-| Part | What it does |
-|---|---|
-| `apps/web` | The site and its API. It holds the model keys, signs requests in, checks allowances, reads pages for web tasks and stores tasks and apps |
-| `apps/mac` | The notch app (Swift). Reads the screen when asked and shows the site's `/notch` page in a panel |
-| `packages/core` | Prompts, fact checks, and the components apps are built from |
-| `supabase` | The schema, row level security and the allowance function |
-
-Apps are built from about 30 components:
-
-- rankings and comparison tables
-- filters that every part of the app follows
-- a decision-tree finder, a trade-off plot and a cost calculator
-- itineraries whose times follow the stops you move
-- kanban boards, maps, galleries and timelines
-- relationship graphs and quizzes
-
-Every interaction runs in the browser without a model call, and its state is saved with the app.
-
-The model chooses and arranges components, and points at facts by id. It never writes a value it wasn't given:
-
-- `packages/core/src/facts/verify.ts` checks each fact against its page.
-- `packages/core/src/openui/check.ts` rejects apps that refer to anything else.
-- The server's page reader only fetches public addresses.
-- Map pins come from looking each place's name up with Photon (OpenStreetMap).
-
-Your question goes to Anthropic. The text of the pages read goes to Anthropic and Sarvam. Place names on a map go to Photon. Tasks and apps are stored in your Supabase project.
+Test cleanup in an empty disposable PostgreSQL database with `psql -X -f supabase/tests/cleanup.sql`. The fixture checks current apps, drafts, share links, account data and usage before rolling back.

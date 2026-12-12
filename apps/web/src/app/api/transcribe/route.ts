@@ -3,7 +3,7 @@ import { transcribe } from "@origami/core/server";
 import { own } from "@/lib/handle";
 
 /** Sarvam takes up to 30 seconds per clip; the Mac stops recording there. 16 kHz mono WAV is 32 KB a second. */
-export const MAX_AUDIO_BYTES = 1_200_000;
+const MAX_AUDIO_BYTES = 1_200_000;
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 

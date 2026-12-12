@@ -3,7 +3,7 @@ import { z } from "zod";
 import { fetchPage, PageError } from "@/lib/fetchPage";
 import { ownWith } from "@/lib/handle";
 
-export const readRequest = z.object({ pages: z.array(z.object({ id: z.string().regex(/^t\d+$/), url: z.url() })).min(1).max(8) });
+const readRequest = z.object({ pages: z.array(z.object({ id: z.string().regex(/^t\d+$/), url: z.url() })).min(1).max(8) });
 
 /**
  * Read pages on the server, for the web app and the Mac app's background browser tabs.

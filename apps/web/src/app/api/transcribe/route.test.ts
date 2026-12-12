@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { signedIn } from "@/lib/auth";
 
-import { MAX_AUDIO_BYTES, POST } from "./route";
+import { POST } from "./route";
 
 vi.mock("@/lib/auth", async (real) => ({ ...(await real<typeof import("@/lib/auth")>()), signedIn: vi.fn() }));
 
@@ -58,7 +58,7 @@ describe("POST /api/transcribe", () => {
     ["no recording", null, 400, "Send the recording as the form field “audio”."],
     ["an empty one", wav(0), 400, "Send the recording as the form field “audio”."],
     ["text instead of audio", "hello", 400, "Send the recording as the form field “audio”."],
-    ["one over 30 seconds", wav(MAX_AUDIO_BYTES + 1), 413, "That recording is longer than 30 seconds. Say it more briefly."],
+    ["one over 30 seconds", wav(1_200_001), 413, "That recording is longer than 30 seconds. Say it more briefly."],
   ])("refuses %s", async (_, audio, status, error) => {
     const res = await POST(send(audio), ctx);
     expect(res.status).toBe(status);

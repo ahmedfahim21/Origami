@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { redirectTo } from "@/lib/redirect";
+import { redirectTo, safeNext } from "@/lib/redirect";
 import { serverClient } from "@/lib/supabase/server";
 
 /** Where Google sends people back after they sign in: trade its one-time code for a session, then go where they were headed. */
@@ -15,9 +15,4 @@ export async function GET(req: NextRequest) {
     return redirectTo(`/login?error=${encodeURIComponent(error.message)}`);
   }
   return redirectTo(next);
-}
-
-/** Only paths on this site, so the link can't send someone elsewhere. */
-export function safeNext(next: string | null): string {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/app";
 }
