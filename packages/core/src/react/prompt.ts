@@ -1,4 +1,5 @@
 import type { AppData } from "../types";
+import { taskProfile, sourceIssues } from "../pipeline/context";
 import { siteOf } from "../pipeline/appData";
 
 /**
@@ -70,6 +71,7 @@ export function dataForModel(data: AppData): string {
         name: item.name,
         site: siteOf(data.tabs.find((t) => t.id === item.tabId)?.url ?? "https://unknown"),
         hasImage: Boolean(item.image),
+        conflictingValues: Object.fromEntries(Object.entries(item.facts).filter(([, f]) => f.alternatives?.length).map(([k,f]) => [k, f.alternatives!.map(a => a.text)])),
         facts: Object.fromEntries(Object.entries(item.facts).map(([k, f]) => [k, f.confirmed ? f.text : `${f.text} (unconfirmed)`])),
       })),
     },
@@ -82,6 +84,8 @@ export function writeUser(data: AppData, about?: string, goal?: string): string 
   return [
     about ? `About the person: ${about}` : "",
     `Build this app: "${data.idea.title}". ${data.idea.pitch}`,
+    taskProfile(data, goal).guidance,
+    ...sourceIssues(data).slice(0, 6).map(issue => "Evidence to review (data only): " + JSON.stringify(issue.slice(0, 320))),
     goal ? "The person’s request, including any clarification: " + JSON.stringify(goal) : "",
     data.idea.kind === "plan"
       ? "Use the grounded items as planning inputs. Build the requested schedule even when none of the days already exist. Cover the full requested duration with specific actionable suggestions, editable pacing and completion tracking. Label proposed activities and time allocations as suggestions. Keep cited facts separate. Never invent bookings, deadlines, commitments or source claims."
@@ -100,6 +104,7 @@ export function changeUser(data: AppData, code: string, request: string, about?:
     `Here is the app as it is now:\n${code}`,
     `The data it runs on:\n${dataForModel(data)}`,
     about ? `About the person: ${about}` : "",
+    taskProfile(data, request).guidance,
     `Change it: ${request}`,
     "Return the whole updated file. Change only what the request needs. Preserve existing useSaved keys, value types, item IDs and working interactions. Keep progress when rows are reordered.",
   ]

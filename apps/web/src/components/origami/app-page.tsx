@@ -178,7 +178,9 @@ export function AppPage({ id }: { id: string }) {
       if (checking || !current?.program || busy || document.hidden) return;
       checking = true;
       try {
-        const fresh = await json<ApiApp>("apps/" + id, { signal: ctl.signal });
+        const response = await call("apps/" + id + "?since=" + encodeURIComponent(current.updatedAt), { signal: ctl.signal });
+        if (response.status === 204) return;
+        const fresh: ApiApp = await response.json();
         if (ctl.signal.aborted || latest.current !== current || current.updatedAt === fresh.updatedAt ||
             !fresh.program || !fresh.data) return;
         const next = { ...current, data: JSON.stringify(current.data) === JSON.stringify(fresh.data) ? current.data : fresh.data, readAt: fresh.readAt, updatedAt: fresh.updatedAt, shareId: fresh.shareId };
@@ -298,7 +300,7 @@ export function AppPage({ id }: { id: string }) {
               </Button>
             )}
             <DesktopWidget app={app} disabled={!!busy} />
-            <SourcesSheet data={app.data!} openSource={openWebSource} />
+            <SourcesSheet readAt={app.readAt} data={app.data!} openSource={openWebSource} />
             <Button variant="outline" size="sm" onClick={() => setSharing(true)}>
               <Share2 /> {app.shareId ? "Shared" : "Share"}
             </Button>

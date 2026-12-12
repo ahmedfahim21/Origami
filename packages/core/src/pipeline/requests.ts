@@ -45,6 +45,7 @@ const fact = z.object({
   quote: text(5000).nullable(),
   confirmed: z.boolean(),
   was: text(3000).optional(),
+  alternatives: z.array(z.object({ tabId: text(10), text: text(3000), quote: text(5000).nullable() })).max(11).optional(),
 }) satisfies z.ZodType<Fact>;
 
 const item = z.object({

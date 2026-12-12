@@ -113,3 +113,12 @@ describe("writeApp", () => {
     expect(events.at(-1)).toMatchObject({ type: "error" });
   });
 });
+
+it("repairs liquid controls on an interview study schedule before returning code", async () => {
+  const study: AppData = { ...data, idea: { ...data.idea, kind: "plan", title: "Study plan" } };
+  const { turns, stream } = scripted(GOOD.replace("const { items }", "const LiquidSlider = 1; const { items }"), GOOD);
+  const events = await run(writeApp(study, { allowed, catalog: "", stream }));
+  expect(turns[0]!.messages[0]!.content).toContain("WeekStrip");
+  expect(turns[1]!.messages[2]!.content).toContain("Pace is time");
+  expect(events.at(-1)).toEqual({ type: "done", program: GOOD, repaired: true });
+});
