@@ -204,6 +204,9 @@ final class NotchModel: ObservableObject {
         func mentions(_ pattern: String) -> Bool {
             context.range(of: "\\b(" + pattern + ")\\b", options: .regularExpression) != nil
         }
+        if mentions("iphone|samsung|galaxy|smartphones?") { return ["Compare phones", "Compare deals", "Check trade-offs"] }
+        if mentions("kannada|phrases|vocabulary") { return ["Quiz me", "Make flashcards", "Practise phrases"] }
+        if mentions("jaipur|hampi|goa") { return ["Plan each day", "Track expenses", "Make a packing list"] }
         if mentions("iit|nit|bits pilani|colleges?|admissions?") { return ["Compare colleges", "Track deadlines"] }
         if mentions("flights?|trips?|hotels?|itinerary|train tickets?") { return ["Plan each day", "Track expenses", "Make a packing list"] }
         if mentions("rent|2bhk|3bhk|flats?|apartments?") { return ["Compare rent and commute", "Estimate move-in costs"] }

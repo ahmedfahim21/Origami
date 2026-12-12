@@ -1,32 +1,24 @@
 "use client";
 
-import { ArrowUpRight, Check, ChevronRight, Clock3, GraduationCap, Laptop, MapPin, Minus, Plus, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Check, ChevronRight, Clock3, GraduationCap, Languages, Smartphone, MapPin, Minus, Plus, RotateCcw } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { DEMO_CODE, DEMO_DATA } from "@/lib/demo";
-import { Maker, PaperStack } from "../maker";
 import { SandboxApp, type SourceClick } from "../sandbox-app";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const samples = [
-  {
-    name: "Trip planner",
-    icon: MapPin,
-    request: "Plan three days in Kyoto with temples, walks and food stops. Let me change the start time and check off stops.",
-  },
-  { name: "Laptop finder", icon: Laptop, request: "Compare laptops under ₹1 lakh for college. Let me rank them by battery, weight and price." },
-  {
-    name: "Study quiz",
-    icon: GraduationCap,
-    request: "Teach me useful Japanese phrases for a trip with a multiple-choice quiz. Explain mistakes and keep score.",
-  },
+  { name: "Phones", icon: Smartphone, shot: "phones", title: "Which phone fits my budget?", context: "Apple India and Samsung India specs, plus two Amazon.in offers.", action: "Compare phones" },
+  { name: "Colleges", icon: GraduationCap, shot: "colleges", title: "Which branch would I choose?", context: "IIT Madras, NIT Trichy, BITS Pilani and JoSAA tabs.", action: "Compare colleges" },
+  { name: "Jaipur", icon: MapPin, shot: "trip", title: "Three days in Jaipur", context: "Tourism pages, a bazaar guide and train tickets.", action: "Plan each day" },
+  { name: "Kannada", icon: Languages, shot: "kannada", title: "Kannada at the market", context: "A phrasebook and a Bengaluru shopping guide.", action: "Quiz me" },
 ];
 
 const days = [
-  ["Higashiyama", "Kiyomizu-dera temple", "Wander Sannenzaka", "Lunch in Gion", "Walk along the Kamo River"],
-  ["Arashiyama", "Bamboo grove", "Tenryu-ji gardens", "Soba by the river", "Cross Togetsukyo Bridge"],
-  ["Central Kyoto", "Nijo Castle", "Browse Nishiki Market", "Try Kyoto street food", "Teramachi shopping arcade"],
+  ["Pink City", "Hawa Mahal", "Explore City Palace", "Lunch near Tripolia Gate", "Walk through Johari Bazaar"],
+  ["Amer", "Explore Amer Fort", "Visit Panna Meena ka Kund", "Lunch in Amer", "Jal Mahal lakeside walk"],
+  ["Arts and crafts", "Albert Hall Museum", "Block prints at Bapu Bazaar", "Try a pyaaz kachori", "Browse MI Road"],
 ];
 const times = [0, 90, 180, 270];
 function Trip() {
@@ -41,14 +33,14 @@ function Trip() {
           priority
           fill
           sizes="(max-width:640px) 94vw, 430px"
-          src="/kyoto.webp"
-          alt="A folded-paper Kyoto street lined with cherry trees"
+          src="/art/jaipur.webp"
+          alt="A paper auto-rickshaw outside Hawa Mahal in Jaipur"
           className="object-cover"
         />
       </div>
       <div className="min-w-0 px-2 pt-5 pb-2 sm:px-7 sm:py-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-[26px] tracking-tight">3 days in Kyoto</h3>
+          <h3 className="text-[26px] tracking-tight">3 days in Jaipur</h3>
           <span className="text-xs text-muted-foreground tabular-nums">{done.length} / 12 visited</span>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-1">
@@ -59,7 +51,7 @@ function Trip() {
               onClick={() => setDay(i)}
               className="rounded-full px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted aria-pressed:bg-peach aria-pressed:text-peach-ink"
             >
-              Day {i + 1}
+              Day {i + 1}{day === i && " · " + name}
             </button>
           ))}
           <div className="ml-auto flex items-center gap-1 text-sm">
@@ -106,9 +98,9 @@ function Trip() {
 }
 
 const quiz = [
-  { word: "ありがとう", sound: "Arigatō", choices: ["Hello", "Thank you", "Good night"], answer: 1 },
-  { word: "すみません", sound: "Sumimasen", choices: ["Excuse me", "Good morning", "See you"], answer: 0 },
-  { word: "いくらですか", sound: "Ikura desu ka?", choices: ["What time is it?", "Where is it?", "How much is it?"], answer: 2 },
+  { word: "ಧನ್ಯವಾದಗಳು", sound: "Dhanyavādagalu", choices: ["Hello", "Thank you", "Good night"], answer: 1 },
+  { word: "ನೀರು ಬೇಕು", sound: "Nīru bēku", choices: ["I need water", "Good morning", "See you"], answer: 0 },
+  { word: "ಇದು ಎಷ್ಟು?", sound: "Idu eshtu?", choices: ["What time is it?", "Where is it?", "How much is this?"], answer: 2 },
 ];
 function Quiz() {
   const [index, setIndex] = useState(0);
@@ -117,8 +109,11 @@ function Quiz() {
   const q = quiz[index];
   return (
     <div className="grid sm:grid-cols-[43%_1fr]">
-      <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl bg-lavender p-5 text-lavender-ink sm:min-h-80">
-        <span lang="ja" className="text-4xl">
+      <div className="flex flex-col items-center gap-3 overflow-hidden rounded-2xl bg-peach pb-6 text-peach-ink">
+        <div className="relative mb-3 h-40 w-full flex-1 sm:min-h-48">
+          <Image src="/art/market.webp" alt="A shopper at a vegetable market" fill sizes="420px" className="object-cover" />
+        </div>
+        <span lang={q ? "kn" : "en"} className="text-3xl">
           {q ? q.word : score + " / " + quiz.length}
         </span>
         <span className="text-lg">{q ? q.sound : "Correct answers"}</span>
@@ -197,7 +192,7 @@ function Ranker() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Sample source · {source?.value}</DialogTitle>
-            <DialogDescription>{DEMO_DATA.tabs.find((t) => t.url === source?.url)?.title} · Illustrative specs</DialogDescription>
+            <DialogDescription>{DEMO_DATA.tabs.find((t) => t.url === source?.url)?.title} · Sample preferences</DialogDescription>
           </DialogHeader>
           <blockquote className="border-l-2 pl-4">“{source?.quote}”</blockquote>
         </DialogContent>
@@ -206,58 +201,116 @@ function Ranker() {
   );
 }
 
-export function Playground({ signedIn }: { signedIn: boolean }) {
-  const [active, setActive] = useState(0);
-  const [seed, setSeed] = useState({ text: "", key: 0 });
+const phones = [
+  { name: "iPhone 16", width: 71.6, weight: 170, specs: "https://www.apple.com/in/iphone-16/specs/" },
+  { name: "Galaxy S25", width: 70.5, weight: 162, specs: "https://www.samsung.com/in/business/smartphones/galaxy-s/galaxy-s25-sm-s931bzsqins/" },
+];
+
+function Phones() {
+  const [offers, setOffers] = useState(["", ""]);
+  const prices = offers.map(Number);
+  const valid = prices.every(p => Number.isSafeInteger(p) && p > 0);
+  const delta = Math.abs(prices[0] - prices[1]);
+  return (
+    <div className="grid gap-4 p-2 sm:grid-cols-2 sm:p-4">
+      {phones.map((phone, i) => (
+        <section key={phone.name} className="rounded-2xl bg-muted/60 p-5 sm:p-6">
+          <p className="text-sm text-muted-foreground">{i === 0 ? "Apple" : "Samsung"}</p>
+          <h3 className="mt-1 text-2xl tracking-tight">{phone.name}</h3>
+          <p className="mt-2 text-sm tabular-nums">{phone.weight} g · {phone.width} mm wide</p>
+          <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-xs">
+            <a href={phone.specs} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">Official specs <ArrowUpRight className="size-3" /></a>
+            <a href={"https://www.amazon.in/s?k=" + encodeURIComponent(phone.name + " 256GB")} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">Amazon.in offers <ArrowUpRight className="size-3" /></a>
+          </div>
+          <label className="mt-6 block text-sm">
+            Your final price for 256 GB
+            <span className="mt-2 flex items-center gap-2 rounded-xl border bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
+              ₹ <input className="h-11 w-full min-w-0 bg-transparent tabular-nums outline-none" inputMode="numeric" aria-label={phone.name + " offer in rupees"} placeholder="Enter offer" maxLength={9}
+                value={offers[i]} onChange={e => setOffers(offers.map((v, index) => index === i ? e.target.value.replace(/[^0-9]/g, "") : v))} />
+            </span>
+          </label>
+        </section>
+      ))}
+      <p aria-live="polite" className="rounded-xl bg-blueberry px-5 py-4 text-blueberry-ink sm:col-span-2">
+        {valid ? delta ? phones[prices[0] < prices[1] ? 0 : 1].name + " saves you ₹" + delta.toLocaleString("en-IN") + "." : "Both offers cost the same." :
+          "Enter both offers after exchange and card discounts to see the difference."}
+      </p>
+    </div>
+  );
+}
+
+export function Playground() {
+  const [active, setActive] = useState(1);
+  const sample = samples[active];
   return (
     <>
-      <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 pt-8 text-center sm:pt-12">
-        <PaperStack />
-        <h1 className="text-[clamp(2.6rem,5vw,4.1rem)] leading-[1.04] tracking-[-.057em] text-balance">Turn your screen into tools.</h1>
-        <p className="max-w-xl text-base text-balance text-muted-foreground sm:text-lg">
-          Use the Mac notch to turn a selection, window or screenshot into an interactive app. On the web, start with a goal or links.
-        </p>
-      </div>
-      <div className="mt-7">
-        <Maker key={seed.key} initial={seed.text} signedIn={signedIn} />
-      </div>
-      <section id="examples" aria-label="Interactive examples" className="mx-auto mt-12 max-w-[960px] scroll-mt-8 sm:mt-16">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg tracking-tight sm:text-xl">Try an example</h2>
-          <div className="flex max-w-full flex-wrap items-center gap-1">
+      <section className="mx-auto grid max-w-[1100px] items-center gap-8 pt-8 pb-12 sm:pt-14 lg:grid-cols-[.88fr_1.12fr] lg:gap-12 lg:pb-20">
+        <div className="max-w-xl">
+          <h1 className="text-[clamp(2.8rem,5.1vw,4.6rem)] leading-[1.01] tracking-[-.065em] text-balance">Turn open tabs into tools.</h1>
+          <p className="mt-5 max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
+            Pick tabs, text or a screenshot from your Mac’s notch. Choose a suggestion and watch your tool take shape in the browser.
+          </p>
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <Button asChild size="lg" className="rounded-full"><a href="https://github.com/ahmedfahim21/Origami#run-it">Set up on Mac <ArrowUpRight /></a></Button>
+            <Button asChild size="lg" variant="outline" className="rounded-full"><a href="#examples">Try the examples</a></Button>
+          </div>
+          <p className="mt-4 text-sm text-muted-foreground">Already running? Press <kbd className="rounded-md border bg-card px-2 py-1 font-sans text-foreground">⌃ ⌥ Space</kbd></p>
+        </div>
+        <div className="relative mx-auto aspect-[1.28] w-full max-w-[640px] overflow-hidden rounded-[28px] bg-muted">
+          <Image src="/art/technology.webp" priority fill alt="" className="object-cover" sizes="(max-width: 800px) 95vw, 600px" />
+          <Image src="/guide/phones.webp" priority unoptimized width={1120} height={730} alt="Origami in the Mac notch with iPhone 16 and Galaxy S25 specs and two Amazon India offers selected in Safari"
+            className="absolute top-0 left-1/2 h-auto w-[85%] -translate-x-1/2 drop-shadow-xl" />
+        </div>
+      </section>
+
+      <section id="examples" aria-label="Interactive examples" className="mx-auto max-w-[1060px] scroll-mt-6 border-t pt-9">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+          <h2 className="text-3xl tracking-tight">From tabs to tools</h2>
+          <div className="flex flex-wrap gap-1 rounded-2xl bg-muted p-1">
             {samples.map(({ name, icon: Icon }, i) => (
-              <button
-                key={name}
-                onClick={() => setActive(i)}
-                aria-pressed={active === i}
-                className="flex items-center gap-1.5 rounded-full px-2.5 py-2 text-[13px] text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground sm:px-4 sm:text-sm"
-              >
-                <Icon className="hidden size-4 min-[400px]:block" />
-                {name}
+              <button key={name} data-press onClick={() => setActive(i)} aria-pressed={active === i}
+                className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-4 sm:text-sm">
+                <Icon className="hidden size-4 sm:block" />{name}
               </button>
             ))}
           </div>
         </div>
-        <div className="rounded-[26px] border bg-card p-2 shadow-[0_5px_24px_#00000006] sm:p-3">
-          <div hidden={active !== 0}>
-            <Trip />
+        <div key={sample.shot} className="mb-4 grid items-center gap-5 rounded-3xl bg-muted/60 px-5 pb-5 sm:grid-cols-[1fr_46%] sm:gap-9 sm:px-8">
+          <div className="order-last sm:order-first sm:pt-5">
+            <p className="text-xs text-muted-foreground">Example Mac setup</p>
+            <h3 className="mt-2 text-2xl tracking-tight">{sample.title}</h3>
+            <p className="mt-2 text-sm text-muted-foreground">{sample.context}</p>
+            <p className="mt-4 text-sm">Choose “{sample.action}” in the notch.</p>
           </div>
-          {active === 1 && <Ranker />}
-          <div hidden={active !== 2}>
-            <Quiz />
+          <div className="relative aspect-[1.53]">
+            <Image unoptimized fill src={"/guide/" + sample.shot + ".webp"} alt={sample.context} className="object-contain object-top motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200" />
           </div>
         </div>
-        <div className="mt-2 flex items-center justify-between gap-2 px-2 text-sm">
-          <span className="text-muted-foreground">Sample data</span>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setSeed({ text: samples[active].request, key: seed.key + 1 });
-              document.getElementById("maker")?.scrollIntoView({ block: "center" });
-            }}
-          >
-            Use this prompt <ArrowUpRight />
-          </Button>
+        <div className="rounded-[26px] border bg-card p-2 shadow-sm sm:p-3">
+          <div hidden={active !== 0}><Phones /></div>
+          {active === 1 && <Ranker />}
+          <div hidden={active !== 2}><Trip /></div>
+          <div hidden={active !== 3}><Quiz /></div>
+        </div>
+      </section>
+
+      <section className="mx-auto mt-16 max-w-[1060px] border-t pt-10">
+        <h2 className="text-3xl tracking-tight">Keep it on your Mac</h2>
+        <div className="mt-6 grid gap-6 sm:grid-cols-2">
+          {[
+            { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the finished schedule in the browser. Open it again from the clock in the notch." },
+            { shot: "checklist", title: "Add a desktop widget", text: "In the browser, choose Widget and pick the items you want. Click Add to Mac desktop to check them off while you work. No copying or pasting." },
+          ].map(({ shot, title, text }) => (
+            <article key={shot}>
+              <div className="relative aspect-[1.5] overflow-hidden rounded-3xl bg-lavender">
+                <Image fill sizes="500px" src={shot === "plan" ? "/art/study.webp" : "/art/bengaluru.webp"} alt="" className="object-cover" />
+                <Image width={780} height={620} unoptimized src={"/guide/" + shot + ".webp"} alt={title}
+                  className={"absolute left-1/2 h-auto -translate-x-1/2 drop-shadow-lg " + (shot === "plan" ? "top-0 w-[78%]" : "top-1/2 w-[62%] -translate-y-1/2")} />
+              </div>
+              <h3 className="mt-4 text-xl tracking-tight">{title}</h3>
+              <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{text}</p>
+            </article>
+          ))}
         </div>
       </section>
     </>

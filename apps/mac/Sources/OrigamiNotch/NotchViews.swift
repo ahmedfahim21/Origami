@@ -395,7 +395,7 @@ private struct AskView: View {
                         }
                         Spacer(minLength: 0)
                         if !model.quickActions.isEmpty {
-                            Label("Web", systemImage: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                            Label("Browser", systemImage: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .frame(height: 28).padding(.horizontal, 4)
@@ -459,15 +459,11 @@ private struct AskView: View {
             if !model.adding {
                 Divider()
                 HStack(spacing: 10) {
-                    if model.question == nil && model.talk == .idle {
-                        Menu {
-                            hint("Compare", "slider.horizontal.3", "Compare options by the differences that matter. Let me adjust priorities.")
-                            hint("Plan", "calendar", "Make a schedule with adjustable times and a checklist.")
-                            hint("Track", "checklist", "Track status, notes and next steps for each item.")
-                            hint("Study", "rectangle.stack", "Quiz me with flashcards. Let me retry missed questions.")
-                        } label: {
-                            Label("Suggestions", systemImage: "lightbulb")
-                        }.menuStyle(.borderlessButton).fixedSize()
+                    if let recent = model.recent.first, model.question == nil, model.talk == .idle {
+                        Button { model.resume(recent) } label: {
+                            Label(recent.title, systemImage: "clock.arrow.circlepath")
+                                .lineLimit(1).truncationMode(.tail)
+                        }.buttonStyle(.plain).help("Reopen " + recent.title).disabled(model.readingScreen)
                     }
                     Spacer()
                     Label(model.talk == .idle ? "Hold \(Config.talkLabel) to speak" : model.talk == .listening ? "Listening…" : "Transcribing…", systemImage: "waveform")
@@ -494,9 +490,6 @@ private struct AskView: View {
         .onChange(of: model.question) { focused = true }
     }
 
-    private func hint(_ name: String, _ icon: String, _ request: String) -> some View {
-        Button { model.goal = request; focused = true } label: { Label(name, systemImage: icon) }
-    }
 }
 
 private struct SourceList: View {

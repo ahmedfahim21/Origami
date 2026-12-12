@@ -452,6 +452,17 @@ import Testing
         #expect(m.included.map(\.id) == ["b1"])
     }
 
+    @Test func phoneOffersPreferComparisonOverGenericIdeas() {
+        let model = NotchModel()
+        model.account = .signedIn
+        var ctx = ScreenReader.Context()
+        ctx.tabs = [.init(app: "Safari", bundle: nil, url: "https://www.amazon.in/", title: "Apple iPhone 16", active: true)]
+        model.screenRead(ctx)
+        #expect(model.quickActions.first == "Compare phones")
+        model.toggle("b0")
+        #expect(model.quickActions.isEmpty)
+    }
+
     @Test func suggestsFromTheSelectionAndHandsOffOnlyAnOpaqueTicket() throws {
         let model = NotchModel()
         model.account = .signedIn
