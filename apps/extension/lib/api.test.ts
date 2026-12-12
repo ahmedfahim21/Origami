@@ -1,7 +1,7 @@
 import type { AppData, ComposeEvent, Idea, TabDoc } from "@burned/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { compose, extract, fetchIdeas } from "./api";
+import { ask, compose, extract, fetchIdeas, findPages, refine } from "./api";
 
 const idea: Idea = { kind: "decide", title: "T", pitch: "P", item: "laptop", fields: [] };
 const doc: TabDoc = { id: "t1", url: "https://a.test/", title: "A", blocks: [] };
@@ -57,5 +57,33 @@ describe("the server's API", () => {
       { type: "delta", text: "₹" },
       { type: "done", program: "p", repaired: false },
     ]);
+  });
+  it("finds pages for a goal", async () => {
+    const pages = [{ url: "https://a.test/", title: "A", why: "specs" }];
+    fetchMock.mockResolvedValue(json({ pages }));
+    expect(await findPages("compare phones")).toEqual(pages);
+    expect(fetchMock.mock.calls[0]![0]).toBe("http://127.0.0.1:4747/api/find");
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual({ goal: "compare phones" });
+  });
+  it("streams a change and an answer", async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{"type":"done","program":"p2","repaired":false}\n'));
+    const changes: ComposeEvent[] = [];
+    for await (const e of refine({} as AppData, "p1", "add a table")) changes.push(e);
+    expect(changes).toEqual([{ type: "done", program: "p2", repaired: false }]);
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual({ data: {}, program: "p1", request: "add a table" });
+
+    fetchMock.mockResolvedValueOnce(new Response('{"type":"delta","text":"Yes [2]."}\n{"type":"done"}\n'));
+    const stop = new AbortController();
+    const answer = [];
+    for await (const e of ask({ page: doc, question: "q", history: [] }, stop.signal)) answer.push(e);
+    expect(answer).toEqual([{ type: "delta", text: "Yes [2]." }, { type: "done" }]);
+    expect(fetchMock.mock.calls[1]![0]).toBe("http://127.0.0.1:4747/api/ask");
+    expect(fetchMock.mock.calls[1]![1]!.signal).toBe(stop.signal);
+  });
+  it("doesn't blame the server when the asker stopped", async () => {
+    const stop = new AbortController();
+    stop.abort();
+    fetchMock.mockRejectedValue(new DOMException("aborted", "AbortError"));
+    await expect(ask({ page: doc, question: "q", history: [] }, stop.signal).next()).rejects.toThrow("aborted");
   });
 });

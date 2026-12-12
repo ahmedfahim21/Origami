@@ -1,7 +1,8 @@
-import { type AppData, buildAppData, type FoundItem, type Idea, refreshTab, siteOf, type TabDoc } from "@burned/core";
+import { addTab, type AppData, buildAppData, type FoundItem, type Idea, nextTabId, refreshTab, siteOf, type TabDoc } from "@burned/core";
+import { browser } from "wxt/browser";
 
-import { compose, extract } from "./api";
-import { readFresh } from "./tabs";
+import { compose, extract, refine } from "./api";
+import { readFresh, readTab } from "./tabs";
 
 /** Making an app from pages, and bringing one up to date. */
 
@@ -97,4 +98,37 @@ export async function refreshApp(data: AppData, onProgress: (done: number) => vo
   }
   const changed = next.items.flatMap((i) => Object.values(i.facts)).filter((f) => f.was !== undefined).length;
   return { data: next, changed, problems };
+}
+
+/** Run a change request; the whole new program once it's checked. Nothing changes on screen until then. */
+export async function changeApp(data: AppData, program: string, request: string): Promise<string> {
+  for await (const event of refine(data, program, request)) {
+    if (event.type === "done") return event.program;
+    if (event.type === "error") throw new Error(event.message);
+  }
+  throw new Error("Burned's server stopped before the change was finished.");
+}
+
+export interface Added {
+  data: AppData;
+  /** Ids of the new items. */
+  added: string[];
+  /** What to ask for so the app shows them. */
+  request: string;
+}
+
+/** Read one more page into an app: from its tab if it's still open on that page, else fresh. */
+export async function addPage(data: AppData, page: { tabId: number; url: string }): Promise<Added> {
+  const id = nextTabId(data);
+  const open = await browser.tabs.get(page.tabId).then(
+    (t) => t.url === page.url,
+    () => false, // The tab was closed since: read the page fresh instead.
+  );
+  const doc = open ? await readTab(page.tabId, id) : await readFresh(page.url, id);
+  const found = await extract(doc, data.idea);
+  const site = siteOf(page.url);
+  if (found.length === 0) throw new Error(`No ${data.idea.item} found on ${site}.`);
+  const { data: next, added } = addTab(data, doc, found);
+  const plural = added.length === 1 ? `${data.idea.item} ${added[0]}` : `${data.idea.item}s ${added.join(", ")}`;
+  return { data: next, added, request: `Add the new ${plural} from ${site} everywhere the other ${data.idea.item}s appear.` };
 }

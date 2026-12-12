@@ -2,11 +2,14 @@ import type { AppData, ComposeEvent, Fact, Idea, TabDoc } from "@burned/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "./api";
-import { buildApp, type BuildProgress, refreshApp } from "./build";
+import { browser } from "wxt/browser";
+
+import { addPage, buildApp, type BuildProgress, changeApp, refreshApp } from "./build";
 import * as tabs from "./tabs";
 
 vi.mock("./api");
 vi.mock("./tabs");
+vi.mock("wxt/browser", () => ({ browser: { tabs: { get: vi.fn() } } }));
 
 const idea: Idea = { kind: "decide", title: "T", pitch: "P", item: "laptop", fields: [{ key: "price", label: "Price", kind: "number", unit: "₹", better: "lower" }] };
 const doc = (id: string): TabDoc => ({ id, url: `https://${id}.test/`, title: id, blocks: [{ id: `${id}.1`, text: "x" }] });
@@ -105,5 +108,60 @@ describe("refreshApp", () => {
     const { data: next, problems } = await refreshApp(data, () => {});
     expect(next.items).toEqual(data.items);
     expect(problems).toEqual(["Couldn't find laptop t1 this time", "Couldn't find laptop t2 this time"]);
+  });
+});
+
+describe("changeApp", () => {
+  const data = { idea, tabs: [], items: [] } as AppData;
+  it("returns the checked program", async () => {
+    vi.mocked(api.refine).mockImplementation(async function* () {
+      yield { type: "repairing", problems: ["x"] };
+      yield { type: "done", program: "new", repaired: true };
+    });
+    expect(await changeApp(data, "old", "add a table")).toBe("new");
+    expect(api.refine).toHaveBeenCalledExactlyOnceWith(data, "old", "add a table");
+  });
+  it("fails with the server's reason, or when it stops early", async () => {
+    vi.mocked(api.refine).mockImplementation(async function* () {
+      yield { type: "error", message: "broken" };
+    });
+    await expect(changeApp(data, "old", "x")).rejects.toThrow("broken");
+    vi.mocked(api.refine).mockImplementation(async function* () {});
+    await expect(changeApp(data, "old", "x")).rejects.toThrow("stopped before the change was finished");
+  });
+});
+
+describe("addPage", () => {
+  const data: AppData = { idea, tabs: [{ id: "t1", url: "https://t1.test/", title: "t1" }], items: [{ id: "i1", ...found("t1", 100) }] };
+  const page = { tabId: 7, url: "https://t3.test/" };
+  const get = vi.mocked(browser.tabs.get) as unknown as ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    vi.mocked(tabs.readTab).mockImplementation(async (_, id) => ({ ...doc(id), url: page.url }));
+    vi.mocked(tabs.readFresh).mockImplementation(async (url, id) => ({ ...doc(id), url }));
+  });
+  it("reads the open tab, adds its items, and says how to show them", async () => {
+    get.mockResolvedValue({ id: 7, url: page.url });
+    extract.mockResolvedValue([found("t2", 300)]);
+    const { data: next, added, request } = await addPage(data, page);
+    expect(tabs.readTab).toHaveBeenCalledExactlyOnceWith(7, "t2");
+    expect(tabs.readFresh).not.toHaveBeenCalled();
+    expect(added).toEqual(["i2"]);
+    expect(next.tabs.at(-1)).toEqual({ id: "t2", url: page.url, title: "t2" });
+    expect(next.items[0]).toEqual(data.items[0]);
+    expect(next.items[1]).toMatchObject({ id: "i2", tabId: "t2", facts: { price: fact(300) } });
+    expect(request).toBe("Add the new laptop i2 from t3.test everywhere the other laptops appear.");
+  });
+  it("reads the page fresh when its tab has gone", async () => {
+    get.mockRejectedValue(new Error("No tab with id: 7"));
+    extract.mockResolvedValue([found("t2", 1), found("t2", 2)]);
+    const { added, request } = await addPage(data, page);
+    expect(tabs.readFresh).toHaveBeenCalledExactlyOnceWith(page.url, "t2");
+    expect(request).toBe("Add the new laptops i2, i3 from t3.test everywhere the other laptops appear.");
+    expect(added).toEqual(["i2", "i3"]);
+  });
+  it("fails when the page has nothing", async () => {
+    get.mockResolvedValue({ id: 7, url: page.url });
+    extract.mockResolvedValue([]);
+    await expect(addPage(data, page)).rejects.toThrow("No laptop found on t3.test.");
   });
 });

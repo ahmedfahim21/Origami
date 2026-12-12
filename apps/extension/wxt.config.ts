@@ -1,16 +1,22 @@
 import { EXTENSION_PUBLIC_KEY } from "@burned/core/extension";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "wxt";
 
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   imports: false,
+  vite: () => ({ plugins: [tailwindcss()] }),
   manifest: {
     name: "Burned",
-    description: "Turn your open tabs into an app.",
+    description: "Say what you want to do. Burned finds the pages and makes them into an app.",
     key: EXTENSION_PUBLIC_KEY,
     action: { default_title: "Open Burned" },
-    permissions: ["tabs", "scripting", "storage", "unlimitedStorage"],
-    // Any site, since any tab can be picked. A page is read only when the user picks its tab, or refreshes an app made from it.
+    // favicon: site icons from Chrome's own cache. tabGroups: the pages found for a goal open as one group.
+    permissions: ["tabs", "tabGroups", "scripting", "storage", "unlimitedStorage", "favicon"],
+    // Any site: pages are opened and read for a goal, and the pointer works on every page.
     host_permissions: ["http://*/*", "https://*/*"],
+    commands: {
+      "ask-pointer": { suggested_key: { default: "Alt+J", mac: "Alt+J" }, description: "Ask about this page at the pointer" },
+    },
   },
 });

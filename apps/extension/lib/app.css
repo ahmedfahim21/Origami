@@ -1,0 +1,5 @@
+@import "@burned/core/ui.css";
+@import "@fontsource-variable/geist";
+
+@source "../entrypoints";
+@source "./";
