@@ -7,7 +7,7 @@ import type { AppData, Fact, Idea, Item, TabDoc } from "../types";
 const url = z.url({ protocol: /^https?$/ });
 const text = (max: number) => z.string().max(max);
 
-const tabDoc = z.object({
+export const tabDocSchema = z.object({
   id: text(10),
   url,
   title: text(500),
@@ -15,7 +15,7 @@ const tabDoc = z.object({
   images: z.array(z.object({ src: url, alt: text(300) })).max(40).optional(),
 }) satisfies z.ZodType<TabDoc>;
 
-const idea = z.object({
+export const ideaSchema = z.object({
   kind: z.enum(["decide", "plan", "learn"]),
   title: text(200),
   pitch: text(1000),
@@ -52,8 +52,8 @@ const item = z.object({
   image: url.nullable().optional(),
 }) satisfies z.ZodType<Item>;
 
-const appData = z.object({
-  idea,
+export const appDataSchema = z.object({
+  idea: ideaSchema,
   tabs: z.array(z.object({ id: text(10), url, title: text(500) })).max(12),
   items: z.array(item).min(1).max(96),
 }) satisfies z.ZodType<AppData>;
@@ -61,15 +61,15 @@ const appData = z.object({
 /** What the person has said about themselves, kept in their browser and sent with each request that shapes an app. */
 const about = text(500).optional();
 
-export const ideasRequest = z.object({ tabs: z.array(tabDoc).min(1).max(12), goal: text(500).optional(), about });
-export const extractRequest = z.object({ tab: tabDoc, idea });
-export const composeRequest = z.object({ data: appData, about });
+export const ideasRequest = z.object({ tabs: z.array(tabDocSchema).min(1).max(12), goal: text(500).optional(), about });
+export const extractRequest = z.object({ tab: tabDocSchema, idea: ideaSchema });
+export const composeRequest = z.object({ data: appDataSchema, about });
 
 export const findRequest = z.object({ goal: text(500).min(3), earlier: z.array(text(500)).max(10).optional() });
 export const askRequest = z.object({
-  page: tabDoc,
+  page: tabDocSchema,
   selection: text(2000).optional(),
   question: text(1000).min(1),
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: text(4000) })).max(16).optional(),
 });
-export const refineRequest = z.object({ data: appData, program: text(30_000).min(1), request: text(2000).min(1), about });
+export const refineRequest = z.object({ data: appDataSchema, program: text(30_000).min(1), request: text(2000).min(1), about });

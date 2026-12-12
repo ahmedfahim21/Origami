@@ -7,6 +7,12 @@ import * as extract from "./extract/route";
 import * as find from "./find/route";
 import * as ideas from "./ideas/route";
 import * as refine from "./refine/route";
+import { signedIn } from "@/lib/auth";
+
+/** Who's signed in is stubbed; the allowance check (spend) is real, against a stub database. */
+vi.mock("@/lib/auth", async (real) => ({ ...(await real<typeof import("@/lib/auth")>()), signedIn: vi.fn() }));
+const rpc = vi.fn();
+const db = { rpc } as unknown as import("@/lib/auth").Db;
 
 /** The real routes, with only Sarvam's and Anthropic's HTTP replaced. */
 
@@ -49,6 +55,8 @@ const sent = (n = 0) => JSON.parse(String(sarvam.mock.calls[n]![1]?.body)) as { 
 const events = async (res: Response) => (await res.text()).trim().split("\n").map((l) => JSON.parse(l) as ComposeEvent);
 
 beforeEach(() => {
+  vi.mocked(signedIn).mockResolvedValue({ db, userId: "u1" });
+  rpc.mockResolvedValue({ data: 9, error: null });
   vi.stubEnv("SARVAM_API_KEY", "test-key");
   vi.stubEnv("ANTHROPIC_API_KEY", "test-anthropic-key");
   vi.stubGlobal("fetch", sarvam);
@@ -57,37 +65,78 @@ beforeEach(() => {
 });
 afterEach(() => {
   sarvam.mockReset();
+  rpc.mockReset();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 const routes = [
-  ["ideas", ideas.POST, { tabs: [tab] }],
-  ["extract", extract.POST, { tab, idea }],
-  ["compose", compose.POST, { data }],
-  ["find", find.POST, { goal: "compare laptops" }],
-  ["ask", ask.POST, { page: tab, question: "How much?" }],
-  ["refine", refine.POST, { data, program: PROGRAM, request: "add a table" }],
+  ["ideas", ideas.POST, { tabs: [tab] }, "ideas"],
+  ["extract", extract.POST, { tab, idea }, "read"],
+  ["compose", compose.POST, { data }, "build"],
+  ["find", find.POST, { goal: "compare laptops" }, "search"],
+  ["ask", ask.POST, { page: tab, question: "How much?" }, "ask"],
+  ["refine", refine.POST, { data, program: PROGRAM, request: "add a table" }, "change"],
 ] as const;
 
-describe.each(routes)("POST /api/%s", (path, handler, good) => {
+describe.each(routes)("POST /api/%s", (path, handler, good, kind) => {
   it.each([["no origin", null], ["a website", "https://evil.test"], ["another extension", "chrome-extension://abcdefghijklmnopabcdefghijklmnop"]])("refuses %s without calling Sarvam", async (_, origin) => {
     const res = await handler(post(path, good, origin));
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Only the Origami extension may use this server." });
+    expect(await res.json()).toEqual({ error: "Only Origami's site and extension may use this server." });
     expect(sarvam).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it("refuses anyone not signed in, without spending or calling a model", async () => {
+    vi.mocked(signedIn).mockResolvedValue(null);
+    const res = await handler(post(path, good));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "Sign in to Origami to do this." });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(sarvam).not.toHaveBeenCalled();
+  });
+  it(`spends one "${kind}" from today's allowance`, async () => {
+    sarvam.mockResolvedValue(new Response("{}", { status: 500 }));
+    await (await handler(post(path, good))).text();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("use_quota", { kind });
+  });
+  it("refuses once today's allowance is used, without calling a model", async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: "P0429", message: "quota exceeded", details: JSON.stringify({ kind, limit: 3 }) } });
+    const res = await handler(post(path, good));
+    expect(res.status).toBe(429);
+    const body = await res.json();
+    expect(Object.keys(body).sort()).toEqual(["error", "kind", "limit"]);
+    expect(body.kind).toBe(kind);
+    expect(body.limit).toBe(3);
+    expect(body.error).toMatch(/^You've used today's 3 .+\. More free tomorrow, or upgrade for more\.$/);
+    expect(sarvam).not.toHaveBeenCalled();
+  });
+  it("fails loudly when the allowance can't be checked", async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: "08006", message: "connection lost", details: null } });
+    const res = await handler(post(path, good));
+    expect(res.status).toBe(500);
+    expect(sarvam).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalled();
+  });
+  it("lets this site's own pages call it", async () => {
+    sarvam.mockResolvedValue(new Response("{}", { status: 500 }));
+    const res = await handler(post(path, good, "http://127.0.0.1:4747"));
+    expect(res.status).not.toBe(403);
+    expect(rpc).toHaveBeenCalledTimes(1);
   });
   it("refuses a body that isn't JSON", async () => {
     const res = await handler(post(path, "{nope"));
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "The request wasn't JSON." });
   });
-  it("refuses the wrong shape without calling Sarvam", async () => {
+  it("refuses the wrong shape without calling Sarvam or spending", async () => {
     const res = await handler(post(path, { nope: 1 }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/^Bad request: /);
     expect(sarvam).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
   });
   it("only lets the extension read the answer", async () => {
     const res = await handler(post(path, { nope: 1 }));
@@ -302,9 +351,10 @@ describe("POST /api/compose", () => {
 });
 
 describe("OPTIONS", () => {
-  it("answers for the extension only", () => {
+  it("answers for the extension only, letting it send its sign-in", () => {
     const res = ideas.OPTIONS();
     expect(res.status).toBe(204);
     expect(res.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    expect(res.headers.get("access-control-allow-headers")).toBe("content-type, authorization");
   });
 });
