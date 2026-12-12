@@ -30,47 +30,50 @@ struct SnapshotEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Desktop snapshot").font(.title2)
+                Text("Desktop snapshot").font(.title).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer()
                 Text(document.widgetAdvice).font(.callout).foregroundStyle(.secondary)
             }
             if let entry {
-                HStack(spacing: 16) {
+                HStack(spacing: 20) {
                     preview(entry, family: .systemSmall)
                     preview(entry, family: .systemMedium)
-                }.frame(maxWidth: .infinity).padding(.vertical, 6)
+                }.frame(maxWidth: .infinity).padding(.vertical, 16)
+                    .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 18))
+                    .animation(Motion.reduceMotion ? nil : .easeOut(duration: 0.18), value: entry.title)
             }
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-                GridRow {
-                    Text("Show")
+            HStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Show").foregroundStyle(.secondary)
                     Picker("Show", selection: $row) {
                         Text("Summary").tag(Int?.none)
                         ForEach(document.reviewedIndices.filter { !document.card.rows[$0].widgetValues.isEmpty }, id: \.self) { index in
                             Text(document.card.rows[index].name).tag(Optional(index))
                         }
-                    }.labelsHidden()
+                    }.labelsHidden().frame(maxWidth: .infinity)
                 }
                 if let snapshot, snapshot.labels.count > 1 {
-                    GridRow {
-                        Text("First value")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("First value").foregroundStyle(.secondary)
                         Picker("First value", selection: $primary) {
                             ForEach(snapshot.labels, id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden()
+                        }.labelsHidden().frame(maxWidth: .infinity)
                     }
-                    GridRow {
-                        Text("Second value")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Second value").foregroundStyle(.secondary)
                         Picker("Second value", selection: $secondary) {
                             Text("None").tag(String?.none)
                             ForEach(snapshot.labels.filter { $0 != primary }, id: \.self) { Text($0).tag(Optional($0)) }
-                        }.labelsHidden()
+                        }.labelsHidden().frame(maxWidth: .infinity)
                     }
                 }
-            }
+            }.controlSize(.large).padding(.top, 6)
             Spacer(minLength: 0)
+            Divider()
             if let errorText { Text(errorText).foregroundStyle(.red) }
             Text(published ?? (copied ? "Click Import on a free Origami Snapshot widget." :
-                 "Add Origami Snapshot in Edit Widgets. Choose its slot below. " +
-                 (link == nil ? "Publishing replaces the slot with the preview." : "Linking follows the saved row. Choose Updates for automatic source refresh.")))
+                 "In Edit Widgets, add Origami Snapshot and match the slot. " +
+                 (link == nil ? "Publishing replaces the slot with the preview." : "Link follows the saved row. Manage sources in Updates.")))
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Picker("Slot", selection: $slot) {
@@ -118,7 +121,7 @@ struct SnapshotEditor: View {
                         Button("Replace", role: .destructive) { publish() }
                         Button("Cancel", role: .cancel) {}
                     }
-            }.disabled(entry == nil)
+            }.controlSize(.large).disabled(entry == nil)
         }
         .onChange(of: row, initial: true) {
             snapshot = nil
@@ -151,11 +154,15 @@ struct SnapshotEditor: View {
 
     private func preview(_ entry: AnswerEntry, family: WidgetFamily) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(entry.date, style: .time).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text(entry.date, style: .time)
+                Spacer()
+                Image(systemName: "link")
+            }.font(.caption).foregroundStyle(.secondary)
             AnswerWidgetView(entry, family: family)
         }
         .padding(16).frame(width: family == .systemSmall ? 158 : 338, height: 158)
-        .background(SnapshotBackground()).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .foregroundStyle(.white).background(SnapshotBackground(entry: entry)).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func update() {
