@@ -119,6 +119,33 @@ describe("buildAppData with repeated names", () => {
   });
 });
 
+describe("buildAppData with the same thing on two pages", () => {
+  const two = [tab("t1", "₹1"), tab("t2", "₹2")];
+  const ram = (text: string, block: string, confirmed = true) => ({ ...fact(text, Number.parseInt(text), block), confirmed });
+  it("makes one item, with facts from both pages", () => {
+    const found: FoundItem[] = [
+      { tabId: "t1", name: "Google Pixel 10 Pro", facts: { price: ram("₹1", "t1.1"), ram: ram("16 GB", "t1.1", false) } },
+      { tabId: "t2", name: "google pixel 10 pro", facts: { ram: ram("16 GB", "t2.1"), weight: ram("207 g", "t2.1") } },
+      { tabId: "t2", name: "Apple iPhone 17 Pro", facts: {} },
+    ];
+    const built = buildAppData(idea, two, found);
+    expect(built.items).toEqual([
+      { id: "i1", tabId: "t1", name: "Google Pixel 10 Pro", facts: { price: ram("₹1", "t1.1"), ram: ram("16 GB", "t2.1"), weight: ram("207 g", "t2.1") } },
+      { id: "i2", tabId: "t2", name: "Apple iPhone 17 Pro", facts: {} },
+    ]);
+    expect(found[0]!.facts).not.toHaveProperty("weight");
+  });
+  it("refreshes each value from the page it came from", () => {
+    const built = buildAppData(idea, two, [
+      { tabId: "t1", name: "Google Pixel 10 Pro", facts: { price: ram("₹1", "t1.1") } },
+      { tabId: "t2", name: "Google Pixel 10 Pro", facts: { weight: ram("207 g", "t2.1") } },
+    ]);
+    const { data: next, missing } = refreshTab(built, "t2", [{ tabId: "t2", name: "Google Pixel 10 Pro", facts: { weight: ram("199 g", "t2.1"), price: ram("₹9", "t2.1") } }]);
+    expect(next.items[0]!.facts).toEqual({ price: ram("₹1", "t1.1"), weight: { ...ram("199 g", "t2.1"), was: "207 g" } });
+    expect(missing).toEqual([]);
+  });
+});
+
 describe("refreshTab", () => {
   const price = (text: string, num: number) => ({ price: fact(text, num, "t1.1") });
   it("updates a changed value, remembers the old one, and touches nothing else", () => {

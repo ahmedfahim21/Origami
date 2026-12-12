@@ -2,7 +2,7 @@ import { isElementNode } from "@openuidev/lang-core";
 import { cn } from "cn";
 import { createContext, type ReactNode, useContext } from "react";
 
-import { siteOf } from "../pipeline/appData";
+import { siteOf, tabOfFact } from "../pipeline/appData";
 import type { AppData, Field, Item } from "../types";
 import { shown } from "./format";
 import { SiteIcon } from "./kit/site-icon";
@@ -36,6 +36,12 @@ export function useApp() {
     items: (ids: unknown) => (Array.isArray(ids) ? ids.flatMap((id) => data.items.find((i) => i.id === id) ?? []) : []),
     field: (key: unknown) => data.idea.fields.find((f) => f.key === key),
     urlOf: (item: Item) => data.tabs.find((t) => t.id === item.tabId)!.url,
+    /** Where a value was read: its own page, which for a merged item may not be the item's. */
+    sourceOf: (item: Item, key: string) => {
+      const fact = item.facts[key];
+      const tab = fact && data.tabs.find((t) => t.id === tabOfFact(fact));
+      return (tab ?? data.tabs.find((t) => t.id === item.tabId)!).url;
+    },
   };
 }
 
@@ -52,10 +58,10 @@ export function idOf(node: unknown): string | undefined {
 
 /** A value from a page. Hovering shows the line it came from; clicking opens that line. */
 export function Value({ item, field }: { item: Item; field: Field }) {
-  const { urlOf, openSource } = useApp();
+  const { sourceOf, openSource } = useApp();
   const fact = item.facts[field.key];
   if (!fact) return <span className="text-muted-foreground">Not stated</span>;
-  const url = urlOf(item);
+  const url = sourceOf(item, field.key);
   return (
     <Tooltip>
       <TooltipTrigger asChild>

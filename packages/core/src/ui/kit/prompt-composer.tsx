@@ -523,6 +523,8 @@ export interface PromptComposerProps
   /** Grow height with content up to `maxAutoGrowPx`. */
   autoGrow?: boolean
   maxAutoGrowPx?: number
+  /** One line, with Send beside it: for a box that sits over content. (Added for Burned.) */
+  compact?: boolean
 }
 
 export const PromptComposer = forwardRef<
@@ -548,6 +550,7 @@ export const PromptComposer = forwardRef<
       showAttach,
       autoGrow = true,
       maxAutoGrowPx = 280,
+      compact = false,
       onKeyDown,
       ...props
     },
@@ -673,6 +676,22 @@ export const PromptComposer = forwardRef<
       return { avatarPulseSec: 5.2, avatarWarpSpeed: 1.15 }
     }, [isLoading, isTypingBurst])
 
+    const sendSlot = (
+              <div className="relative size-10 shrink-0">
+        <AnimatePresence initial={false} mode="popLayout">
+          {isLoading ? (
+            <TrailingLoadingSlot reduceMotion={reduceMotion} />
+          ) : (
+            <TrailingSendSlot
+              disabled={!canSend}
+              onClick={fireSend}
+              reduceMotion={reduceMotion}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    )
+
     return (
       <div className={cn("relative w-full max-w-2xl", className)}>
         <div className="relative rounded-2xl p-px">
@@ -688,7 +707,8 @@ export const PromptComposer = forwardRef<
           <div
             aria-busy={isLoading || undefined}
             className={cn(
-              "relative z-10 flex flex-col gap-2 rounded-2xl px-4 py-3",
+              "relative z-10 flex flex-col gap-2 rounded-2xl",
+              compact ? "px-3 py-2" : "px-4 py-3",
               "border border-border",
               "shadow-black/5 shadow-sm dark:shadow-black/30",
               "transition-[background,backdrop-filter,border-color,box-shadow] duration-200",
@@ -701,14 +721,14 @@ export const PromptComposer = forwardRef<
                 : "linear-gradient(to bottom, var(--card) 0%, color-mix(in oklch, var(--card) 94%, var(--muted)) 100%)",
             }}
           >
-            <div className="flex min-h-0 gap-3">
+            <div className={cn("flex min-h-0 gap-3", compact && "items-center")}>
               <AiBlobWarpAvatar
                 className="mt-0.5 shrink-0"
                 pulseDurationSec={avatarPulseSec}
                 warpProps={{ speed: avatarWarpSpeed }}
               />
 
-              <div className="relative min-h-[7.5rem] min-w-0 flex-1">
+              <div className={cn("relative min-w-0 flex-1", compact ? "min-h-7" : "min-h-[7.5rem]")}>
                 <textarea
                   {...props}
                   aria-label={props["aria-label"] ?? "Message"}
@@ -730,7 +750,7 @@ export const PromptComposer = forwardRef<
                   placeholder=""
                   readOnly={readOnly || isLoading}
                   ref={setRefs}
-                  rows={props.rows ?? 4}
+                  rows={props.rows ?? (compact ? 1 : 4)}
                   value={currentValue}
                 />
                 {isLoading && (
@@ -754,8 +774,10 @@ export const PromptComposer = forwardRef<
                   />
                 )}
               </div>
+              {compact && sendSlot}
             </div>
 
+            {!compact && (
             <div className="flex items-center justify-end gap-2 border-border/50 border-t pt-2">
               {showAttachControl ? (
                 <button
@@ -777,20 +799,9 @@ export const PromptComposer = forwardRef<
                 </button>
               ) : null}
 
-              <div className="relative size-10 shrink-0">
-                <AnimatePresence initial={false} mode="popLayout">
-                  {isLoading ? (
-                    <TrailingLoadingSlot reduceMotion={reduceMotion} />
-                  ) : (
-                    <TrailingSendSlot
-                      disabled={!canSend}
-                      onClick={fireSend}
-                      reduceMotion={reduceMotion}
-                    />
-                  )}
-                </AnimatePresence>
-              </div>
+              {sendSlot}
             </div>
+            )}
           </div>
         </div>
       </div>

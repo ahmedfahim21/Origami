@@ -77,4 +77,11 @@ describe("shown", () => {
     ["1958", "year", "1958"],
     ["about 200 staff", "staff", "about 200 staff"],
   ])("%s", (text, unit, out) => expect(shown(fact(text, 1), { ...battery, unit })).toBe(out));
+  it("shows a number wrapped in many words as the number", () => {
+    expect(shown({ ...fact("Li-Ion 3998 mAh - Nano SIM model", 3998) }, { ...battery, unit: "mAh" })).toBe("3,998 mAh");
+    expect(shown({ ...fact("6.3″ Super Retina XDR display", 6.3) }, { ...battery, unit: "inches" })).toBe("6.3 inches");
+  });
+  it("keeps a text field's words however long", () => {
+    expect(shown(fact("Titanium frame with Ceramic Shield", 0), { ...battery, kind: "text", unit: null })).toBe("Titanium frame with Ceramic Shield");
+  });
 });

@@ -49,7 +49,7 @@ export function extractMessages(tab: TabDoc, idea: Idea): ChatMessage[] {
       role: "system",
       content: [
         `Collect facts from one web page for an app called "${idea.title}".`,
-        `Collect each ${idea.item} the page is mainly about. Usually that's one; if the page is a list or a guide, up to 8 of the most useful. If the page isn't about any, return no items. Leave out ads, related links and "you may also like".`,
+        `Collect each ${idea.item} the page is mainly about. Usually that's one; if the page is a list or a guide, up to 8 of the most useful. If the page isn't about any, return no items. If the app's title names specific ${idea.item}s, collect only those. Leave out ads, related links and "you may also like".`,
         `For each, find:\n${idea.fields.map(describeField).join("\n")}`,
         "Each line of the page starts with its block id, like [t1.4].",
         "One entry per field. text: the value only, without its label, copied from the page word for word, under 150 characters; for a list such as ingredients, every entry joined with \"; \". Never your own knowledge, never a guess: leave a field out if the page doesn't state it.",

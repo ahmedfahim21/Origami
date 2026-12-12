@@ -5,12 +5,45 @@ export type FoundItem = Omit<Item, "id">;
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** The tab a fact was read from: its block ids start with the tab's id ("t3.12"). */
+export function tabOfFact(fact: Fact): string | undefined {
+  return fact.blockIds[0]?.split(".")[0];
+}
+
+/**
+ * A name specific enough that two pages naming it mean the same thing: "Google
+ * Pixel 10 Pro" on a spec sheet and in a review. A bare "Free" from two sites is
+ * two different plans, so one-word names never merge.
+ */
+const specific = (name: string) => name.trim().split(/\s+/).length >= 2;
+
+/** One item per specific name, its facts gathered from every page; a confirmed value beats an unconfirmed one. */
+function mergeSame(found: FoundItem[]): FoundItem[] {
+  const out: FoundItem[] = [];
+  for (const item of found) {
+    const same = specific(item.name) ? out.find((o) => sameName(o.name, item.name)) : undefined;
+    if (!same) {
+      out.push({ ...item, facts: { ...item.facts } });
+      continue;
+    }
+    for (const [key, fact] of Object.entries(item.facts)) {
+      const have = same.facts[key];
+      if (!have || (!have.confirmed && fact.confirmed)) same.facts[key] = fact;
+    }
+  }
+  return out;
+}
+
 export function siteOf(url: string): string {
   return new URL(url).hostname.replace(/^www\./, "");
 }
 
-/** Put every tab's items together. Names that clash ("Free" from two sites) get the site added. */
-export function buildAppData(idea: Idea, tabs: TabRef[], found: FoundItem[]): AppData {
+/**
+ * Put every tab's items together. The same thing found on several pages becomes
+ * one item; names that still clash ("Free" from two sites) get the site added.
+ */
+export function buildAppData(idea: Idea, tabs: TabRef[], all: FoundItem[]): AppData {
+  const found = mergeSame(all);
   const refs = tabs.map(({ id, url, title }) => ({ id, url, title }));
   const site = new Map(refs.map((t) => [t.id, siteOf(t.url)]));
   return {
@@ -29,23 +62,29 @@ export function buildAppData(idea: Idea, tabs: TabRef[], found: FoundItem[]): Ap
  * left as it was; items the page no longer shows are listed in `missing`.
  */
 export function refreshTab(data: AppData, tabId: string, found: FoundItem[]): { data: AppData; missing: string[] } {
-  const mine = data.items.filter((i) => i.tabId === tabId);
+  const involved = (item: Item) => item.tabId === tabId || Object.values(item.facts).some((f) => tabOfFact(f) === tabId);
+  const mine = data.items.filter(involved);
   const site = siteOf(data.tabs.find((t) => t.id === tabId)!.url);
   const matchFor = (item: Item) =>
     found.find((f) => sameName(f.name, item.name) || sameName(`${f.name} (${site})`, item.name)) ?? (mine.length === 1 && found.length === 1 ? found[0] : undefined);
 
   const missing: string[] = [];
   const items = data.items.map((item) => {
-    if (item.tabId !== tabId) return item;
+    if (!involved(item)) return item;
     const match = matchFor(item);
     if (!match) {
-      missing.push(item.id);
+      if (item.tabId === tabId) missing.push(item.id);
       return item;
     }
     const facts: Record<string, Fact> = {};
     for (const key of new Set([...Object.keys(item.facts), ...Object.keys(match.facts)])) {
       const { was: _, ...before } = item.facts[key] ?? ({} as Fact);
       const now = match.facts[key];
+      // A value read from another page is that page's to change.
+      if (item.facts[key] && tabOfFact(item.facts[key]!) !== undefined && tabOfFact(item.facts[key]!) !== tabId) {
+        facts[key] = item.facts[key]!;
+        continue;
+      }
       if (!now || (!now.confirmed && before.confirmed)) facts[key] = before as Fact;
       else if (item.facts[key] && now.text !== before.text) facts[key] = { ...now, was: before.text };
       else facts[key] = now;

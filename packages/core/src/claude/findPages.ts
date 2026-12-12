@@ -46,7 +46,8 @@ const CHOOSE: Anthropic.Beta.BetaTool = {
 const SYSTEM = [
   "You find web pages for someone who's about to do something: compare products, plan a trip or a meal, learn a topic.",
   "Search the web, then call choose_pages with the 3 to 6 pages that together hold the specific facts they'd need: prices, specs, dates, places, steps, ingredients.",
-  "One page per thing being compared, when they're comparing things (one product page or spec sheet each). For a plan, the best guides and official pages. For learning, solid reference pages.",
+  "When they name specific things (products, places, plans), every one of them needs its own page: a product page or spec sheet each, from a site that covers all of them the same way when you can (the same spec site for every phone). Search for each by name. Never leave a named thing out.",
+  "Don't add roundups or 'all models compared' pages when specific things are named: they bring in things nobody asked about. For a plan, the best guides and official pages. For learning, solid reference pages.",
   "Prefer pages with the facts written out in text. Avoid videos, social media, forums, search pages, pages behind a login or paywall, and two pages from the same site unless each covers a different thing.",
   "Only use URLs your searches returned.",
 ].join("\n");
@@ -67,7 +68,7 @@ export async function findPages(goal: string, messages: ClaudeMessages = claude(
       max_tokens: 8000,
       system: SYSTEM,
       output_config: { effort: "low" },
-      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 3 }, CHOOSE],
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 5 }, CHOOSE],
       messages: history,
     });
     logUsage("find pages", response, startedAt);

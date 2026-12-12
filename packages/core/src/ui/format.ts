@@ -10,7 +10,16 @@ export function withUnit(n: number | string, unit: string | null): string {
   return symbol ? `${symbol}${text}${unit.slice(1)}` : `${text} ${unit}`;
 }
 
-/** A fact as shown: the page's words, plus the unit when the page leaves it out. */
+/** Past this, a number's words ("6.3″ Super Retina XDR display") crowd a column; the number says it. */
+const WORDY = 16;
+
+/**
+ * A fact as shown: the page's words, plus the unit when the page leaves it out.
+ * A number that comes wrapped in many words shows as the number and its unit;
+ * the page's words are still a hover away.
+ */
 export function shown(fact: Fact, field: Field): string {
-  return /^[\d.,\s–-]+$/.test(fact.text) ? withUnit(fact.text.trim(), field.unit) : fact.text;
+  if (/^[\d.,\s–-]+$/.test(fact.text)) return withUnit(fact.text.trim(), field.unit);
+  if (field.kind === "number" && fact.num !== null && fact.text.length > WORDY) return withUnit(fact.num, field.unit);
+  return fact.text;
 }

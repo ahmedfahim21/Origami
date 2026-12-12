@@ -32,7 +32,7 @@ describe("findPages", () => {
     ]);
     const params = create.mock.calls[0]![0] as Record<string, unknown>;
     expect(params).toMatchObject({ model: "claude-opus-5-5", output_config: { effort: "low" }, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" });
-    expect(params.tools).toEqual([expect.objectContaining({ type: "web_search_20260209", name: "web_search", max_uses: 3 }), expect.objectContaining({ name: "choose_pages", strict: true })]);
+    expect(params.tools).toEqual([expect.objectContaining({ type: "web_search_20260209", name: "web_search", max_uses: 5 }), expect.objectContaining({ name: "choose_pages", strict: true })]);
     expect(params.messages).toEqual([{ role: "user", content: "What they want to do: compare phones" }]);
   });
   it("carries on a paused search", async () => {
