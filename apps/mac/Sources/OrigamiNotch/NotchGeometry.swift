@@ -4,7 +4,7 @@ import AppKit
 struct NotchGeometry: Equatable {
     /// The notch itself (or, on a screen without one, a small strip under the menu bar's middle).
     let notch: NSRect
-    /// The open panel: centred under the notch, its top edge at the top of the screen.
+    /// The panel showing an app: centred under the notch, its top edge at the top of the screen.
     let open: NSRect
 
     static let openSize = NSSize(width: 780, height: 620)
@@ -21,6 +21,11 @@ struct NotchGeometry: Equatable {
         let height = min(openSize.height, f.height * 0.8)
         let open = NSRect(x: (notch.midX - width / 2).rounded(), y: f.maxY - height, width: width, height: height)
         return NotchGeometry(notch: notch, open: open)
+    }
+
+    /// A panel of this size hanging from the notch: centred under it, its top at the top of the screen.
+    func frame(for size: NSSize) -> NSRect {
+        NSRect(x: (notch.midX - size.width / 2).rounded(), y: notch.maxY - size.height, width: size.width, height: size.height)
     }
 
     /// The built-in screen with a notch if there is one, else the main screen.

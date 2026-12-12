@@ -1,68 +1,87 @@
 import AppKit
+import Combine
+import SwiftUI
 import WebKit
 
-/// A borderless panel that takes typing without making Origami the active app, so the app the
-/// person was in stays frontmost (and its windows stay what Origami reads).
+/// A borderless panel that can take the keyboard without making Origami the active app,
+/// so the app the person was in stays where it was.
 final class NotchPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+    var onCancel: (() -> Void)?
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        isFloatingPanel = true
         level = .statusBar
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        backgroundColor = .clear
         isOpaque = false
+        backgroundColor = .clear
         hasShadow = true
         isMovable = false
         hidesOnDeactivate = false
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
+
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { onCancel?() }
 }
 
-/// The black shape that grows out of the notch. It keeps the page at full size, pinned to its top
-/// centre, so as the panel grows the page is revealed rather than squashed.
+/// The panel's black shape: square top corners meet the notch, the bottom ones round off.
+/// The native controls cover all of it; the app's web view sits in the middle.
 final class NotchShape: NSView {
-    var content: NSView? {
-        didSet {
-            oldValue?.removeFromSuperview()
-            if let content { addSubview(content) }
-            place()
-        }
+    let host: NSView
+    let page: NSView
+    /// Height above the page: the notch and the header.
+    var top: CGFloat = 0
+
+    init(host: NSView, page: NSView) {
+        self.host = host
+        self.page = page
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        layer?.masksToBounds = true
+        layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        layer?.cornerRadius = 22
+        addSubview(page)
+        addSubview(host)
     }
-    var contentSize: NSSize = .zero {
-        didSet { place() }
-    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
-        place()
+        host.frame = bounds
+        page.frame = Self.pageFrame(in: bounds, top: top)
     }
 
-    private func place() {
-        content?.frame = Self.pinned(contentSize, in: bounds)
-    }
-
-    /// `size` centred horizontally with its top edge on the top of `bounds` (AppKit's y grows upward).
-    static func pinned(_ size: NSSize, in bounds: NSRect) -> NSRect {
-        NSRect(x: (bounds.midX - size.width / 2).rounded(), y: bounds.maxY - size.height, width: size.width, height: size.height)
+    /// Below the notch and header, above the change box.
+    static func pageFrame(in bounds: NSRect, top: CGFloat) -> NSRect {
+        NSRect(x: 0, y: NotchLayout.changeBar, width: bounds.width, height: max(0, bounds.height - top - NotchLayout.changeBar))
     }
 }
 
-/// The notch: opens into a panel showing Origami's /notch page, and passes what's on screen to it.
-final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+@MainActor
+final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    let model = NotchModel()
     private let panel = NotchPanel()
-    private let shape = NotchShape()
     private let webView: WKWebView
+    private var host: NSHostingView<NotchRoot>!
+    private var shape: NotchShape!
     private var geometry = NotchGeometry.current()
-    private var pageReady = false
-    private var pending: [String: Any]?
-    private(set) var isOpen = false
     private let reader = ScreenReader()
+    private let picker = RegionPicker()
     private let signIn = SignIn()
+    private var watching: AnyCancellable?
+    private var clickAway: Any?
+    private var lastPhase: NotchModel.Phase = .asking
+    private(set) var isOpen = false
+    private var picking = false
+    /// What the page should be told once it has loaded.
+    private var pageReady = false
+    private var queued: [(String, [String: Any])] = []
+    /// Signed out at launch: the panel opens once to sign in.
+    private var openedForSignIn = false
 
     override init() {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default() // keeps the Origami session between launches
+        config.websiteDataStore = .default() // keeps the session cookie between launches
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         config.userContentController.add(WeakHandler(self), name: "origami")
@@ -70,102 +89,179 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         webView.uiDelegate = self
         webView.isInspectable = true // Safari ▸ Develop shows the page's console
         webView.setValue(false, forKey: "drawsBackground")
+        webView.isHidden = true
 
-        shape.wantsLayer = true
-        shape.layer?.backgroundColor = NSColor.black.cgColor
-        shape.layer?.masksToBounds = true
-        // Square top corners join the notch; the bottom ones round off.
-        shape.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        shape.layer?.cornerRadius = 24
-        shape.content = webView
+        host = NSHostingView(rootView: root())
+        shape = NotchShape(host: host, page: webView)
+        shape.top = geometry.notch.height + NotchLayout.header
         panel.contentView = shape
-        layout()
-        load()
+        panel.onCancel = { [weak self] in self?.close() }
 
+        model.callPage = { [weak self] js, args in self?.callPage(js, args) }
+        watching = model.objectWillChange.sink { [weak self] _ in
+            // After the change lands, so sizes read the new state.
+            DispatchQueue.main.async { self?.modelChanged() }
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.layout()
+            MainActor.assumeIsolated { self?.screensChanged() }
+        }
+        load()
+    }
+
+    private func root() -> NotchRoot {
+        NotchRoot(model: model, notchHeight: geometry.notch.height, openSize: geometry.open.size, actions: NotchActions(
+            close: { [weak self] in self?.close() },
+            selectOnScreen: { [weak self] in self?.selectOnScreen() },
+            signIn: { [weak self] in self?.startSignIn() },
+            reload: { [weak self] in self?.reload() }
+        ))
+    }
+
+    private func screensChanged() {
+        geometry = NotchGeometry.current()
+        shape.top = geometry.notch.height + NotchLayout.header
+        host.rootView = root()
+        if isOpen { panel.setFrame(targetFrame(), display: true) }
+    }
+
+    // MARK: Size
+
+    private var showingApp: Bool { model.phase == .showing && model.account == .signedIn }
+
+    /// The app at full size; everything else as tall as its content.
+    private func targetFrame() -> NSRect {
+        if showingApp { return geometry.open }
+        host.layoutSubtreeIfNeeded()
+        let height = min(host.fittingSize.height, geometry.open.height)
+        return geometry.frame(for: NSSize(width: min(NotchLayout.compactWidth, geometry.open.width), height: height))
+    }
+
+    private func modelChanged() {
+        webView.isHidden = !showingApp
+        if model.phase != lastPhase {
+            lastPhase = model.phase
+            if showingApp { panel.makeFirstResponder(webView) }
+        }
+        guard isOpen else { return }
+        let target = targetFrame()
+        guard target != panel.frame else { return }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.28
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+            panel.animator().setFrame(target, display: true)
         }
     }
 
-    private func layout() {
-        let next = NotchGeometry.current()
-        let reload = next.notch.height != geometry.notch.height
-        geometry = next
-        shape.contentSize = geometry.open.size
-        panel.setFrame(isOpen ? geometry.open : geometry.notch, display: false)
-        if reload { load() }
-    }
-
-    private func load() {
-        pageReady = false
-        var url = URLComponents(url: Config.origin.appendingPathComponent("notch"), resolvingAgainstBaseURL: false)!
-        url.queryItems = [URLQueryItem(name: "top", value: String(Int(geometry.notch.height)))]
-        webView.load(URLRequest(url: url.url!))
-    }
+    // MARK: Open and close
 
     func toggle() {
         isOpen ? close() : open()
     }
 
-    func open() {
+    /// Opens from the notch. Reads the screen again unless an app is being made or shown.
+    func open(reading: Bool = true) {
         guard !isOpen else { return }
         isOpen = true
-        // Remember what the person was looking at before the panel takes the keyboard.
-        let front = NSWorkspace.shared.frontmostApplication
-        send(capture: nil)
-        reader.read(front: front) { [weak self] context in self?.send(capture: context) }
-
-        layout()
+        if reading && model.phase == .asking && model.account == .signedIn {
+            readScreen(front: NSWorkspace.shared.frontmostApplication)
+        }
+        let target = targetFrame()
         panel.setFrame(geometry.notch, display: true)
-        shape.layer?.cornerRadius = 10
-        webView.alphaValue = 0
+        host.alphaValue = 0
         panel.orderFrontRegardless()
         panel.makeKey()
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.34
+            ctx.duration = 0.32
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
-            panel.animator().setFrame(geometry.open, display: true)
-            webView.animator().alphaValue = 1
+            panel.animator().setFrame(target, display: true)
+            host.animator().alphaValue = 1
         }
-        animateCorner(to: 24, duration: 0.34)
-        panel.makeFirstResponder(webView)
+        // A click in any other app closes the panel; whatever is being made carries on.
+        clickAway = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.picking else { return }
+                self.close()
+            }
+        }
     }
 
     func close() {
         guard isOpen else { return }
         isOpen = false
+        stopWatchingClicks()
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.22
+            ctx.duration = 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             panel.animator().setFrame(geometry.notch, display: true)
-            webView.animator().alphaValue = 0
+            host.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
-            guard let self, !self.isOpen else { return }
-            self.panel.orderOut(nil)
+            MainActor.assumeIsolated {
+                guard let self, !self.isOpen else { return }
+                self.panel.orderOut(nil)
+            }
         })
-        animateCorner(to: 10, duration: 0.22)
     }
 
-    private func animateCorner(to radius: CGFloat, duration: CFTimeInterval) {
-        guard let layer = shape.layer else { return }
-        let anim = CABasicAnimation(keyPath: "cornerRadius")
-        anim.fromValue = layer.cornerRadius
-        anim.toValue = radius
-        anim.duration = duration
-        layer.cornerRadius = radius
-        layer.add(anim, forKey: "corner")
+    private func stopWatchingClicks() {
+        if let clickAway { NSEvent.removeMonitor(clickAway) }
+        clickAway = nil
     }
 
-    // MARK: Page ⇄ app
+    private func readScreen(front: NSRunningApplication?) {
+        model.startReading()
+        reader.read(front: front) { [weak self] ctx in self?.model.screenRead(ctx) }
+    }
 
-    /// What's on screen, to the page. nil means "reading the screen now".
-    private func send(capture context: [String: Any]?) {
-        guard pageReady else {
-            pending = context
-            return
+    // MARK: Selecting on screen
+
+    /// The crosshair over every screen; what's boxed is captured, read on this Mac, and used.
+    func selectOnScreen() {
+        guard !picking else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        let wasOpen = isOpen
+        picking = true
+        if isOpen {
+            isOpen = false
+            stopWatchingClicks()
+            panel.orderOut(nil)
         }
-        webView.callAsyncJavaScript("window.origami.capture(ctx)", arguments: ["ctx": context ?? NSNull()], in: nil, in: .page) { result in
-            if case .failure(let error) = result { log("Origami: couldn't hand the screen to the page: \(error)") }
+        picker.pick { [weak self] result in
+            guard let self else { return }
+            self.picking = false
+            switch result {
+            case nil:
+                if wasOpen { self.open(reading: false) }
+            case .success(let shot):
+                if self.model.phase != .asking { self.model.startOver() }
+                self.model.add(shot: shot)
+                // Offer what else is on screen too, without using it.
+                if self.model.account == .signedIn { self.readScreen(front: front) }
+                self.open(reading: false)
+            case .failure(let failure):
+                log("Origami: \(failure)")
+                self.alert("Couldn't use what you selected", failure.description)
+                if wasOpen { self.open(reading: false) }
+            }
+        }
+    }
+
+    // MARK: Page
+
+    private func load() {
+        pageReady = false
+        queued = []
+        model.account = .checking
+        webView.load(URLRequest(url: Config.origin.appendingPathComponent("notch")))
+    }
+
+    func reload() { load() }
+
+    private func callPage(_ js: String, _ args: [String: Any]) {
+        guard pageReady else { return queued.append((js, args)) }
+        webView.callAsyncJavaScript(js, arguments: args, in: nil, in: .page) { [weak self] result in
+            guard case .failure(let error) = result else { return }
+            log("Origami: the page couldn't run \(js): \(error)")
+            MainActor.assumeIsolated { self?.model.handle(["type": "failed", "message": "Origami's page didn't respond: \(error.localizedDescription)"]) }
         }
     }
 
@@ -173,12 +269,7 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         signIn.start(anchor: panel) { [weak self] result in
             switch result {
             case .success(let tokens):
-                self?.webView.callAsyncJavaScript("await window.origami.session(t)", arguments: ["t": ["accessToken": tokens.access, "refreshToken": tokens.refresh]], in: nil, in: .page) { result in
-                    if case .failure(let error) = result {
-                        log("Origami: the page couldn't take the session: \(error)")
-                        self?.alert("Signed in, but Origami couldn't use the session", error.localizedDescription)
-                    }
-                }
+                self?.callPage("await window.origami.session(t)", ["t": ["accessToken": tokens.access, "refreshToken": tokens.refresh]])
             case .failure(SignIn.Failure.cancelled):
                 break // They closed the sign-in sheet.
             case .failure(let error):
@@ -189,35 +280,31 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any], let type = body["type"] as? String else {
+        guard let body = message.body as? [String: Any] else {
             log("Origami: the page sent something unexpected: \(message.body)")
             return
         }
-        switch type {
-        case "ready":
-            pageReady = true
-            if isOpen { send(capture: pending) }
-            pending = nil
-        case "close":
-            close()
-        case "signin":
-            startSignIn()
-        case "open":
-            guard let raw = body["url"] as? String, let url = URL(string: raw), ["http", "https"].contains(url.scheme) else {
-                log("Origami: refused to open \(body["url"] ?? "nothing")")
-                return
-            }
-            NSWorkspace.shared.open(url)
-        case "focus":
-            guard let app = body["app"] as? String else { return }
-            WindowFocus.bring(app: app, title: body["title"] as? String)
-        default:
-            log("Origami: unknown message from the page: \(type)")
+        let wasSignedIn = model.account == .signedIn
+        log("Origami: page → \(body["type"] ?? "?") \(body.filter { $0.key != "type" }.map { "\($0.key)=\(String(describing: $0.value).prefix(120))" }.sorted().joined(separator: " "))")
+        model.handle(body)
+        guard body["type"] as? String == "ready" else { return }
+        pageReady = true
+        let pending = queued
+        queued = []
+        for (js, args) in pending { callPage(js, args) }
+        if model.account == .signedIn && !wasSignedIn && isOpen && model.phase == .asking && model.sources.isEmpty {
+            // Just signed in with the panel open: read the screen for them.
+            readScreen(front: NSWorkspace.shared.frontmostApplication)
+        }
+        if model.account == .signedOut && !openedForSignIn {
+            // First thing after launch, not in the middle of a task.
+            openedForSignIn = true
+            open(reading: false)
         }
     }
 
     // Links leave the panel for the browser; the panel only ever shows Origami's own page.
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         if url.host == Config.origin.host && url.port == Config.origin.port && action.targetFrame?.isMainFrame != false {
             return decisionHandler(.allow)
@@ -237,21 +324,12 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
 
     private func loadFailed(_ error: Error) {
         log("Origami: couldn't load \(Config.origin): \(error)")
-        let html = """
-        <body style="background:#000;color:#aaa;font:13px -apple-system;display:grid;place-items:center;height:100vh;margin:0;text-align:center">
-        <div><p>Can't reach Origami at \(Config.origin.absoluteString).</p><p>Start it with <code>pnpm dev</code>, then choose Reload from the menu bar icon.</p></div></body>
-        """
-        webView.loadHTMLString(html, baseURL: nil)
+        model.account = .unreachable("Start it with pnpm dev, then try again.")
     }
 
-    func reload() { load() }
-
-    /// For `--open`: what's on screen, in the log, so a blank panel can be traced.
+    /// For `--open`: the panel's state in the log, to trace what it shows.
     func logState() {
-        log("Origami: panel \(NSStringFromRect(panel.frame)) visible=\(panel.isVisible) shape=\(NSStringFromRect(shape.frame)) page=\(NSStringFromRect(webView.frame)) alpha=\(webView.alphaValue) ready=\(pageReady) url=\(webView.url?.absoluteString ?? "none")")
-        webView.evaluateJavaScript("JSON.stringify({text: document.body.innerText.slice(0, 300), bg: getComputedStyle(document.body).backgroundColor, color: getComputedStyle(document.body).color, h: innerHeight, w: innerWidth})") { result, error in
-            log("Origami: page says \(result ?? "nothing") \(error.map { "error: \($0)" } ?? "")")
-        }
+        log("Origami: panel \(NSStringFromRect(panel.frame)) visible=\(panel.isVisible) phase=\(model.phase) account=\(model.account) reading=\(model.readingScreen) sources=\(model.sources.map { "\($0.included ? "+" : "-")\($0.app):\($0.title)" }) problems=\(model.problems) ready=\(pageReady) page=\(NSStringFromRect(webView.frame)) hidden=\(webView.isHidden)")
     }
 
     private func alert(_ title: String, _ text: String) {

@@ -8,8 +8,10 @@ enum Config {
         return URL(string: "http://127.0.0.1:4747")!
     }()
 
-    /// The shortcut, shown in the menu: Control-Option-Space.
+    /// Opens the panel: Control-Option-Space.
     static let shortcutLabel = "⌃⌥Space"
+    /// Drag over anything on screen to use it: Control-Option-X.
+    static let selectShortcutLabel = "⌃⌥X"
 }
 
 /// Logs to the system log and to stderr (NSLog alone doesn't reach stderr on recent macOS).

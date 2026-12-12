@@ -20,37 +20,30 @@ final class ScreenReader {
     private let queue = DispatchQueue(label: "origami.screen-reader", qos: .userInitiated)
 
     /// Reads off the main thread (Accessibility calls can block on a slow app) and answers on the main thread.
-    func read(front: NSRunningApplication?, done: @escaping ([String: Any]) -> Void) {
+    func read(front: NSRunningApplication?, done: @escaping (Context) -> Void) {
         queue.async {
             let context = self.capture(front: front)
-            DispatchQueue.main.async { done(context.dictionary) }
+            DispatchQueue.main.async { done(context) }
         }
     }
 
     struct Context {
         var windows: [Window] = []
+        /// The front browser's open tab first when its page couldn't be read from the screen, then the rest.
         var tabs: [Tab] = []
-        var selection: String?
+        var selection: Selection?
         var problems: [String] = []
-
-        var dictionary: [String: Any] {
-            [
-                "windows": windows.map { ["app": $0.app, "title": $0.title, "lines": $0.lines, "front": $0.front] },
-                "tabs": tabs.map { ["app": $0.app, "url": $0.url, "title": $0.title] },
-                "selection": selection.map { $0 as Any } ?? NSNull(),
-                "problems": problems,
-            ]
-        }
     }
 
-    struct Window { let app: String; let title: String; let lines: [String]; let front: Bool }
-    struct Tab { let app: String; let url: String; let title: String }
+    struct Window { let app: String; let bundle: URL?; let title: String; let lines: [String]; let front: Bool }
+    struct Tab { let app: String; let bundle: URL?; let url: String; let title: String; let active: Bool }
+    struct Selection { let app: String; let bundle: URL?; let text: String }
 
     private func capture(front: NSRunningApplication?) -> Context {
         var ctx = Context()
         let trusted = AXIsProcessTrusted()
         if !trusted {
-            ctx.problems.append("Origami can't read your windows yet. Allow it in System Settings ▸ Privacy & Security ▸ Accessibility, then press \(Config.shortcutLabel) again.")
+            ctx.problems.append("Origami can't read your windows yet. Allow it in System Settings ▸ Privacy & Security ▸ Accessibility, then open Origami again.")
         }
         for app in visibleApps(front: front) {
             let name = app.localizedName ?? app.bundleIdentifier ?? "App"
@@ -75,7 +68,7 @@ final class ScreenReader {
             AXUIElementSetMessagingTimeout(element, 0.8)
             // Chromium browsers only expose page text to assistive apps that ask for it.
             if browser == .chromium { AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue) }
-            if isFront { ctx.selection = selectedText(in: element) }
+            if isFront, let text = selectedText(in: element) { ctx.selection = Selection(app: name, bundle: app.bundleURL, text: text) }
             guard let window = mainWindow(of: element, front: isFront) else { continue }
             let title = string(window, kAXTitleAttribute) ?? name
             let lines = text(of: window)
@@ -83,7 +76,7 @@ final class ScreenReader {
                 if let activeTab { ctx.tabs.insert(activeTab, at: 0) }
                 continue
             }
-            ctx.windows.append(Window(app: name, title: title, lines: lines, front: isFront))
+            ctx.windows.append(Window(app: name, bundle: app.bundleURL, title: title, lines: lines, front: isFront))
         }
         return ctx
     }
@@ -216,12 +209,9 @@ final class ScreenReader {
             guard let line = list.atIndex(i + 1)?.stringValue else { return nil }
             let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
             guard let url = parts.first, url.hasPrefix("http") else { return nil }
-            return Tab(app: name, url: url, title: parts.count > 1 ? parts[1] : url)
+            return Tab(app: name, bundle: app.bundleURL, url: url, title: parts.count > 1 ? parts[1] : url, active: i + 1 == activeIndex)
         }
-        let all = (0..<list.numberOfItems).compactMap { list.atIndex($0 + 1)?.stringValue }
-        let activeLine = activeIndex >= 1 && activeIndex <= all.count ? all[activeIndex - 1] : nil
-        let active = activeLine.flatMap { line in tabs.first { line.hasPrefix($0.url + "\t") } }
-        return .success((tabs, active))
+        return .success((tabs, tabs.first { $0.active }))
     }
 }
 

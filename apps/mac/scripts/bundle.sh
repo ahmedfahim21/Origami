@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds Origami.app in apps/mac/build. ORIGAMI_URL sets the site it uses (default: the local dev server).
-# Signed ad hoc for development: macOS asks again for Accessibility after each rebuild.
+# Signs with "Origami Development" if scripts/make-signing-identity.sh has made it, so macOS keeps
+# Origami's permissions across rebuilds. Without it the build is signed ad hoc, and macOS asks again
+# for Accessibility and Screen Recording after every rebuild.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,5 +36,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --sign - "$APP"
-echo "Built $APP for $ORIGAMI_URL"
+IDENTITY="Origami Development"
+if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
+  codesign --force --sign "$IDENTITY" "$APP"
+  echo "Built $APP for $ORIGAMI_URL, signed as $IDENTITY"
+else
+  codesign --force --sign - "$APP"
+  echo "Built $APP for $ORIGAMI_URL, signed ad hoc (run scripts/make-signing-identity.sh once to keep permissions across rebuilds)"
+fi
