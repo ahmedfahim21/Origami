@@ -25,23 +25,17 @@ export type Database = {
           Tables: {
             "apps": {
                   Row: {
-                    "createdAt": string,"data": Json | null,"docs": NonNullable<Json>,"id": string,"idea": NonNullable<Json>,"program": string | null,"readAt": string | null,"shareId": string | null,"state": NonNullable<Json>,"taskId": string | null,"title": string,"updatedAt": string,"userId": string
+                    "createdAt": string,"data": Json | null,"docs": NonNullable<Json>,"id": string,"idea": NonNullable<Json>,"program": string | null,"readAt": string | null,"shareId": string | null,"state": NonNullable<Json>,"title": string,"updatedAt": string,"userId": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "createdAt"?: string,"data"?: Json | null,"docs"?: NonNullable<Json>,"id"?: string,"idea": NonNullable<Json>,"program"?: string | null,"readAt"?: string | null,"shareId"?: string | null,"state"?: NonNullable<Json>,"taskId"?: string | null,"title": string,"updatedAt"?: string,"userId"?: string
+                    "createdAt"?: string,"data"?: Json | null,"docs"?: NonNullable<Json>,"id"?: string,"idea": NonNullable<Json>,"program"?: string | null,"readAt"?: string | null,"shareId"?: string | null,"state"?: NonNullable<Json>,"title": string,"updatedAt"?: string,"userId"?: string
                   }
                   Update: {
-                    "createdAt"?: string,"data"?: Json | null,"docs"?: NonNullable<Json>,"id"?: string,"idea"?: NonNullable<Json>,"program"?: string | null,"readAt"?: string | null,"shareId"?: string | null,"state"?: NonNullable<Json>,"taskId"?: string | null,"title"?: string,"updatedAt"?: string,"userId"?: string
+                    "createdAt"?: string,"data"?: Json | null,"docs"?: NonNullable<Json>,"id"?: string,"idea"?: NonNullable<Json>,"program"?: string | null,"readAt"?: string | null,"shareId"?: string | null,"state"?: NonNullable<Json>,"title"?: string,"updatedAt"?: string,"userId"?: string
                   }
                   Relationships: [
-                    {
-      foreignKeyName: "apps_taskId_fkey"
-      columns: ["taskId"]
-isOneToOne: false
-      referencedRelation: "tasks"
-      referencedColumns: ["id"]
-    }
+                    
                   ]
                 },"extractions": {
                   Row: {
@@ -81,20 +75,6 @@ isOneToOne: false
                   }
                   Update: {
                     "about"?: string,"createdAt"?: string,"id"?: string,"plan"?: string
-                  }
-                  Relationships: [
-                    
-                  ]
-                },"tasks": {
-                  Row: {
-                    "createdAt": string,"id": string,"items": NonNullable<Json>,"pages": NonNullable<Json>,"title": string,"updatedAt": string,"userId": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "createdAt"?: string,"id"?: string,"items"?: NonNullable<Json>,"pages"?: NonNullable<Json>,"title": string,"updatedAt"?: string,"userId"?: string
-                  }
-                  Update: {
-                    "createdAt"?: string,"id"?: string,"items"?: NonNullable<Json>,"pages"?: NonNullable<Json>,"title"?: string,"updatedAt"?: string,"userId"?: string
                   }
                   Relationships: [
                     

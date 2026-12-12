@@ -42,7 +42,7 @@ const KINDS = [
 
 const FAQ = [
   ["Where do the values come from?", "Only from the pages Origami read. The model points at facts by id and never types a value, so a number can't be made up. Each value links to the passage it was read from."],
-  ["Why do I need an account?", "Every search and app costs real model time. An account keeps your tasks and apps, and gives you a fair daily allowance."],
+  ["Why do I need an account?", "Every search and app costs real model time. An account keeps your apps, and gives you a fair daily allowance."],
   ["Can I share an app?", "Yes. A share link shows the app and where its values came from. The pages it was read from and what you did in it stay private."],
   ["What if a page changes?", "Press Refresh: Origami reads the pages again and marks every value that changed."],
 ];

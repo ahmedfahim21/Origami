@@ -60,7 +60,7 @@ export function handle<T>(kind: Kind, schema: z.ZodType<T>, answer: (body: T, ca
 
 type Ctx<P> = { params: Promise<P> };
 
-/** A request about the user's own things (apps, tasks, profile): signed in, no allowance spent. */
+/** A request about the user's own things (apps, profile): signed in, no allowance spent. */
 export function own<P = Record<string, never>>(run: (caller: Caller, params: P, req: Request) => Promise<Response>) {
   return (req: Request, ctx: Ctx<P>) => guarded(req, async (caller) => run(caller, await ctx.params, req));
 }

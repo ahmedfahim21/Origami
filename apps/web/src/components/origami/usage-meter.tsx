@@ -14,8 +14,8 @@ export interface Usage {
   used: number;
 }
 
-const NAMES: Record<string, string> = { search: "Searches", ideas: "Idea lists", read: "Page reads", build: "App builds", change: "Changes" };
-const ORDER = ["build", "search", "read", "change", "ideas"];
+const NAMES: Record<string, string> = { search: "Searches", read: "Page reads", build: "App builds", change: "Changes" };
+const ORDER = ["build", "search", "read", "change"];
 
 /** Today's allowance: app builds up front, every kind on hover. Refreshes whenever something is spent. */
 export function UsageMeter() {

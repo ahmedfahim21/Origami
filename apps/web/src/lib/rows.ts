@@ -7,7 +7,6 @@ type AppRow = Database["public"]["Tables"]["apps"]["Row"];
 /** An app as the API returns it: the row, with its JSON typed. */
 export interface ApiApp {
   id: string;
-  taskId: string | null;
   title: string;
   idea: Idea;
   docs: TabDoc[];
@@ -22,7 +21,6 @@ export interface ApiApp {
 
 export const toApp = (r: AppRow): ApiApp => ({
   id: r.id,
-  taskId: r.taskId,
   title: r.title,
   idea: r.idea as unknown as Idea,
   docs: r.docs as unknown as TabDoc[],
@@ -36,5 +34,5 @@ export const toApp = (r: AppRow): ApiApp => ({
 });
 
 /** In lists, without the pages and facts, which can be large. */
-export type ApiAppSummary = Pick<ApiApp, "id" | "taskId" | "title" | "idea" | "readAt" | "shareId" | "createdAt" | "updatedAt"> & { built: boolean };
-export const APP_SUMMARY = "id, taskId, title, idea, readAt, shareId, createdAt, updatedAt, program";
+export type ApiAppSummary = Pick<ApiApp, "id" | "title" | "idea" | "readAt" | "shareId" | "createdAt" | "updatedAt"> & { built: boolean };
+export const APP_SUMMARY = "id, title, idea, readAt, shareId, createdAt, updatedAt, program";

@@ -109,8 +109,8 @@ describe("/api/apps", () => {
     const created = await apps.POST(call("POST", "apps", a, { idea, docs: [doc] }), none);
     expect(created.status).toBe(201);
     const made = await created.json();
-    expect(Object.keys(made).sort()).toEqual(["createdAt", "data", "docs", "id", "idea", "program", "readAt", "shareId", "state", "taskId", "title", "updatedAt"]);
-    expect(made).toMatchObject({ title: "Which laptop", idea, docs: [doc], program: null, data: null, state: {}, readAt: null, shareId: null, taskId: null });
+    expect(Object.keys(made).sort()).toEqual(["createdAt", "data", "docs", "id", "idea", "program", "readAt", "shareId", "state", "title", "updatedAt"]);
+    expect(made).toMatchObject({ title: "Which laptop", idea, docs: [doc], program: null, data: null, state: {}, readAt: null, shareId: null });
 
     const readAt = new Date().toISOString();
     const res = await app.PATCH(call("PATCH", `apps/${made.id}`, a, { program: PROGRAM, data, readAt, docs: [] }), params({ id: made.id }));
@@ -121,7 +121,7 @@ describe("/api/apps", () => {
 
     const list = await (await apps.GET(call("GET", "apps", a), none)).json();
     const summary = list.apps.find((x: { id: string }) => x.id === made.id);
-    expect(Object.keys(summary).sort()).toEqual(["built", "createdAt", "id", "idea", "readAt", "shareId", "taskId", "title", "updatedAt"]);
+    expect(Object.keys(summary).sort()).toEqual(["built", "createdAt", "id", "idea", "readAt", "shareId", "title", "updatedAt"]);
     expect(summary.built).toBe(true);
   });
   it("saves what the user did in it, and nothing else", async () => {
@@ -181,7 +181,7 @@ describe("sharing", () => {
   });
   it("can't be read straight from the table by someone signed out", async () => {
     const anon = createClient<Database>(url, publishable, { auth: { persistSession: false } });
-    for (const table of ["apps", "tasks", "profiles", "usage", "limits", "extractions"] as const) {
+    for (const table of ["apps", "profiles", "usage", "limits", "extractions"] as const) {
       const { data: rows, error } = await anon.from(table).select("*");
       expect(error?.code, table).toBe("42501");
       expect(rows, table).toBeNull();
@@ -191,35 +191,35 @@ describe("sharing", () => {
 
 describe("limits", () => {
   beforeAll(async () => {
-    const { error } = await admin.from("limits").update({ perDay: 2 }).eq("plan", "free").eq("kind", "ask");
+    const { error } = await admin.from("limits").update({ perDay: 2 }).eq("plan", "free").eq("kind", "change");
     if (error) throw error;
   });
   afterAll(async () => {
-    const { error } = await admin.from("limits").update({ perDay: 60 }).eq("plan", "free").eq("kind", "ask");
+    const { error } = await admin.from("limits").update({ perDay: 40 }).eq("plan", "free").eq("kind", "change");
     if (error) throw error;
   });
 
   it("allows exactly the day's allowance, even when asked all at once", async () => {
     const u = await newUser();
-    const tries = await Promise.all(Array.from({ length: 5 }, () => u.db.rpc("use_quota", { kind: "ask" })));
+    const tries = await Promise.all(Array.from({ length: 5 }, () => u.db.rpc("use_quota", { kind: "change" })));
     expect(tries.filter((t) => !t.error).map((t) => t.data).sort()).toEqual([0, 1]);
     const refused = tries.filter((t) => t.error);
     expect(refused).toHaveLength(3);
     for (const r of refused) {
       expect(r.error!.code).toBe("P0429");
-      expect(JSON.parse(r.error!.details!)).toEqual({ kind: "ask", limit: 2 });
+      expect(JSON.parse(r.error!.details!)).toEqual({ kind: "change", limit: 2 });
     }
     const meter = await (await usage.GET(call("GET", "usage", u), none)).json();
-    expect(meter.usage.find((x: { kind: string }) => x.kind === "ask")).toEqual({ kind: "ask", limit: 2, used: 2 });
+    expect(meter.usage.find((x: { kind: string }) => x.kind === "change")).toEqual({ kind: "change", limit: 2, used: 2 });
     expect(meter.usage.find((x: { kind: string }) => x.kind === "build")).toEqual({ kind: "build", limit: 15, used: 0 });
-    expect(meter.usage.map((x: { kind: string }) => x.kind)).toEqual(["ask", "build", "change", "ideas", "read", "search"]);
+    expect(meter.usage.map((x: { kind: string }) => x.kind)).toEqual(["build", "change", "read", "search"]);
     await admin.auth.admin.deleteUser(u.id);
   });
   it("counts each person separately", async () => {
     const u = await newUser();
-    await u.db.rpc("use_quota", { kind: "ask" });
+    await u.db.rpc("use_quota", { kind: "change" });
     const meterB = await (await usage.GET(call("GET", "usage", b), none)).json();
-    expect(meterB.usage.find((x: { kind: string }) => x.kind === "ask").used).toBe(0);
+    expect(meterB.usage.find((x: { kind: string }) => x.kind === "change").used).toBe(0);
     await admin.auth.admin.deleteUser(u.id);
   });
   it("won't let anyone record or erase their own use", async () => {

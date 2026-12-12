@@ -22,9 +22,9 @@ afterEach(() => {
 describe("proxy", () => {
   it("sends a signed-out visitor from a private page to sign in, and back after, without logging", async () => {
     getClaims.mockResolvedValue({ data: null, error: missing });
-    const res = await proxy(req("/app/tasks/1?x=2"));
+    const res = await proxy(req("/app/apps/1?x=2"));
     expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe("http://localhost:4747/login?next=%2Fapp%2Ftasks%2F1%3Fx%3D2");
+    expect(res.headers.get("location")).toBe("http://localhost:4747/login?next=%2Fapp%2Fapps%2F1%3Fx%3D2");
     expect(logged).not.toHaveBeenCalled();
   });
   it("logs any other failure to check the session, then still sends them to sign in", async () => {

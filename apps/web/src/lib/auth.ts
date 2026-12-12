@@ -7,7 +7,7 @@ import type { Database } from "./supabase/types";
 export type Db = SupabaseClient<Database>;
 
 /** What a request is allowed to spend. Each kind has its own daily allowance (table `limits`). */
-export type Kind = "search" | "ideas" | "read" | "build" | "change";
+export type Kind = "search" | "read" | "build" | "change";
 
 /** The host the browser asked for. Next may rewrite req.url (127.0.0.1 shows as localhost); behind Vercel's proxy it's in x-forwarded-host. */
 const hostOf = (req: Request) => req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? new URL(req.url).host;
@@ -57,7 +57,6 @@ export async function signedIn(req: Request): Promise<{ db: Db; userId: string }
 
 const NAMES: Record<Kind, string> = {
   search: "searches",
-  ideas: "idea lists",
   read: "page reads",
   build: "app builds",
   change: "changes",
