@@ -5,6 +5,7 @@
  */
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "maplibre-gl/dist/maplibre-gl.css";
 @import "./kit/shadcn.css";
 
 @source "../";
@@ -36,6 +37,17 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-good: var(--good);
+  /* Tracking follows size: small text opens up, large text tightens (Apple's UI typography). */
+  --text-xs--letter-spacing: 0.012em;
+  --text-sm--letter-spacing: 0.004em;
+  --text-xl--letter-spacing: -0.012em;
+  --text-2xl--letter-spacing: -0.018em;
+  --text-2xl--line-height: 1.2;
+  --text-3xl--letter-spacing: -0.022em;
+  --text-3xl--line-height: 1.12;
+  --text-4xl--letter-spacing: -0.026em;
+  --text-4xl--line-height: 1.06;
+  --ease-out-soft: cubic-bezier(0.23, 1, 0.32, 1);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -115,4 +127,94 @@
 /* A value whose source line was found on its page. */
 ::highlight(burned) {
   background: color-mix(in oklch, var(--brand, #f97316) 35%, transparent);
+}
+
+@layer base {
+  html {
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Feedback on press, not release: anything clickable that isn't a shadcn Button. */
+  [data-press] {
+    transition: transform 150ms var(--ease-out-soft), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+  [data-press]:active {
+    transform: scale(0.98);
+    transition-duration: 80ms;
+  }
+}
+
+/* Raised surfaces separate from the page with a faint ring and a soft shadow, not a solid border: lighter, and right in both themes. */
+@utility surface {
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--foreground) 7%, transparent),
+    0 1px 2px color-mix(in oklch, var(--foreground) 5%, transparent),
+    0 12px 32px -18px color-mix(in oklch, var(--foreground) 22%, transparent);
+}
+/* A surface inside a surface: a ring only. */
+@utility surface-inset {
+  background: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent);
+}
+
+/* Translucent chrome that content scrolls under; it fades where it meets content instead of drawing a line. */
+@utility glass {
+  background: color-mix(in oklch, var(--background) 72%, transparent);
+  backdrop-filter: blur(16px) saturate(180%);
+}
+@utility scroll-edge {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    height: 12px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, color-mix(in oklch, var(--foreground) 6%, transparent), transparent);
+  }
+}
+
+/* Reduced motion keeps feedback but drops travel: cross-fades instead of slides and scales. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+    scroll-behavior: auto !important;
+  }
+  [data-press]:active,
+  button:active {
+    transform: none !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--background);
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .surface,
+  .surface-inset {
+    box-shadow: 0 0 0 1px var(--foreground);
+  }
+}
+
+/* Maps take the app's type and quiet chrome. */
+.maplibregl-map {
+  font: inherit;
+}
+.maplibregl-popup-content {
+  border-radius: var(--radius-md);
+  padding: 0.35rem 0.6rem;
+  font-size: 0.8rem;
+  box-shadow: 0 6px 20px -6px rgb(0 0 0 / 0.3);
 }
