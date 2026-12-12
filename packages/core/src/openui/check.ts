@@ -2,6 +2,7 @@ import { createParser, type ElementNode, isElementNode } from "@openuidev/lang-c
 
 import { numbersIn } from "../facts/verify";
 import type { AppData, Field, Item } from "../types";
+import { canFilter } from "../ui/filters";
 import { appCore } from "./specs";
 
 /**
@@ -26,6 +27,8 @@ const PROSE: Record<string, string[]> = {
   Tip: ["title", "text"],
   ProsCons: ["pros", "cons"],
   Tab: ["label"],
+  Link: ["label"],
+  Board: ["columns"],
 };
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -79,6 +82,12 @@ export function checkApp(program: string, data: AppData): string[] {
         if (field === undefined) needItem(where, id);
         else if (!items.get(id!)?.facts[field]) problems.push(`${where}: {${id}.${field}} is not a known value.`);
       }
+      // A token already shows its unit: "{i1.battery} hours" reads "18 hours hours".
+      for (const [, , key, word] of text.matchAll(/\{(\w+)\.(\w+)\}\s+([A-Za-z]+)/g)) {
+        const unit = fields.get(key!)?.unit?.toLowerCase().replace(/[^a-z]/g, "");
+        const w = word!.toLowerCase();
+        if (unit && unit.length > 1 && (unit.startsWith(w) || w.startsWith(unit))) problems.push(`${where}: the value {…${key}} already shows "${fields.get(key!)!.unit}". Remove the "${word}" after it.`);
+      }
       for (const n of numbersIn(text.replace(TOKEN, " "))) {
         if (!supported(n, known)) problems.push(`${where}: the number ${n} is not in the facts. Use a {item.field} token or leave it out.`);
       }
@@ -127,6 +136,51 @@ export function checkApp(program: string, data: AppData): string[] {
       case "List": {
         const field = needField(where, p.field);
         if (field && !items.get(String(p.item))?.facts[field.key]) problems.push(`${where}: ${String(p.item)} has no "${field.key}". Remove the list.`);
+        break;
+      }
+      case "Filters":
+      case "Finder": {
+        const pool = strings(p.items).flatMap((id) => items.get(id) ?? []);
+        if (pool.length < 3) problems.push(`${where}: needs 3 or more items to narrow.`);
+        const keys = strings(p.fields);
+        if (keys.length === 0) problems.push(`${where}: give 1 to 4 fields to narrow by.`);
+        for (const key of keys) {
+          const field = needField(where, key);
+          if (field && !canFilter(field, pool)) problems.push(`${where}: "${field.key}" can't narrow these items. Use only fields marked [can filter].`);
+        }
+        break;
+      }
+      case "Scatter": {
+        const [x, y] = [needField(where, p.x), needField(where, p.y)];
+        if (x && y) {
+          if (x.key === y.key) problems.push(`${where}: x and y must be different fields.`);
+          const both = strings(p.items).filter((id) => items.get(id)?.facts[x.key]?.num != null && items.get(id)?.facts[y.key]?.num != null);
+          if (x.kind !== "number" || y.kind !== "number" || both.length < 3) problems.push(`${where}: needs two number fields that 3 or more of these items have. Remove the plot.`);
+        }
+        break;
+      }
+      case "Graph": {
+        const links = (Array.isArray(p.links) ? p.links : []).filter(isElementNode);
+        if (links.length < 2) problems.push(`${where}: a graph needs 2 or more Links.`);
+        break;
+      }
+      case "Link":
+        needItem(where, p.from);
+        needItem(where, p.to);
+        if (p.from === p.to) problems.push(`${where}: an item can't link to itself.`);
+        break;
+      case "Board": {
+        const columns = strings(p.columns);
+        if (columns.length < 2 || columns.length > 5) problems.push(`${where}: a board needs 2 to 5 columns.`);
+        if (strings(p.items).length < 2) problems.push(`${where}: a board needs 2 or more items.`);
+        for (const key of strings(p.fields)) needField(where, key);
+        break;
+      }
+      case "Calculator": {
+        const field = needField(where, p.field);
+        if (field && !isMoney(field)) problems.push(`${where}: "${field.key}" isn't a price. Use a field marked [can be budgeted].`);
+        else if (field && !strings(p.items).some((id) => items.get(id)?.facts[field.key]?.num != null)) problems.push(`${where}: none of these items has a number for "${field.key}".`);
+        if (typeof p.start !== "number" || p.start < 1) problems.push(`${where}: start must be 1 or more.`);
         break;
       }
       case "Tabs": {

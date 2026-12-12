@@ -108,3 +108,43 @@ describe("checkApp", () => {
   });
 });
 
+
+describe("checkApp: exploring parts", () => {
+  const all = '["i1", "i2", "i3"]';
+  it("passes filters, a finder, a board, a graph and a calculator that the facts can fill", () => {
+    expect(
+      check(
+        'root = App("Pick", [f, d, b, g, c])',
+        `f = Filters("Limits", ${all}, ["price"])`,
+        `d = Finder("Help me pick", ${all}, ["price"])`,
+        `b = Board("Progress", ${all}, ["Maybe", "Yes"], ["price"])`,
+        'g = Graph("Related", [k1, k2])',
+        'k1 = Link("i1", "i2", "made by the same firm as")',
+        'k2 = Link("i3", "i1", "replaced")',
+        `c = Calculator("For the team", ${all}, "price", "person", 5)`,
+      ),
+    ).toEqual([]);
+  });
+  it.each([
+    ["a filter on a field that can't narrow", [`f = Filters("x", ${all}, ["colour"])`], 'f (Filters): "colour" can\'t narrow these items. Use only fields marked [can filter].'],
+    ["a finder over too few items", ['f = Finder("x", ["i1", "i2"], ["price"])'], "f (Finder): needs 3 or more items to narrow."],
+    ["a filter with no fields", [`f = Filters("x", ${all}, [])`], "f (Filters): give 1 to 4 fields to narrow by."],
+    ["a plot without enough numbers", [`f = Scatter("x", ${all}, "price", "weight")`], "f (Scatter): needs two number fields that 3 or more of these items have. Remove the plot."],
+    ["a plot of a field against itself", [`f = Scatter("x", ${all}, "price", "price")`], "f (Scatter): x and y must be different fields."],
+    ["a board with one column", [`f = Board("x", ${all}, ["All"], [])`], "f (Board): a board needs 2 to 5 columns."],
+    ["a graph with one link", ['f = Graph("x", [k])', 'k = Link("i1", "i2", "beat")'], "f (Graph): a graph needs 2 or more Links."],
+    ["an item linked to itself", ['f = Graph("x", [k, j])', 'k = Link("i1", "i1", "is")', 'j = Link("i1", "i2", "is")'], "k (Link): an item can't link to itself."],
+    ["a link to an item that doesn't exist", ['f = Graph("x", [k, j])', 'k = Link("i1", "i9", "is")', 'j = Link("i1", "i2", "is")'], 'k (Link): there is no item "i9".'],
+    ["a made-up number in a link", ['f = Graph("x", [k, j])', 'k = Link("i1", "i2", "4,500 more sold than")', 'j = Link("i1", "i3", "is")'], "k (Link): the number 4500 is not in the facts. Use a {item.field} token or leave it out."],
+    ["a calculator over something that isn't a price", [`f = Calculator("x", ${all}, "weight", "unit", 2)`], 'f (Calculator): "weight" isn\'t a price. Use a field marked [can be budgeted].'],
+    ["a calculator starting at zero", [`f = Calculator("x", ${all}, "price", "unit", 0)`], "f (Calculator): start must be 1 or more."],
+  ])("rejects %s", (_, lines, problem) => {
+    expect(check('root = App("x", [f])', ...lines)).toContain(problem);
+  });
+  it("rejects a unit written after a token that already shows it, and allows other words", () => {
+    const hours = { ...data, idea: { ...data.idea, fields: [...data.idea.fields, { key: "battery", label: "Battery", kind: "number" as const, unit: "hours", better: "higher" as const }] } };
+    hours.items = [{ ...data.items[0]!, facts: { ...data.items[0]!.facts, battery: fact("18 hours", 18) } }, ...data.items.slice(1)];
+    expect(checkApp(['root = App("x", [t])', 't = Take("{i1} runs {i1.battery} hours.", ["i1"])'].join("\n"), hours)).toContain('t (Take): the value {…battery} already shows "hours". Remove the "hours" after it.');
+    expect(checkApp(['root = App("x", [t])', 't = Take("{i1} runs {i1.battery} on one charge.", ["i1"])'].join("\n"), hours)).toEqual([]);
+  });
+});
