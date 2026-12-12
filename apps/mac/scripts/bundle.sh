@@ -20,7 +20,7 @@ APP="build/staging/Origami.app"
 swift build -c release
 mkdir -p build/Origami.iconset
 swiftc -parse-as-library Sources/OrigamiNotch/Ori.swift scripts/Icon.swift -o build/render-icon
-build/render-icon build/Origami.iconset
+build/render-icon build/Origami.iconset Resources/Ori.png
 iconutil -c icns build/Origami.iconset -o build/Origami.icns
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

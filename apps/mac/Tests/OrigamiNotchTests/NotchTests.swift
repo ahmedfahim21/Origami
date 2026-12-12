@@ -406,6 +406,18 @@ import Testing
         #expect(sizes[0] == sizes[1] && sizes[1] == sizes[2])
     }
 
+    @Test func paperMarkKeepsEyesOnPaperAndOutsideTheFold() {
+        for x in [43.0, 67.0] {
+            for y in [43.0, 65.0] {
+                let point = CGPoint(x: x, y: y)
+                #expect(Ori.sheet.contains(point))
+                #expect(!Ori.flap.contains(point))
+            }
+        }
+        #expect(Ori.flap.contains(CGPoint(x: 65, y: 27)))
+        #expect(!Ori.sheet.contains(CGPoint(x: 90, y: 10)))
+    }
+
     @Test func menuMarkIsAn18PointTemplate() {
         for status in [nil, "hourglass", "questionmark", "checkmark", "exclamationmark"] {
             let image = Ori.menuIcon(status: status)

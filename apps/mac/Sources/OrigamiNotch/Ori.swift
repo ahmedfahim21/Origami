@@ -42,7 +42,7 @@ enum Flavor: String, CaseIterable {
 enum OriMood: Equatable { case still, reading, folding, done, stuck }
 
 struct Ori: View {
-    /// nil draws Ori in ink, which in the dark notch is white.
+    /// The notch uses the original paper colours. Individual tools carry a flavour.
     var flavor: Flavor?
     var mood: OriMood = .still
     var size: CGFloat = 16
@@ -64,8 +64,13 @@ struct Ori: View {
                     ctx.scaleBy(x: 1 - 0.06 * p, y: 1 - 0.03 * p)
                     ctx.translateBy(x: -50, y: -50)
                 }
-                ctx.fill(Self.sheet, with: .color(body(of: flavor)))
-                ctx.fill(Self.flap, with: .color(flap(of: flavor)))
+                if flavor == nil {
+                    ctx.fill(Self.teal, with: .color(Color(hex: 0x14949A)))
+                    ctx.fill(Self.saffron, with: .color(Color(hex: 0xFFB90B)))
+                }
+                ctx.fill(Self.sheet, with: .color(flavor?.color ?? Color(hex: 0xFFE6BB)))
+                ctx.fill(Self.flap, with: .color(flavor?.flap ?? Color(hex: 0xC8380C)))
+                ctx.fill(Self.crease, with: .color(flavor?.color.opacity(0.48) ?? Color(hex: 0xFF5816)))
                 drawEyes(&ctx, t: t)
             }
         }
@@ -85,17 +90,17 @@ struct Ori: View {
     }
 
     private func drawEyes(_ ctx: inout GraphicsContext, t: TimeInterval) {
-        let ink = flavor == nil ? Color.black : Color(hex: 0x1C1C1C)
+        let ink = Color(hex: 0x261C16)
         switch mood {
         case .done:
-            for x in [31.0, 55.0] {
+            for x in [36.0, 60.0] {
                 var p = Path()
                 p.move(to: CGPoint(x: x, y: 58))
                 p.addQuadCurve(to: CGPoint(x: x + 14, y: 58), control: CGPoint(x: x + 7, y: 46))
                 ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: 6, lineCap: .round))
             }
         case .stuck:
-            for x in [31.0, 55.0] {
+            for x in [36.0, 60.0] {
                 var p = Path()
                 p.move(to: CGPoint(x: x, y: 56))
                 p.addLine(to: CGPoint(x: x + 14, y: 56))
@@ -103,14 +108,11 @@ struct Ori: View {
             }
         default:
             let dx = mood == .reading && !reduceMotion ? 5 * sin(t * 2 * .pi / 1.8) : 0
-            for cx in [38.0, 62.0] {
-                ctx.fill(Path(ellipseIn: CGRect(x: cx - 6 + dx, y: 47.5, width: 12, height: 17)), with: .color(ink))
+            for cx in [43.0, 67.0] {
+                ctx.fill(Path(ellipseIn: CGRect(x: cx - 5.5 + dx, y: 43, width: 11, height: 22)), with: .color(ink))
             }
         }
     }
-
-    private func body(of f: Flavor?) -> Color { f?.color ?? .white }
-    private func flap(of f: Flavor?) -> Color { f?.flap ?? Color(white: 0.62) }
 
     /// Rises quickly, settles slowly: the strong ease-out, out and back.
     static func foldCurve(_ x: Double) -> Double {
@@ -119,30 +121,20 @@ struct Ori: View {
     }
     private static func easeOut(_ x: Double) -> Double { 1 - pow(1 - x, 3) }
 
-    static let sheet: Path = {
-        var p = Path()
-        p.move(to: CGPoint(x: 30, y: 6))
-        p.addLine(to: CGPoint(x: 66, y: 6))
-        p.addLine(to: CGPoint(x: 94, y: 34))
-        p.addLine(to: CGPoint(x: 94, y: 70))
-        p.addQuadCurve(to: CGPoint(x: 70, y: 94), control: CGPoint(x: 94, y: 94))
-        p.addLine(to: CGPoint(x: 30, y: 94))
-        p.addQuadCurve(to: CGPoint(x: 6, y: 70), control: CGPoint(x: 6, y: 94))
-        p.addLine(to: CGPoint(x: 6, y: 30))
-        p.addQuadCurve(to: CGPoint(x: 30, y: 6), control: CGPoint(x: 6, y: 6))
-        p.closeSubpath()
-        return p
-    }()
+    // The 18-point drawing keeps Ori’s eyes animated without scaling the textured Dock artwork.
+    private static func paper(_ points: [CGPoint]) -> Path {
+        var path = Path()
+        path.addLines(points)
+        path.closeSubpath()
+        return path
+    }
 
-    static let flap: Path = {
-        var p = Path()
-        p.move(to: CGPoint(x: 66, y: 6))
-        p.addLine(to: CGPoint(x: 66, y: 28))
-        p.addQuadCurve(to: CGPoint(x: 72, y: 34), control: CGPoint(x: 66, y: 34))
-        p.addLine(to: CGPoint(x: 94, y: 34))
-        p.closeSubpath()
-        return p
-    }()
+    private static let teal = paper([.init(x: 2, y: 28), .init(x: 40, y: 13), .init(x: 25, y: 94)])
+    private static let saffron = paper([.init(x: 9, y: 18), .init(x: 50, y: 7), .init(x: 25, y: 94)])
+    static let sheet = paper([.init(x: 17, y: 12), .init(x: 62, y: 7), .init(x: 94, y: 40),
+                              .init(x: 97, y: 87), .init(x: 23, y: 94)])
+    static let flap = paper([.init(x: 37, y: 10), .init(x: 62, y: 7), .init(x: 94, y: 40), .init(x: 61, y: 35)])
+    private static let crease = paper([.init(x: 62, y: 7), .init(x: 94, y: 40), .init(x: 61, y: 35)])
 }
 
 extension Color {
@@ -159,12 +151,17 @@ extension Ori {
             ctx.saveGState()
             defer { ctx.restoreGState() }
             ctx.scaleBy(x: 0.18, y: 0.18)
+            ctx.addPath(teal.cgPath)
             ctx.addPath(sheet.cgPath)
             ctx.setFillColor(NSColor.black.cgColor)
             ctx.fillPath()
             ctx.setBlendMode(.clear)
+            ctx.move(to: CGPoint(x: 12, y: 8))
+            ctx.addLine(to: CGPoint(x: 20, y: 95))
+            ctx.setLineWidth(6)
+            ctx.strokePath()
             ctx.addPath(flap.cgPath)
-            ctx.setLineWidth(7)
+            ctx.setLineWidth(6)
             ctx.drawPath(using: .fillStroke)
             ctx.setBlendMode(.normal)
             ctx.setFillColor(NSColor.black.withAlphaComponent(0.55).cgColor)
@@ -173,11 +170,11 @@ extension Ori {
             ctx.setBlendMode(.clear)
             if let status, let badge = NSImage(systemSymbolName: status, accessibilityDescription: nil) {
                 ctx.setBlendMode(.normal)
-                badge.draw(in: NSRect(x: 23, y: 32, width: 54, height: 49), from: .zero,
+                badge.draw(in: NSRect(x: 28, y: 36, width: 54, height: 49), from: .zero,
                            operation: .destinationOut, fraction: 1, respectFlipped: true, hints: nil)
             } else {
-                for x in [30, 56] {
-                    ctx.fillEllipse(in: CGRect(x: x, y: 46, width: 14, height: 21))
+                for x in [35, 61] {
+                    ctx.fillEllipse(in: CGRect(x: x, y: 44, width: 14, height: 23))
                 }
             }
             return true
