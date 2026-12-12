@@ -109,6 +109,10 @@ The default web origin is `http://127.0.0.1:4747`. To change it, set `ORIGAMI_UR
 
 Use the document icon on a floating card to preview it with [OpenUI Apple](https://ahmedfahim21.github.io/OpenUIApple/). Choose comparison rows for a PDF shortlist, edit a checklist copy or save a study guide. The preview runs locally. It preserves supplied labels and units and leaves the original card unchanged.
 
+For example, import a CSV with the headings `Item,Cost (INR),Paid by`, choose Card → Open floating card, then click the document icon. Uncheck any items to leave out. Unchanged rows carry their original filename and row number into the PDF. Renaming the card keeps those references. Editing a row in the card editor removes its automatic reference. Editing the headings removes all automatic references.
+
+For a comparison made in the browser, open a floating card from Widget. Confirmed facts from imported files carry the filename and any page or row label at the start of their supporting quote. Check these references before sharing the PDF.
+
 ## Test it
 
 ```sh
@@ -125,4 +129,4 @@ For a manual check, select two lines in Notes, press ⌃⌥W and import a checkl
 
 ### Mac preview archive
 
-Run `apps/mac/scripts/package.sh`. It builds the host and extension, unpacks the archive for signature and version checks, then writes a ZIP and SHA-256 checksum in `apps/mac/build`. The CI configuration runs the web and Mac checks on pull requests and main. A version tag such as `v0.2.0` runs both jobs before creating a draft prerelease for review. CI previews use ad hoc signing for Apple silicon, require the matching local web server for generation and have no Apple notarization.
+Run `apps/mac/scripts/package.sh`. It builds the host and extension, unpacks the archive for signature and version checks, then writes a ZIP and SHA-256 checksum in `apps/mac/build`. GitHub Actions workflows are local during development. This preview requires the matching local web server for generation and has no Apple notarization.
