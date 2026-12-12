@@ -55,6 +55,35 @@ Sign-in is Google only. For the local Supabase, make an OAuth client (type Web) 
 
 To point a build at a deployed site, set the values in `apps/extension/.env.example`.
 
+### The Mac notch app (prototype)
+
+A menu bar app that opens from the notch. Press ⌃⌥Space in any app, say what you want or press Return, and it makes an app from the windows and browser tabs on your screen. It needs macOS 14.4 or newer and the web app running.
+
+1. Build it. Set `ORIGAMI_URL` to use a deployed site instead of `http://127.0.0.1:4747`:
+
+   ```bash
+   apps/mac/scripts/bundle.sh
+   ```
+
+2. Open it:
+
+   ```bash
+   open apps/mac/build/Origami.app
+   ```
+
+3. Allow Origami under System Settings ▸ Privacy & Security ▸ Accessibility. The build is signed ad hoc, so macOS asks again after each rebuild.
+4. Press ⌃⌥Space and sign in with Google. Sign-in opens in a browser sheet, because Google doesn't allow it inside an app's web view.
+
+The first time it reads a browser's tabs, macOS asks to let Origami control that browser. It reads nothing until you press the shortcut, and it shows what it will use before anything is sent. You can turn any window or tab off.
+
+What it reads:
+
+- the text of the front window of up to four apps on screen, through Accessibility
+- the text selected in the app you were in
+- the tabs in Chrome's, Brave's, Edge's, Arc's or Safari's front window
+
+The open tab is read from the screen, so pages you're signed in to work. The other tabs are read by the server, which only fetches public pages.
+
 ### A hosted Supabase project
 
 1. Link the project and push the schema. The push asks for the database password.
@@ -110,6 +139,12 @@ pnpm --filter @origami/web test:db
 
 They cover tokens, row level security, sharing and limits.
 
+The Mac app's tests:
+
+```bash
+cd apps/mac && swift test
+```
+
 `pnpm --filter @origami/core fixtures` saves real pages, and `pnpm --filter @origami/core spike` compares models on them. The spike spends Sarvam credits, about ₹6 a run.
 
 ## How it works
@@ -118,6 +153,7 @@ They cover tokens, row level security, sharing and limits.
 |---|---|
 | `apps/web` | The site and its API. It holds the model keys, signs requests in, checks allowances, reads pages for web tasks and stores tasks and apps |
 | `apps/extension` | The side panel, the workspace over your tabs, and the pointer. Its requests carry your account's token |
+| `apps/mac` | The notch app (Swift). Reads the screen when asked and shows the site's `/notch` page in a panel |
 | `packages/core` | Prompts, fact checks, and the components apps are built from |
 | `supabase` | The schema, row level security and the allowance function |
 
