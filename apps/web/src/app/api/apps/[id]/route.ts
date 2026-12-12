@@ -8,7 +8,14 @@ import type { TablesUpdate } from "@/lib/supabase/types";
 type P = { id: string };
 const missing = () => new NotFound("That app doesn't exist, or isn't yours.");
 
-export const GET = own<P>(async ({ db }, { id }) => {
+export const GET = own<P>(async ({ db }, { id }, req) => {
+  const since = new URL(req.url).searchParams.get("since");
+  if (since) {
+    const { data, error } = await db.from("apps").select("updatedAt").eq("id", id).maybeSingle();
+    if (error) throw error;
+    if (!data) throw missing();
+    if (data.updatedAt === since) return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store" } });
+  }
   const { data, error } = await db.from("apps").select().eq("id", id).maybeSingle();
   if (error) throw error;
   if (!data) throw missing();

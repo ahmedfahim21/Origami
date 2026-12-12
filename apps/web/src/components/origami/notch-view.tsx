@@ -101,9 +101,11 @@ export function NotchView() {
     const api: NotchApi = {
       async sync(request) {
         try {
-          const { app, warnings, card } = await syncApp(request);
+          const result = await syncApp(request);
+          if (!result) return { unchanged: true };
+          const { app, warnings, card } = result;
           setShown(current => current?.id === app.id && app.data && JSON.stringify(current.data) !== JSON.stringify(app.data) ? { ...current, data: app.data } : current);
-          return { card, warnings };
+          return { card, warnings, revision: app.updatedAt };
         } catch (error) {
           return { error: message(error) };
         }
@@ -131,9 +133,8 @@ export function NotchView() {
             toMac({
               type: "recent",
               apps: apps
-                .filter((a) => a.built)
                 .slice(0, 8)
-                .map(({ id, title }) => ({ id, title })),
+                .map(({ id, title, built }) => ({ id, title, pending: built ? "no" : "yes" })),
             }),
           )
           .catch(report);

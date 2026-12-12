@@ -117,6 +117,7 @@ export function desktopCard(title: string, data: AppData) {
         // A merged offer may have different sources for its price and storage.
         const tab = data.tabs.find(t => t.id === tabOfFact(fact));
         const win = tab && windowOf(tab.url);
+        if (fact.alternatives?.length) return [{ label, value: [fact.text, ...fact.alternatives.map(a => a.text)].join(" / ") }];
         if (data.idea.kind !== "decide" || win?.app !== "Imported file") return [{ label, value: fact.text }];
         const filename = win.title.split(/[\\/]/).at(-1);
         const location = fact.quote?.match(/^(Page|Row) [1-9]\d* · /)?.[0].slice(0, -3);
@@ -148,6 +149,7 @@ export function linkedCard(appId: string, title: string, data: AppData, request?
 }
 
 export type SyncRequest = {
+  since?: string;
   id: string;
   owner: string;
   sources: { id: string; url: string; lines?: string[] }[];

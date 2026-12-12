@@ -59,6 +59,8 @@ struct WidgetLink: Codable, Equatable {
         let error: String?
         let warnings: [String]?
         let card: DesktopCard?
+        let unchanged: Bool?
+        let revision: String?
     }
 
     @Published private(set) var settings = Settings()
@@ -68,6 +70,7 @@ struct WidgetLink: Codable, Equatable {
     private(set) var owner: String?
     private var timer: Timer?
     private var configured = false
+    private var revisions: [String: String] = [:]
     private var lastRead: [String: Date] = [:]
     private var session = UUID()
     var run: (([String: Any]) async throws -> Reply)?
@@ -80,6 +83,7 @@ struct WidgetLink: Codable, Equatable {
         session = UUID()
         working.removeAll()
         lastRead.removeAll()
+        revisions.removeAll()
         status.removeAll()
         settings = Settings()
         owner = next
@@ -133,6 +137,8 @@ struct WidgetLink: Codable, Equatable {
 
     func publish(_ entry: AnswerEntry?, slot: Int, link: WidgetLink?) throws {
         var next = settings
+        if let old = next.widgets[slot] { revisions[old.appId] = nil }
+        if let link { revisions[link.appId] = nil }
         next.widgets[slot] = link
         if link != nil && (owner == nil || problem != nil) { throw URLError(.userAuthenticationRequired) }
         try SnapshotFiles.publish(entry, slot: slot, in: SnapshotFiles.folder())
@@ -167,8 +173,11 @@ struct WidgetLink: Codable, Equatable {
                     if let text = lines[source.id] { ref["lines"] = text }
                     return ref
                 }
-                let reply = try await run(["owner": owner, "id": id, "sources": input])
+                var request: [String: Any] = ["owner": owner, "id": id, "sources": input]
+                if !force && sources.isEmpty, let revision = revisions[id] { request["since"] = revision }
+                let reply = try await run(request)
                 guard generation == session, old.watches[id] == settings.watches[id] else { return }
+                if reply.unchanged == true, request["since"] != nil { return }
                 guard let card = reply.card, card.live?.appId == id, let warnings = reply.warnings else {
                     throw CardDocument.DocumentError(message: reply.error ?? "Invalid update response.")
                 }
@@ -184,6 +193,9 @@ struct WidgetLink: Codable, Equatable {
                         log("Origami: widget slot \(slot) refresh failed: \(error)")
                         issues.append("Slot \(slot): \(error.localizedDescription)")
                     }
+                }
+                if old.widgets == settings.widgets {
+                    revisions[id] = issues.isEmpty ? reply.revision : nil
                 }
                 if !issues.isEmpty || !sources.isEmpty || settings.watches[id] == nil {
                     status[id] = issues.isEmpty ? "Checked " + Date.now.formatted(date: .omitted, time: .shortened) : issues.joined(separator: " · ")
