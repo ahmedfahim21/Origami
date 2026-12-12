@@ -80,10 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        // Asks once; macOS shows its own prompt that leads to System Settings.
-        if !AXIsProcessTrusted() {
-            AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
-        }
+        // Ask for access from explicit commands, never on every launch.
+        log("Origami: access at launch accessibility=\(AXIsProcessTrusted()) screen=\(CGPreflightScreenCaptureAccess()) bundle=\(Bundle.main.bundlePath)")
     }
 
     private func register(_ key: Int, _ label: String, action: @escaping () -> Void) {
@@ -111,8 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         if !AXIsProcessTrusted() { add(menu, "Allow Reading Windows…", #selector(openAccessibilitySettings)) }
-        if !CGPreflightScreenCaptureAccess() {
-            add(menu, "Allow Screen Capture…", #selector(requestScreenCapture))
+        if !CGPreflightScreenCaptureAccess() { add(menu, "Allow Screen Capture…", #selector(requestScreenCapture)) }
+        add(menu, "Check Permissions…", #selector(checkPermissions))
+        if !AXIsProcessTrusted() || !CGPreflightScreenCaptureAccess() {
             add(menu, "Show Origami in Finder", #selector(revealApp))
         }
         if notch.model.account == .signedOut { add(menu, "Sign In…", #selector(signIn)) }
@@ -134,7 +133,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func reload() { notch.reload() }
 
     @objc private func openAccessibilitySettings() {
+        guard !AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) else { return }
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    @objc private func checkPermissions() {
+        let accessibility = AXIsProcessTrusted()
+        let screen = CGPreflightScreenCaptureAccess()
+        log("Origami: access check accessibility=\(accessibility) screen=\(screen) bundle=\(Bundle.main.bundlePath)")
+        let alert = NSAlert()
+        alert.messageText = "Origami permissions"
+        let help = accessibility && screen ? "Both permissions are active." :
+            "If an enabled switch doesn’t match, quit and reopen Origami. If it still differs, remove the old entry in Settings and add this copy using the + button."
+        alert.informativeText = """
+        Accessibility   \(accessibility ? "Allowed" : "Unavailable")
+        Screen capture   \(screen ? "Allowed" : "Unavailable")
+
+        \(help)
+
+        \(Bundle.main.bundlePath)
+        """
+        alert.addButton(withTitle: "Done")
+        alert.addButton(withTitle: "Show in Finder")
+        NSApp.activate()
+        if alert.runModal() == .alertSecondButtonReturn { revealApp() }
     }
 
     @objc private func requestScreenCapture() {

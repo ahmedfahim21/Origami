@@ -10,16 +10,19 @@ final class NotchPanel: NSPanel {
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        level = .statusBar
+        level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         isOpaque = false
         backgroundColor = .clear
         animationBehavior = .none
-        hasShadow = true
+        // The system shadow outlines even the edge touching the display on recent macOS.
+        hasShadow = false
         isMovable = false
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
 
+    // AppKit normally constrains a new window to the visible frame below the menu bar.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { onCancel?() }
 }
@@ -81,7 +84,10 @@ final class NotchShape: NSView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         layoutSize = target.size
-        window.setFrame(canvas, display: false)
+        // Bleed the top edge by one point so the menu bar hairline stays outside
+        // the visible screen at both 1x and 2x. Keep the camera gap centred.
+        let displayFrame = canvas.offsetBy(dx: 0, dy: 1)
+        window.setFrame(displayFrame, display: false)
         layoutContent()
         layoutSubtreeIfNeeded()
         guard style != .instant else {
@@ -113,7 +119,7 @@ final class NotchShape: NSView {
         CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.generation == token else { return }
-                if !closing && canvas != target { self.window?.setFrame(target, display: false) }
+                if !closing && canvas != target { self.window?.setFrame(target.offsetBy(dx: 0, dy: 1), display: false) }
                 self.layoutSize = nil
                 completion?()
                 self.layer?.mask = nil

@@ -2,8 +2,7 @@ import AppKit
 import ScreenCaptureKit
 import Vision
 
-/// Both the menu and the picker ask macOS from the running application bundle.
-/// A consent dialog can finish after the first call, so recheck before each capture.
+/// The explicit menu command can request access before a person takes their first capture.
 enum ScreenAccess {
     static func request(check: () -> Bool = CGPreflightScreenCaptureAccess,
                         prompt: () -> Bool = CGRequestScreenCaptureAccess) -> Bool {
@@ -77,7 +76,8 @@ final class RegionPicker {
 
     /// Shows the crosshair on every screen. `done` gets nil when the person cancels with Esc or a click.
     func pick(done: @escaping (Result<Shot, Failure>?) -> Void) {
-        guard ScreenAccess.request() else { return done(.failure(.notAllowed)) }
+        // Let ScreenCaptureKit authorize the actual selection. A stale Core Graphics
+        // preflight must not block a working capture or prompt when the picker is cancelled.
         self.done = done
         overlays = NSScreen.screens.map { screen in
             let w = SelectionWindow(screen: screen) { [weak self] rect in self?.finish(rect: rect, on: screen) }
@@ -123,7 +123,11 @@ final class RegionPicker {
             let app = appUnder(point: NSPoint(x: rect.midX, y: rect.midY)) ?? "Screen"
             return .success(Shot(app: app, image: image, png: png(of: image, maxSide: Shot.maxSide), lines: recognise(image)))
         } catch {
-            if (error as NSError).code == -3801 { return .failure(.notAllowed) } // SCStreamError.userDeclined
+            let failure = error as NSError
+            log("Origami: ScreenCaptureKit domain=\(failure.domain) code=\(failure.code) preflight=\(CGPreflightScreenCaptureAccess())")
+            if failure.domain == SCStreamErrorDomain && failure.code == SCStreamError.Code.userDeclined.rawValue {
+                return .failure(.notAllowed)
+            }
             return .failure(.capture(error))
         }
     }
