@@ -29,6 +29,7 @@ interface Props {
 }
 
 type Prepared = { js: string; css: string };
+type Render = Prepared & { code: string; data: AppData };
 
 /**
  * Shows one generated app. The code is checked and compiled on the server, then run in a
@@ -39,7 +40,7 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
   const { resolvedTheme } = useTheme();
   const shownTheme = theme ?? (resolvedTheme === "dark" ? "dark" : "light");
   const frame = useRef<HTMLIFrameElement>(null);
-  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const [prepared, setPrepared] = useState<Render | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [rendered, setRendered] = useState(false);
@@ -54,15 +55,18 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
 
   useEffect(() => {
     const controller = new AbortController();
-    setPrepared(null);
     setProblem(null);
-    setRendered(false);
     json<Prepared>("sandbox", { body: { code, data }, signal: controller.signal })
-      .then(setPrepared)
+      .then(result => {
+        if (!controller.signal.aborted) setPrepared({ ...result, code, data });
+      })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         const message = err instanceof Error ? err.message : String(err);
         console.error("sandbox: couldn't prepare the app", err);
+        setReady(false);
+        setRendered(false);
+        setPrepared(null);
         setProblem(message);
         handlers.current.onError?.(message);
       });
@@ -100,11 +104,11 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
   }, []);
 
   useEffect(() => {
-    if (!ready || !prepared || !frame.current?.contentWindow) return;
+    if (!ready || !prepared || prepared.data !== data || prepared.code !== code || !frame.current?.contentWindow) return;
     const message: ToSandbox = { type: "render", js: prepared.js, css: prepared.css, data, saved: latestSaved.current, theme: shownTheme };
     // The frame's origin is opaque, so there is no origin to name; the frame is ours and holds nothing.
     frame.current.contentWindow.postMessage(message, "*");
-  }, [ready, prepared, data, shownTheme]);
+  }, [ready, prepared, data, code, shownTheme]);
 
   if (problem) {
     return (
@@ -118,6 +122,8 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
   return (
     <div className={cn("relative", className)}>
       {!rendered && <AppSkeleton />}
+      {rendered && (prepared?.code !== code || prepared.data !== data) &&
+        <div role="status" className="absolute right-3 top-2 z-10 rounded-full border bg-background px-3 py-1 text-xs shadow-sm">Updating…</div>}
       <iframe
         ref={frame}
         title={data.idea.title}
