@@ -6,7 +6,7 @@ import { type AppData, type Idea, siteOf } from "@origami/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, call, json, whenSignedOut } from "@/lib/client/api";
-import { changeApp, makeApp, readPages } from "@/lib/client/build";
+import { changeApp, makeApp, readPages, saveMade } from "@/lib/client/build";
 import { clipForm, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac } from "@/lib/notch";
 import type { ApiApp } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
@@ -87,8 +87,7 @@ export function NotchView() {
         },
         ctl.signal,
       );
-      const created = await json<ApiApp>("apps", { body: { idea: made.idea, docs: made.docs }, signal: ctl.signal });
-      await json<ApiApp>(`apps/${created.id}`, { method: "PATCH", body: { data: made.data, program: made.program, readAt: new Date().toISOString(), docs: [] }, signal: ctl.signal });
+      const created = await saveMade(made, ctl.signal);
       setShown({ id: created.id, idea: made.idea, data: made.data, program: made.program, state: {} });
       toMac({ type: "showing" });
       toMac({ type: "built", appId: created.id, title: made.idea.title, suggestions: made.idea.suggestions ?? [] });

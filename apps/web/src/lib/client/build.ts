@@ -2,6 +2,8 @@
 
 import { type AppData, buildAppData, type ComposeEvent, type FoundItem, type Idea, type MakeEvent, refreshTab, siteOf, type TabDoc, withPictures } from "@origami/core";
 
+import type { ApiApp } from "@/lib/rows";
+
 import { call, json, lines } from "./api";
 
 /** Making an app from pages and bringing one up to date, through this site's API. */
@@ -176,3 +178,10 @@ export async function makeApp(body: MakeBody, on: MakeHandlers, signal: AbortSig
   }
   throw new Error("Origami's server stopped before the app was finished.");
 }
+
+/** A made app, saved to the person's library, built and ready. */
+export async function saveMade(made: { idea: Idea; data: AppData; program: string; docs: TabDoc[] }, signal?: AbortSignal): Promise<ApiApp> {
+  const created = await json<ApiApp>("apps", { body: { idea: made.idea, docs: made.docs }, signal });
+  return json<ApiApp>(`apps/${created.id}`, { method: "PATCH", body: { data: made.data, program: made.program, readAt: new Date().toISOString(), docs: [] }, signal });
+}
+

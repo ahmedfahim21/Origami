@@ -21,19 +21,14 @@ import { announce } from "@/lib/client/useApi";
 import type { ApiApp } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 
+import { ago } from "@/lib/time";
+
 import { Building } from "./building";
 import { Composer } from "./composer";
 import { SandboxApp, type SourceClick } from "./sandbox-app";
 import { SourcesSheet } from "./sources-sheet";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
-const ago = (iso: string) => {
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const hours = Math.round(mins / 60);
-  return hours < 48 ? `${hours} h ago` : new Date(iso).toLocaleDateString();
-};
 
 function ShareDialog({ app, open, onOpenChange, onChange }: { app: ApiApp; open: boolean; onOpenChange: (o: boolean) => void; onChange: (shareId: string | null) => void }) {
   const [busy, setBusy] = useState(false);

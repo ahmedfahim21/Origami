@@ -1,0 +1,121 @@
+import type { AppData, Idea, MakeEvent, TabDoc } from "@origami/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { linksIn, MAX_LINKS, type StartProgress, startApp } from "./start";
+
+const idea = { kind: "decide", title: "Which laptop", pitch: "Pick one", item: "laptop", fields: [] } as unknown as Idea;
+const data = { idea, tabs: [], items: [] } as unknown as AppData;
+const doc = (id: string, url: string): TabDoc => ({ id, url, title: id, blocks: [{ id: `${id}.1`, text: "x" }] });
+const ndjson = (events: MakeEvent[]) => new Response(events.map((e) => `${JSON.stringify(e)}\n`).join(""), { headers: { "content-type": "application/x-ndjson" } });
+const fetcher = vi.fn<typeof fetch>();
+const body = (n: number) => JSON.parse(String(fetcher.mock.calls[n]![1]?.body));
+const path = (n: number) => String(fetcher.mock.calls[n]![0]);
+
+/** Answers each API path the way the server would. */
+function serve(routes: Record<string, (init: RequestInit) => Response>) {
+  fetcher.mockImplementation(async (input, init) => {
+    const p = String(input).replace(/^\/api\//, "").replace(/\/[0-9a-f-]{36}$/, "/:id");
+    const route = routes[p];
+    if (!route) throw new Error(`unexpected call to ${p}`);
+    return route(init ?? {});
+  });
+}
+
+const app = { id: "11111111-1111-1111-1111-111111111111", title: "Which laptop", idea, program: "export default 1", data };
+const made = (): MakeEvent[] => [
+  { type: "idea", idea },
+  { type: "found", tabId: "t1", count: 3 },
+  { type: "found", tabId: "t2", count: 0 },
+  { type: "data", data },
+  { type: "delta", text: "a\nb\n" },
+  { type: "delta", text: "c" },
+  { type: "done", program: "a\nb\nc", repaired: false },
+];
+
+beforeEach(() => vi.stubGlobal("fetch", fetcher));
+afterEach(() => {
+  fetcher.mockReset();
+  vi.unstubAllGlobals();
+});
+
+describe("linksIn", () => {
+  it("takes the links out, without trailing punctuation, and keeps the rest as the goal", () => {
+    expect(linksIn("compare https://a.test/x, and https://b.test/y). for coding")).toEqual({ urls: ["https://a.test/x", "https://b.test/y"], goal: "compare and for coding" });
+  });
+
+  it("drops repeats and keeps at most the limit", () => {
+    const many = Array.from({ length: MAX_LINKS + 3 }, (_, i) => `https://s${i}.test/`).join(" ");
+    expect(linksIn(`https://a.test/ https://a.test/ ${many}`).urls).toHaveLength(MAX_LINKS);
+    expect(linksIn("https://a.test/ https://a.test/").urls).toEqual(["https://a.test/"]);
+  });
+
+  it("leaves a plain goal alone", () => {
+    expect(linksIn("  Plan 3 days in   Hampi ")).toEqual({ urls: [], goal: "Plan 3 days in Hampi" });
+  });
+});
+
+describe("startApp", () => {
+  it("finds pages for a goal, reads them, makes the app in one stream, saves it built, and reports each step", async () => {
+    serve({
+      find: () => Response.json({ reply: "Found two.", pages: [{ url: "https://a.test/", title: "Aero 14", why: "" }, { url: "https://b.test/", title: "", why: "" }] }),
+      read: () => Response.json({ pages: [{ id: "t1", url: "https://a.test/", doc: doc("t1", "https://a.test/") }, { id: "t2", url: "https://b.test/", doc: doc("t2", "https://b.test/") }] }),
+      make: () => ndjson(made()),
+      apps: () => Response.json({ ...app, program: null, data: null }, { status: 201 }),
+      "apps/:id": () => Response.json(app),
+    });
+    const seen: StartProgress[] = [];
+    const saved = await startApp("Which laptop for coding", "student", (p) => seen.push(p), new AbortController().signal);
+
+    expect(saved).toEqual(app);
+    expect([path(0), path(1), path(2), path(3), path(4)]).toEqual(["/api/find", "/api/read", "/api/make", "/api/apps", `/api/apps/${app.id}`]);
+    expect(body(0)).toEqual({ goal: "Which laptop for coding" });
+    expect(body(1)).toEqual({ pages: [{ id: "t1", url: "https://a.test/" }, { id: "t2", url: "https://b.test/" }] });
+    expect(body(2)).toEqual({ docs: [doc("t1", "https://a.test/"), doc("t2", "https://b.test/")], pictures: [], goal: "Which laptop for coding", about: "student" });
+    expect(body(3)).toEqual({ idea, docs: [doc("t1", "https://a.test/"), doc("t2", "https://b.test/")] });
+    expect(body(4)).toMatchObject({ data, program: "a\nb\nc", docs: [] });
+
+    expect(seen.map((p) => p.stage)).toEqual(expect.arrayContaining(["Finding the pages", "Reading 2 pages", "Choosing what to make", "Reading what's needed", "Writing the app", "Saving"]));
+    const last = seen.at(-1)!;
+    expect(last.title).toBe("Which laptop");
+    expect(last.lines).toBe(3);
+    expect(last.sources).toEqual([
+      { id: "t1", label: "Aero 14", state: "done", note: "3 found" },
+      { id: "t2", label: "b.test", state: "failed", note: "Nothing for this app" },
+    ]);
+  });
+
+  it("uses pasted links without searching, and the rest of the text as the goal", async () => {
+    serve({
+      read: () => Response.json({ pages: [{ id: "t1", url: "https://a.test/x", doc: doc("t1", "https://a.test/x") }] }),
+      make: () => ndjson(made()),
+      apps: () => Response.json(app, { status: 201 }),
+      "apps/:id": () => Response.json(app),
+    });
+    await startApp("rank these https://a.test/x", "", () => {}, new AbortController().signal);
+    expect(path(0)).toBe("/api/read");
+    expect(body(1)).toMatchObject({ goal: "rank these" });
+    expect(body(1).about).toBeUndefined();
+  });
+
+  it("says what the search said when it found nothing, and stops", async () => {
+    serve({ find: () => Response.json({ reply: "I couldn't find pages about that.", pages: [] }) });
+    await expect(startApp("zzzz qqq", "", () => {}, new AbortController().signal)).rejects.toThrow("I couldn't find pages about that.");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops when no page can be read, naming why, without making anything", async () => {
+    serve({ read: () => Response.json({ pages: [{ id: "t1", url: "https://a.test/", error: "Blocked by the site" }] }) });
+    const seen: StartProgress[] = [];
+    await expect(startApp("https://a.test/", "", (p) => seen.push(p), new AbortController().signal)).rejects.toThrow("None of those pages could be read");
+    expect(seen.at(-1)!.sources).toEqual([{ id: "t1", label: "a.test", state: "failed", note: "Blocked by the site" }]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes the server's failure through", async () => {
+    serve({
+      read: () => Response.json({ pages: [{ id: "t1", url: "https://a.test/", doc: doc("t1", "https://a.test/") }] }),
+      make: () => ndjson([{ type: "idea", idea }, { type: "error", message: "Nothing to build from." }]),
+    });
+    await expect(startApp("https://a.test/", "", () => {}, new AbortController().signal)).rejects.toThrow("Nothing to build from.");
+  });
+});
