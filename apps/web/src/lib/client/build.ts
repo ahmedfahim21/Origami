@@ -1,6 +1,20 @@
 "use client";
 
-import { type AppData, buildAppData, type ComposeEvent, type FoundItem, type Idea, type MakeEvent, refreshTab, siteOf, type TabDoc, withPictures } from "@origami/core";
+import {
+  addTab,
+  nextTabId,
+  windowOf,
+  type AppData,
+  buildAppData,
+  type ComposeEvent,
+  type FoundItem,
+  type Idea,
+  type MakeEvent,
+  refreshTab,
+  siteOf,
+  type TabDoc,
+  withPictures,
+} from "@origami/core";
 
 import type { ApiApp } from "@/lib/rows";
 
@@ -24,7 +38,13 @@ export interface BuildProgress {
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** One page failing doesn't stop the rest. `signal` stops everything, the server's model calls included. */
-export async function buildApp(idea: Idea, docs: TabDoc[], about: string, onProgress: (p: BuildProgress) => void, signal: AbortSignal): Promise<{ data: AppData; program: string }> {
+export async function buildApp(
+  idea: Idea,
+  docs: TabDoc[],
+  about: string,
+  onProgress: (p: BuildProgress) => void,
+  signal: AbortSignal,
+): Promise<{ data: AppData; program: string }> {
   const pages: Record<string, PageProgress> = Object.fromEntries(docs.map((d) => [d.id, { status: "working", note: "" }]));
   let program: string | null = null;
   let data: AppData | null = null;
@@ -109,11 +129,13 @@ export interface RefreshResult {
 /** Read every page again and update the app's values. Pages that fail keep what they had. */
 export async function refreshApp(data: AppData): Promise<RefreshResult> {
   const problems: string[] = [];
-  const read = await readPages(data.tabs.map(({ id, url }) => ({ id, url })));
+  const pages = data.tabs.filter((t) => !windowOf(t.url));
+  if (!pages.length) throw new Error("This app only uses Mac windows. Capture them again on your Mac.");
+  const read = await readPages(pages.map(({ id, url }) => ({ id, url })));
   const fresh = await Promise.all(
     read.map(async (r) => {
-      if (!r.doc) {
-        problems.push(`${siteOf(r.url)}: ${r.error}`);
+      if (!r.doc?.blocks.length) {
+        problems.push(`${siteOf(r.url)}: ${r.error ?? "Nothing readable"}`);
         return null;
       }
       try {
@@ -125,15 +147,45 @@ export async function refreshApp(data: AppData): Promise<RefreshResult> {
       }
     }),
   );
-  let next = data;
+  if (!fresh.some((tab) => tab?.found.length)) {
+    throw new Error("No sources could be updated. " + problems.join(" · "));
+  }
+  // A failed page keeps its last known values, but its previous changes are not new.
+  let next: AppData = {
+    ...data,
+    items: data.items.map((item) => ({
+      ...item,
+      facts: Object.fromEntries(Object.entries(item.facts).map(([key, { was, ...fact }]) => [key, fact])),
+    })),
+  };
   for (const tab of fresh) {
     if (!tab) continue;
+    if (!tab.found.length) {
+      problems.push(siteOf(data.tabs.find((t) => t.id === tab.id)!.url) + ": no matching items");
+      continue;
+    }
     const { data: merged, missing } = refreshTab(next, tab.id, tab.found);
     next = merged;
     for (const id of missing) problems.push(`Couldn't find ${data.items.find((i) => i.id === id)!.name} this time`);
   }
   const changed = next.items.flatMap((i) => Object.values(i.facts)).filter((f) => f.was !== undefined).length;
   return { data: next, changed, problems };
+}
+
+/** Read and extract the new page against the existing schema, preserving stored ids and controls. */
+export async function addSource(data: AppData, input: string) {
+  const url = new URL(input.trim());
+  if (!["https:", "http:"].includes(url.protocol)) throw new Error("Use a public http or https link.");
+  if (data.tabs.length >= 12) throw new Error("This app already has 12 sources.");
+  if (data.tabs.some((t) => new URL(t.url).href === url.href)) throw new Error("This page is already in the app.");
+  const id = nextTabId(data);
+  const [page] = await readPages([{ id, url: url.href }]);
+  if (!page?.doc?.blocks.length) throw new Error(page?.error ?? "Nothing readable on this page.");
+  const { items } = await json<{ items: FoundItem[] }>("extract", { body: { tab: page.doc, idea: data.idea } });
+  if (!items.length) throw new Error("No matching items found on that page.");
+  if (items.length + data.items.length > 96) throw new Error("Adding this page would exceed 96 items.");
+  const { data: next, added } = addTab(data, page.doc, items);
+  return { data: withPictures(next, [page.doc]), added };
 }
 
 export interface MakeBody {
@@ -182,6 +234,9 @@ export async function makeApp(body: MakeBody, on: MakeHandlers, signal: AbortSig
 /** A made app, saved to the person's library, built and ready. */
 export async function saveMade(made: { idea: Idea; data: AppData; program: string; docs: TabDoc[] }, signal?: AbortSignal): Promise<ApiApp> {
   const created = await json<ApiApp>("apps", { body: { idea: made.idea, docs: made.docs }, signal });
-  return json<ApiApp>(`apps/${created.id}`, { method: "PATCH", body: { data: made.data, program: made.program, readAt: new Date().toISOString(), docs: [] }, signal });
+  return json<ApiApp>(`apps/${created.id}`, {
+    method: "PATCH",
+    body: { data: made.data, program: made.program, readAt: new Date().toISOString(), docs: [] },
+    signal,
+  });
 }
-

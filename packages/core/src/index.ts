@@ -1,5 +1,5 @@
 /** Safe anywhere: no keys, no React. */
-export { addTab, buildAppData, nextTabId, refreshTab, siteOf, type FoundItem, windowOf, windowUrl, withPictures } from "./pipeline/appData";
+export { addTab, buildAppData, nextTabId, refreshTab, tabOfFact, siteOf, type FoundItem, windowOf, windowUrl, withPictures } from "./pipeline/appData";
 export type { WriteEvent, WriteEvent as ComposeEvent } from "./react/write";
 export type { MakeEvent } from "./pipeline/make";
 export type { FoundPage, FoundPages } from "./claude/findPages";

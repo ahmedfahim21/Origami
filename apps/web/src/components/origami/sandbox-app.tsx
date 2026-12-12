@@ -49,7 +49,8 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
   const handlers = useRef({ save, openSource, onError });
   handlers.current = { save, openSource, onError };
   // Saved state is sent once per render of the app; later saves come from the app itself.
-  const savedAtStart = useRef(saved);
+  const latestSaved = useRef(saved);
+  latestSaved.current = saved;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -100,7 +101,7 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
 
   useEffect(() => {
     if (!ready || !prepared || !frame.current?.contentWindow) return;
-    const message: ToSandbox = { type: "render", js: prepared.js, css: prepared.css, data, saved: savedAtStart.current, theme: shownTheme };
+    const message: ToSandbox = { type: "render", js: prepared.js, css: prepared.css, data, saved: latestSaved.current, theme: shownTheme };
     // The frame's origin is opaque, so there is no origin to name; the frame is ours and holds nothing.
     frame.current.contentWindow.postMessage(message, "*");
   }, [ready, prepared, data, shownTheme]);

@@ -1,6 +1,6 @@
 "use client";
 
-import type { AppData, Field, Idea } from "@origami/core";
+import { tabOfFact, type AppData, type Field, type Idea } from "@origami/core";
 import { createContext, useCallback, useContext, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -15,6 +15,9 @@ export interface SandboxFact {
   text: string;
   num: number | null;
   confirmed: boolean;
+  url: string;
+  site: string;
+  was?: string;
   quote: string | null;
 }
 
@@ -51,6 +54,7 @@ function useRuntime(): Runtime {
 }
 
 export function toRuntimeItems(data: AppData, siteOf: (url: string) => string): SandboxItem[] {
+  const urls = new Map(data.tabs.map((t) => [t.id, t.url]));
   return data.items.map((item) => {
     const url = data.tabs.find((t) => t.id === item.tabId)?.url ?? "";
     return {
@@ -59,7 +63,11 @@ export function toRuntimeItems(data: AppData, siteOf: (url: string) => string): 
       image: item.image ?? null,
       site: url ? siteOf(url) : "",
       url,
-      facts: Object.fromEntries(Object.entries(item.facts).map(([k, f]) => [k, { text: f.text, num: f.num, confirmed: f.confirmed, quote: f.quote }])),
+      facts: Object.fromEntries(Object.entries(item.facts).map(([k, f]) => {
+        const source = urls.get(tabOfFact(f) ?? item.tabId);
+        if (!source) throw new Error("Missing source for " + item.name + " / " + k);
+        return [k, { text: f.text, num: f.num, confirmed: f.confirmed, quote: f.quote, was: f.was, url: source, site: siteOf(source) }];
+      })),
     };
   });
 }
@@ -76,7 +84,7 @@ export const has = (item: SandboxItem, key: string): boolean => Boolean(item.fac
 /** Opens where an item, or one of its values, came from. */
 export function openSource(item: SandboxItem, key?: string) {
   const fact = key ? item.facts[key] : undefined;
-  current?.open({ url: item.url, quote: fact?.quote ?? null, value: fact?.text ?? null });
+  current?.open({ url: fact?.url ?? item.url, quote: fact?.quote ?? null, value: fact?.text ?? null });
 }
 
 /** A value as its page words it; clicking it shows the page at that line. */
@@ -90,14 +98,15 @@ export function Fact({ item, field, className }: { item: SandboxItem; field: str
         e.stopPropagation();
         openSource(item, field);
       }}
-      title={fact.confirmed ? `From ${item.site}${fact.quote ? `: “${fact.quote}”` : ""}` : `${item.site} may not say this; it couldn't be confirmed`}
+      title={fact.confirmed ? `From ${fact.site}${fact.quote ? `: “${fact.quote}”` : ""}` : `${fact.site} may not say this; it couldn't be confirmed`}
       className={cn(
         "cursor-pointer rounded-sm text-left tabular-nums decoration-dotted underline-offset-4 transition-colors duration-150 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         fact.confirmed ? "decoration-muted-foreground/50" : "text-muted-foreground underline",
         className,
       )}
     >
-      {fact.text}
+      {fact.was !== undefined && <span className="mr-1.5 line-through opacity-70"><span className="sr-only">Previously </span>{fact.was}</span>}
+      {fact.was !== undefined ? <span className="rounded bg-mint px-1 text-mint-ink"><span className="sr-only">Now </span>{fact.text}</span> : fact.text}
     </button>
   );
 }

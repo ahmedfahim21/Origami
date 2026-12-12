@@ -124,6 +124,8 @@ export const BorderBeamCard = forwardRef<HTMLDivElement, BorderBeamCardProps>(
               explicitBeamRadius == null && "rounded-[calc(1rem-1px)]!",
               cardSize === "sm" &&
                 "gap-3 py-3 text-sm *:[data-slot=card-content]:px-3",
+              // Generated apps often put the flavour on the beam. Carry it onto the opaque card as well.
+              className?.match(/(?:^|\s)bg-(mint|blueberry|lemon|lavender|strawberry|peach)(?=\s|\/|$)/)?.[0].trim(),
               cardClassName,
               contentClassName
             )}

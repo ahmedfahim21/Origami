@@ -1,6 +1,6 @@
 "use client";
 
-import { type AppData, siteOf, windowOf } from "@origami/core";
+import { type AppData, siteOf, tabOfFact, windowOf } from "@origami/core";
 import { SiteIcon } from "@origami/core/kit";
 import { ArrowUpRight, Library } from "lucide-react";
 
@@ -12,7 +12,7 @@ import type { SourceClick } from "./sandbox-app";
 /** How many values in the app came from each source, and how many of those were found word for word. */
 export function sourceCounts(data: AppData) {
   return data.tabs.map((tab) => {
-    const facts = data.items.filter((i) => i.tabId === tab.id).flatMap((i) => Object.values(i.facts));
+    const facts = data.items.flatMap((i) => Object.values(i.facts).filter((f) => (tabOfFact(f) ?? i.tabId) === tab.id));
     return { tab, values: facts.length, confirmed: facts.filter((f) => f.confirmed).length };
   });
 }
@@ -23,7 +23,7 @@ export function SourcesSheet({ data, openSource }: { data: AppData; openSource: 
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="sm">
+        <Button variant="ghost" size="sm" aria-label="Sources">
           <Library /> <span className="hidden sm:inline">Sources</span>
         </Button>
       </SheetTrigger>
@@ -32,7 +32,7 @@ export function SourcesSheet({ data, openSource }: { data: AppData; openSource: 
           <SheetTitle>Sources</SheetTitle>
           <SheetDescription>Every value in this app was read from one of these. Click a value in the app to see the exact line.</SheetDescription>
         </SheetHeader>
-        <ul className="divide-y px-4">
+        <ul className="divide-y overflow-y-auto px-4 pb-4">
           {rows.map(({ tab, values, confirmed }) => {
             const win = windowOf(tab.url);
             return (

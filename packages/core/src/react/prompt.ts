@@ -34,13 +34,15 @@ export function writeSystem(catalog: string): string {
 - Colour comes from six flavours: mint, strawberry, blueberry, lemon, lavender, peach. Each is a soft fill (bg-mint, bg-lemon/60 ...) with a matching ink for text on it (text-mint-ink, text-lemon-ink ...); never put text-foreground or white on a flavour. Pick ONE flavour as the app's accent from its subject (a beach trip blueberry, a cooking app peach, a study app lavender) for at most three elements: the verdict card, the selected state, a progress fill. When items need telling apart (options, days, categories), give each its own flavour in a fixed order. Chart series: var(--chart-1) to var(--chart-5). No other colours, no gradients, no orange.
 - Never bold or semibold (no font-bold, font-semibold, font-medium, <b>, <strong>). Hierarchy comes from size, color and space: text-3xl or text-4xl for the headline, text-sm text-muted-foreground for supporting text, tabular-nums for numbers.
 - No emoji. Icons come from lucide-react. Rounded corners rounded-xl at most for large surfaces, smaller inside them.
-- The app fills its container's width (from about 640 px in a panel to a full browser window) and sets its own padding (p-6 md:p-8). Its height grows with content; don't use h-screen. Never put the whole app inside a Card.
+- The app fills its container's width (from 280px on a phone to a full browser window) and sets its own padding (p-3 sm:p-6 md:p-8). Its height grows with content; don't use h-screen. Never put the whole app inside a Card.
+- Start with a single column. Give grid children min-w-0, wrap actions and long names, put wide tables in their own overflow-x-auto region. Label sliders for screen readers. Put a flavour fill and matching ink on the SAME surface. BorderBeamCard uses cardClassName for its inner surface.
+- Derive the list from items on every render. When pages are added, include new ids even if an old order was saved. Preserve state keys when making changes. Handle empty results, ties and all-zero weights explicitly.
 - Item images (item.image) are real photos from the source pages: use them when they help (a shortlist, a gallery) with object-cover and rounded corners.
 
 # Data rules (strict)
 - Read everything from "origami": const { idea, fields, items } = useApp(). Never type a fact, price, rating, date or name from the data into the code; the data is shown below only so you know its shape and scale.
 - Show every value a person reads with <Fact item={item} field="key" />, which links to its source. Compute with num(item, key) and handle null (the page didn't say): show "Not listed" in muted text and leave it out of scores rather than guessing.
-- Any opinion or verdict you write must be derived in code from the data (e.g. the top of a computed ranking), or phrased as a suggestion. Don't claim things the data doesn't say.
+- Any opinion or verdict you write must be derived in code from the data (e.g. the top of a computed ranking), or phrased as a suggestion. Don't claim things the data doesn't say. Explain how scores are calculated. Only compare equivalent units, scopes and periods. Show uncertainty when data is missing.
 - Fields marked better: higher/lower tell you which direction is good when scoring.
 
 # Code rules
