@@ -6,6 +6,7 @@ import * as compose from "./compose/route";
 import * as extract from "./extract/route";
 import * as find from "./find/route";
 import * as ideas from "./ideas/route";
+import * as make from "./make/route";
 import * as refine from "./refine/route";
 import { signedIn } from "@/lib/auth";
 
@@ -78,6 +79,7 @@ const routes = [
   ["find", find.POST, { goal: "compare laptops" }, "search"],
   ["ask", ask.POST, { page: tab, question: "How much?" }, "ask"],
   ["refine", refine.POST, { data, program: PROGRAM, request: "add a table" }, "change"],
+  ["make", make.POST, { docs: [tab] }, "build"],
 ] as const;
 
 describe.each(routes)("POST /api/%s", (path, handler, good, kind) => {
@@ -358,6 +360,76 @@ describe("POST /api/compose", () => {
   });
   it("refuses an app with no items", async () => {
     expect((await compose.POST(post("compose", { data: { ...data, items: [] } }))).status).toBe(400);
+  });
+});
+
+describe("POST /api/make", () => {
+  const two = [tab, { id: "t2", url: "https://shop.test/zen", title: "Zen", blocks: [{ id: "t2.1", text: "Price ₹84,990" }] }];
+  const foundIn = (name: string, text: string, num: number, block: string) => ({ items: [{ name, facts: [{ field: "price", text, num, blocks: [block] }] }] });
+  /** Sarvam answers by what's asked: the idea, a page's facts, or the app. */
+  const answers = (overrides: { ideas?: unknown } = {}) =>
+    sarvam.mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { response_format?: { json_schema?: { name: string } }; stream?: boolean; messages: { content: string }[] };
+      if (body.stream) return streamReply(PROGRAM.slice(0, 20), PROGRAM.slice(20));
+      if (body.response_format?.json_schema?.name === "ideas") return jsonReply(overrides.ideas ?? { ideas: [idea] });
+      return JSON.stringify(body.messages).includes("t2.1") ? jsonReply(foundIn("Zen", "₹84,990", 84990, "t2.1")) : jsonReply(foundIn("Air", "₹99,900", 99900, "t1.1"));
+    });
+
+  it("streams the idea, each page as it's read, the data, then the app", async () => {
+    answers();
+    const res = await make.POST(post("make", { docs: two, goal: "cheapest" }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/x-ndjson");
+    const got = (await res.text()).trim().split("\n").map((l) => JSON.parse(l) as { type: string; [k: string]: unknown });
+    expect(got.map((e) => e.type)).toEqual(["idea", "found", "found", "data", "delta", "delta", "done"]);
+    expect(got[0]).toEqual({ type: "idea", idea });
+    expect(got.filter((e) => e.type === "found").map((e) => [e.tabId, e.count]).sort()).toEqual([["t1", 1], ["t2", 1]]);
+    const made = got.find((e) => e.type === "data")!.data as AppData;
+    expect(made.tabs).toEqual([{ id: "t1", url: tab.url, title: "Air" }, { id: "t2", url: "https://shop.test/zen", title: "Zen" }]);
+    expect(made.items.map((i) => [i.id, i.name, i.facts.price!.num, i.facts.price!.confirmed])).toEqual([["i1", "Air", 99900, true], ["i2", "Zen", 84990, true]]);
+    expect(got.at(-1)).toEqual({ type: "done", program: PROGRAM, repaired: false });
+    // One idea, one read per page, one app: nothing else.
+    expect(sarvam).toHaveBeenCalledTimes(4);
+    expect(sent(0).messages.at(-1)!.content).toContain("They say what they want: cheapest");
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("use_quota", { kind: "build" });
+  });
+
+  it("describes a picture with Claude first and builds from what it shows", async () => {
+    let n = 0;
+    sarvam.mockImplementation(async (url, init) => {
+      if (String(url).startsWith("https://api.anthropic.com/")) return claudeJsonReply({ lines: ["Air laptop", "Price ₹99,900"] });
+      const body = JSON.parse(String(init?.body)) as { response_format?: { json_schema?: { name: string } }; stream?: boolean };
+      n++;
+      if (body.stream) return streamReply('root = App("Pick", [take])\ntake = Take("Get i1.", ["i1"])');
+      if (body.response_format?.json_schema?.name === "ideas") return jsonReply({ ideas: [idea] });
+      return jsonReply(foundIn("Air", "₹99,900", 99900, "p1.2"));
+    });
+    const res = await make.POST(post("make", { docs: [], pictures: [{ tabId: "p1", app: "Preview", png: "iVBORw0KGgo=" }] }));
+    const got = (await res.text()).trim().split("\n").map((l) => JSON.parse(l) as { type: string; data?: AppData });
+    expect(isClaude(0)).toBe(true);
+    const claudeBody = JSON.parse(String(sarvam.mock.calls[0]![1]?.body)) as { model: string; messages: { content: { type: string }[] }[] };
+    expect(claudeBody.model).toBe("claude-haiku-5-5");
+    expect(claudeBody.messages[0]!.content[0]!.type).toBe("image");
+    const made = got.find((e) => e.type === "data")!.data!;
+    expect(made.tabs).toEqual([{ id: "p1", url: "origami-window://app/Preview/Picture%20from%20Preview", title: "Picture from Preview" }]);
+    expect(made.items[0]!.facts.price!.confirmed).toBe(true);
+    expect(got.at(-1)!.type).toBe("done");
+    expect(n).toBe(3);
+  });
+
+  it("says so when nothing fits, without reading the pages", async () => {
+    answers({ ideas: { ideas: [] } });
+    const got = (await (await make.POST(post("make", { docs: two }))).text()).trim().split("\n").map((l) => JSON.parse(l));
+    expect(got).toEqual([{ type: "error", message: expect.stringContaining("couldn't see an app") }]);
+    expect(sarvam).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses an empty request and a picture that isn't base64, spending nothing", async () => {
+    expect((await make.POST(post("make", { docs: [] }))).status).toBe(400);
+    expect((await make.POST(post("make", { docs: [], pictures: [{ tabId: "p1", app: "A", png: "not base64!" }] }))).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(sarvam).not.toHaveBeenCalled();
   });
 });
 

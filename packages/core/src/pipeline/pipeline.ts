@@ -27,10 +27,10 @@ const REASONING_TOKENS = 8192;
 const roomFor = (model: ModelSpec, tokens: number) => (model.alwaysReasons ? tokens + REASONING_TOKENS : tokens);
 
 /** Claude chooses what to build: GLM and Sarvam's own model usually offered one idea, and odd ones for trips. */
-export async function suggestIdeas(tabs: TabDoc[], opts: { ask?: typeof claudeJson; goal?: string; about?: string } = {}): Promise<Idea[]> {
-  const { ask = claudeJson, goal, about } = opts;
+export async function suggestIdeas(tabs: TabDoc[], opts: { ask?: typeof claudeJson; goal?: string; about?: string; model?: string } = {}): Promise<Idea[]> {
+  const { ask = claudeJson, goal, about, model } = opts;
   const [system, user] = ideasMessages(tabs, goal, about);
-  return parseIdeas(await ask({ system: system!.content, user: user!.content, schema: ideasSchema, maxTokens: IDEAS_TOKENS, effort: "low", tag: "ideas" }));
+  return parseIdeas(await ask({ system: system!.content, user: user!.content, schema: ideasSchema, maxTokens: IDEAS_TOKENS, effort: "low", tag: "ideas", model }));
 }
 
 export async function extractItems(tab: TabDoc, idea: Idea, opts: { deps?: Deps; model?: ModelSpec } & RequestOptions = {}): Promise<FoundItem[]> {

@@ -67,6 +67,15 @@ export const ideasRequest = z.object({ tabs: z.array(tabDocSchema).min(1).max(12
 export const extractRequest = z.object({ tab: tabDocSchema, idea: ideaSchema });
 export const composeRequest = z.object({ data: appDataSchema, about });
 
+/** A picture someone boxed on screen whose text the Mac couldn't read: PNG as base64, at most about 4 MB. */
+export const pictureSchema = z.object({ tabId: text(10), app: text(200), png: z.base64().max(5_600_000) });
+export const makeRequest = z.object({
+  docs: z.array(tabDocSchema).max(12),
+  pictures: z.array(pictureSchema).max(4).optional(),
+  goal: text(500).optional(),
+  about,
+}).refine((r) => r.docs.length + (r.pictures?.length ?? 0) > 0, { message: "Nothing to make an app from.", path: ["docs"] });
+
 export const findRequest = z.object({ goal: text(500).min(3), earlier: z.array(text(500)).max(10).optional() });
 export const askRequest = z.object({
   page: tabDocSchema,
