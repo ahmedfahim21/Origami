@@ -104,7 +104,7 @@ struct NotchRoot: View {
                 if model.widgetDraft == nil && model.account == .signedIn && !model.pointing && model.phase == .asking && !model.adding && !model.recent.isEmpty && (sideWidth >= 188 || !model.included.isEmpty) {
                     Menu {
                         ForEach(model.recent) { app in
-                            Button(app.title) { model.resume(app) }
+                            Button(app.pending ? "Finish in browser · " + app.title : app.title) { model.resume(app) }
                         }
                     } label: {
                         Image(systemName: "clock.arrow.circlepath").accessibilityLabel("Recent apps")
@@ -373,6 +373,7 @@ private struct PointView: View {
                 copied = NSPasteboard.general.setString(match.hit, forType: .string) ? "Copied" : "Couldn’t copy"
             } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 32) }
                 .buttonStyle(.borderless).help("Copy matching value").accessibilityLabel("Copy \(match.hit)")
+            PointMenu(match: match, model: model, status: $copied)
             Button { model.point?.toggle(match.line) } label: {
                 Image(systemName: selected ? "checkmark.circle.fill" : "plus.circle")
                     .foregroundStyle(selected ? tint : Color.secondary).frame(width: 24, height: 32)
