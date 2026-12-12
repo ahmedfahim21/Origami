@@ -4,6 +4,7 @@ import { describePicture, makeApp, makeRequest } from "@origami/core/server";
 
 import { handle } from "@/lib/handle";
 import { lines } from "@/lib/stream";
+import { writer } from "@/lib/writer";
 
 /**
  * An app in one go, for the Mac notch: pictures it couldn't read are described first and sent
@@ -13,7 +14,7 @@ export const POST = handle("build", makeRequest, async ({ docs, pictures = [], g
   const described = await Promise.all(
     pictures.map(async (p) => readText(await describePicture(p.png, p.app), { id: p.tabId, url: windowUrl(p.app, `Picture from ${p.app}`), title: `Picture from ${p.app}` })),
   );
-  return lines(withPictures(described, makeApp([...docs, ...described], { goal, about, signal })));
+  return lines(withPictures(described, makeApp([...docs, ...described], { ...writer, goal, about, signal })));
 });
 
 async function* withPictures(described: TabDoc[], rest: AsyncGenerator<MakeEvent>): AsyncGenerator<MakeEvent> {

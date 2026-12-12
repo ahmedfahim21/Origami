@@ -41,6 +41,8 @@ export interface HaloSegmentedProps {
   className?: string
   /** Frosted track + backdrop blur (matches card/button translucent mode). */
   translucent?: boolean
+  /** The moving rainbow glow under the track. Off by default: it loops forever and pulls the eye. */
+  glow?: boolean
   disabled?: boolean
 }
 
@@ -51,6 +53,7 @@ export function HaloSegmented({
   onValueChange,
   className,
   translucent = true,
+  glow = false,
   disabled = false,
 }: HaloSegmentedProps) {
   const reduceMotion = useReducedMotion() ?? false
@@ -112,6 +115,7 @@ export function HaloSegmented({
         className
       )}
     >
+      {glow && (
       <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
         <motion.div
           animate={{
@@ -147,6 +151,7 @@ export function HaloSegmented({
           />
         </motion.div>
       </div>
+      )}
 
       <div
         className={cn(

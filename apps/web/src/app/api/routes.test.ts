@@ -35,7 +35,13 @@ const data = {
     { id: "i2", tabId: "t1", name: "Zen", facts: { price: fact("₹84,990", 84990) } },
   ],
 } as unknown as AppData;
-const PROGRAM = 'root = App("Pick", [rank])\nrank = Ranker(["i1", "i2"], [c])\nc = Criterion("price", 5)';
+const PROGRAM = `import { useApp, Fact } from "origami";
+export default function App() {
+  const { items } = useApp();
+  return <ul>{items.map((i) => <li key={i.id}>{i.name} <Fact item={i} field="price" /></li>)}</ul>;
+}`;
+/** An app that fails the check: it imports something outside the catalog. */
+const BROKEN = PROGRAM.replace('import { useApp, Fact } from "origami";', 'import { useApp, Fact } from "origami";\nimport leftPad from "left-pad";');
 
 const sarvam = vi.fn<typeof fetch>();
 const jsonReply = (value: unknown) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(value) }, finish_reason: "stop" }] }));
@@ -49,6 +55,21 @@ const claudeReply = (content: unknown[], stop_reason = "end_turn") =>
 const claudeJsonReply = (value: unknown) => claudeReply([{ type: "text", text: JSON.stringify(value) }]);
 const claudeError = (status: number, message: string) =>
   new Response(JSON.stringify({ type: "error", error: { type: "api_error", message } }), { status, headers: { "content-type": "application/json" } });
+/** Claude writing an app: the Messages API's server-sent events, text in the given pieces. */
+const claudeStream = (parts: string[], stop_reason = "end_turn") => {
+  const ev = (type: string, body: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...body })}\n\n`;
+  const body = [
+    ev("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } }),
+    ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
+    ...parts.map((text) => ev("content_block_delta", { index: 0, delta: { type: "text_delta", text } })),
+    ev("content_block_stop", { index: 0 }),
+    ev("message_delta", { delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 5 } }),
+    ev("message_stop", {}),
+  ].join("");
+  return new Response(body, { headers: { "content-type": "text/event-stream" } });
+};
+/** What Claude was asked in call n: the system prompt and the turns. */
+const asked = (n = 0) => JSON.parse(String(sarvam.mock.calls[n]![1]?.body)) as { model: string; system: string; messages: { role: string; content: string }[] };
 const isClaude = (n = 0) => String(sarvam.mock.calls[n]![0]).startsWith("https://api.anthropic.com/");
 const sarvamError = (status: number) => new Response(JSON.stringify({ error: { message: "upstream said no" } }), { status });
 const sent = (n = 0) => JSON.parse(String(sarvam.mock.calls[n]![1]?.body)) as { model: string; messages: { content: string }[] };
@@ -251,17 +272,22 @@ describe("POST /api/find", () => {
 });
 
 describe("POST /api/refine", () => {
-  it("changes only what it rewrote", async () => {
-    sarvam.mockResolvedValue(streamReply('rank = Ranker(["i2", "i1"], [c])'));
-    const res = await refine.POST(post("refine", { data, program: PROGRAM, request: "put Zen first" }));
-    const events = (await res.text()).trim().split("\n").map((l) => JSON.parse(l) as ComposeEvent);
-    expect(events.at(-1)).toEqual({ type: "done", program: PROGRAM.replace('Ranker(["i1", "i2"]', 'Ranker(["i2", "i1"]'), repaired: false });
-    expect(sent().messages.at(-1)!.content).toContain("Change it: put Zen first");
+  it("writes the changed app with Claude, sending the current code and the request", async () => {
+    const changed = PROGRAM.replace("<ul>", '<ul className="grid gap-2">');
+    sarvam.mockResolvedValue(claudeStream([changed]));
+    const res = await refine.POST(post("refine", { data, program: PROGRAM, request: "space the rows out" }));
+    const got = (await res.text()).trim().split("\n").map((l) => JSON.parse(l) as ComposeEvent);
+    expect(got.at(-1)).toEqual({ type: "done", program: changed, repaired: false });
+    expect(isClaude(0)).toBe(true);
+    expect(asked().model).toBe("claude-opus-5-5");
+    expect(asked().messages.at(-1)!.content).toContain("space the rows out");
+    expect(asked().messages.at(-1)!.content).toContain('<li key={i.id}>');
+    expect(rpc).toHaveBeenCalledWith("use_quota", { kind: "change" });
   });
   it("keeps the person's note in view while changing", async () => {
-    sarvam.mockResolvedValue(streamReply('rank = Ranker(["i2", "i1"], [c])'));
+    sarvam.mockResolvedValue(claudeStream([PROGRAM]));
     await (await refine.POST(post("refine", { data, program: PROGRAM, request: "put Zen first", about: "Battery matters most to me." }))).text();
-    expect(sent().messages.at(-1)!.content).toContain("Battery matters most to me.");
+    expect(asked().messages.at(-1)!.content).toContain("Battery matters most to me.");
   });
 });
 
@@ -311,8 +337,8 @@ describe("stopping", () => {
 });
 
 describe("POST /api/compose", () => {
-  it("streams the app, one event a line", async () => {
-    sarvam.mockResolvedValue(streamReply(PROGRAM.slice(0, 20), PROGRAM.slice(20)));
+  it("streams the app Claude writes, one event a line", async () => {
+    sarvam.mockResolvedValue(claudeStream([PROGRAM.slice(0, 20), PROGRAM.slice(20)]));
     const res = await compose.POST(post("compose", { data }));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/x-ndjson");
@@ -321,28 +347,37 @@ describe("POST /api/compose", () => {
       { type: "delta", text: PROGRAM.slice(20) },
       { type: "done", program: PROGRAM, repaired: false },
     ]);
+    expect(isClaude(0)).toBe(true);
+    expect(asked().system).toContain("@/components/ui/");
+    expect(asked().messages[0]!.content).toContain("Which laptop");
   });
-  it("composes with the person's note, and keeps it for the repair", async () => {
-    sarvam.mockResolvedValueOnce(streamReply('root = App("x", [gone])')).mockResolvedValueOnce(streamReply(PROGRAM));
+  it("writes with the person's note, and keeps it for the repair", async () => {
+    sarvam.mockResolvedValueOnce(claudeStream([BROKEN])).mockResolvedValueOnce(claudeStream([PROGRAM]));
     await events(await compose.POST(post("compose", { data, about: "Vegetarian." })));
-    expect(sent(0).messages.at(-1)!.content).toContain("Vegetarian.");
-    expect(sent(1).messages.some((m) => m.content.includes("Vegetarian."))).toBe(true);
+    expect(asked(0).messages.at(-1)!.content).toContain("Vegetarian.");
+    expect(asked(1).messages.some((m) => m.content.includes("Vegetarian."))).toBe(true);
   });
-  it("repairs a broken app", async () => {
-    sarvam.mockResolvedValueOnce(streamReply('root = App("x", [gone])')).mockResolvedValueOnce(streamReply(PROGRAM));
-    expect((await events(await compose.POST(post("compose", { data })))).at(-1)).toEqual({ type: "done", program: PROGRAM, repaired: true });
+  it("repairs a broken app once, telling Claude exactly what failed", async () => {
+    sarvam.mockResolvedValueOnce(claudeStream([BROKEN])).mockResolvedValueOnce(claudeStream([PROGRAM]));
+    const got = await events(await compose.POST(post("compose", { data })));
+    expect(got.find((e) => e.type === "repairing")).toBeTruthy();
+    expect(got.at(-1)).toEqual({ type: "done", program: PROGRAM, repaired: true });
     expect(sarvam).toHaveBeenCalledTimes(2);
+    expect(asked(1).messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(asked(1).messages[2]!.content).toContain("left-pad");
   });
-  it("says why when Sarvam fails part-way", async () => {
-    sarvam.mockResolvedValue(new Response('data: {"choices":[{"delta":{"content":"root"}}]}\n\n'));
+  it("says why when Claude cuts off part-way", async () => {
+    sarvam.mockResolvedValue(claudeStream(["import"], "max_tokens"));
     expect(await events(await compose.POST(post("compose", { data })))).toEqual([
-      { type: "delta", text: "root" },
-      { type: "error", message: "Sarvam failed (HTTP 200): stream ended before the reply finished" },
+      { type: "delta", text: "import" },
+      { type: "error", message: expect.stringContaining("too long") },
     ]);
   });
-  it("says when credits run out", async () => {
-    sarvam.mockResolvedValue(sarvamError(402));
-    expect(await events(await compose.POST(post("compose", { data })))).toEqual([{ type: "error", message: "Your Sarvam credits have run out. Add more at dashboard.sarvam.ai." }]);
+  it("says why when Claude refuses the request", async () => {
+    sarvam.mockResolvedValue(claudeError(400, "invalid request"));
+    const got = await events(await compose.POST(post("compose", { data })));
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({ type: "error" });
   });
   it("refuses an app with no items", async () => {
     expect((await compose.POST(post("compose", { data: { ...data, items: [] } }))).status).toBe(400);
@@ -352,11 +387,11 @@ describe("POST /api/compose", () => {
 describe("POST /api/make", () => {
   const two = [tab, { id: "t2", url: "https://shop.test/zen", title: "Zen", blocks: [{ id: "t2.1", text: "Price ₹84,990" }] }];
   const foundIn = (name: string, text: string, num: number, block: string) => ({ items: [{ name, facts: [{ field: "price", text, num, blocks: [block] }] }] });
-  /** Sarvam answers by what's asked: the idea, a page's facts, or the app. */
+  /** Sarvam answers the idea and each page's facts; Claude writes the app. */
   const answers = (overrides: { ideas?: unknown } = {}) =>
-    sarvam.mockImplementation(async (_url, init) => {
-      const body = JSON.parse(String(init?.body)) as { response_format?: { json_schema?: { name: string } }; stream?: boolean; messages: { content: string }[] };
-      if (body.stream) return streamReply(PROGRAM.slice(0, 20), PROGRAM.slice(20));
+    sarvam.mockImplementation(async (url, init) => {
+      if (String(url).startsWith("https://api.anthropic.com/")) return claudeStream([PROGRAM.slice(0, 20), PROGRAM.slice(20)]);
+      const body = JSON.parse(String(init?.body)) as { response_format?: { json_schema?: { name: string } }; messages: { content: string }[] };
       if (body.response_format?.json_schema?.name === "ideas") return jsonReply(overrides.ideas ?? { ideas: [idea] });
       return JSON.stringify(body.messages).includes("t2.1") ? jsonReply(foundIn("Zen", "₹84,990", 84990, "t2.1")) : jsonReply(foundIn("Air", "₹99,900", 99900, "t1.1"));
     });
@@ -376,6 +411,7 @@ describe("POST /api/make", () => {
     expect(got.at(-1)).toEqual({ type: "done", program: PROGRAM, repaired: false });
     // One idea, one read per page, one app: nothing else.
     expect(sarvam).toHaveBeenCalledTimes(4);
+    expect(isClaude(3)).toBe(true);
     expect(sent(0).messages.at(-1)!.content).toContain("They say what they want: cheapest");
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith("use_quota", { kind: "build" });
@@ -384,10 +420,12 @@ describe("POST /api/make", () => {
   it("describes a picture with Claude first and builds from what it shows", async () => {
     let n = 0;
     sarvam.mockImplementation(async (url, init) => {
-      if (String(url).startsWith("https://api.anthropic.com/")) return claudeJsonReply({ lines: ["Air laptop", "Price ₹99,900"] });
-      const body = JSON.parse(String(init?.body)) as { response_format?: { json_schema?: { name: string } }; stream?: boolean };
+      if (String(url).startsWith("https://api.anthropic.com/")) {
+        const body = JSON.parse(String(init?.body)) as { stream?: boolean };
+        return body.stream ? claudeStream([PROGRAM]) : claudeJsonReply({ lines: ["Air laptop", "Price ₹99,900"] });
+      }
+      const body = JSON.parse(String(init?.body)) as { response_format?: { json_schema?: { name: string } } };
       n++;
-      if (body.stream) return streamReply('root = App("Pick", [take])\ntake = Take("Get i1.", ["i1"])');
       if (body.response_format?.json_schema?.name === "ideas") return jsonReply({ ideas: [idea] });
       return jsonReply(foundIn("Air", "₹99,900", 99900, "p1.2"));
     });
@@ -403,7 +441,7 @@ describe("POST /api/make", () => {
     expect(made.tabs).toEqual([{ id: "p1", url: "origami-window://app/Preview/Picture%20from%20Preview", title: "Picture from Preview" }]);
     expect(made.items[0]!.facts.price!.confirmed).toBe(true);
     expect(got.at(-1)!.type).toBe("done");
-    expect(n).toBe(3);
+    expect(n).toBe(2);
   });
 
   it("says so when nothing fits, without reading the pages", async () => {

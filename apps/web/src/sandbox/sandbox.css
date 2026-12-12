@@ -1,0 +1,17 @@
+/* The sandbox's styles: Origami's theme, the font, and every class the catalog's components use.
+   Each app's own classes are compiled per app by /api/sandbox. */
+@import "@origami/core/ui.css";
+@import "@fontsource-variable/geist";
+
+@source not "../app";
+@source not "../lib";
+@source "../components/ui";
+@source "../components/kokonutui";
+@source "./";
+
+/* Hierarchy comes from size and color, never weight (DESIGN.md): every weight utility is regular. */
+@theme {
+  --font-weight-medium: 400;
+  --font-weight-semibold: 400;
+  --font-weight-bold: 400;
+}

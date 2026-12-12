@@ -12,3 +12,8 @@ coverage/
 # Saved copies of other people's pages: fetched locally, never published.
 fixtures/pages/
 spike-output/
+
+# Apps generated locally from saved pages, for previewing at /dev/apps.
+apps/web/.dev-apps/
+apps/web/public/sandbox/
+apps/web/src/sandbox/.generated.css

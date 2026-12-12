@@ -62,6 +62,8 @@ export interface HaloProgressProps
   showValue?: boolean
   /** Frosted track + gradient rim (matches segmented / button polish). */
   translucent?: boolean
+  /** The moving rainbow glow behind the bar. Off by default: it loops forever and pulls the eye. */
+  glow?: boolean
   trackClassName?: string
   indicatorClassName?: string
 }
@@ -71,6 +73,7 @@ export function HaloProgress({
   label,
   showValue,
   translucent = true,
+  glow = false,
   trackClassName,
   indicatorClassName,
   value,
@@ -121,6 +124,7 @@ export function HaloProgress({
           !(label || showValue) && "min-w-[8rem]"
         )}
       >
+        {glow && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
           <motion.div
             animate={{
@@ -144,6 +148,7 @@ export function HaloProgress({
             />
           </motion.div>
         </div>
+        )}
 
         <ProgressPrimitive.Track
           className={cn(

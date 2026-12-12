@@ -19,7 +19,7 @@ const change = z
   .object({
     title: z.string().min(1).max(200),
     idea: ideaSchema,
-    program: z.string().min(1).max(30_000),
+    program: z.string().min(1).max(80_000),
     data: appDataSchema,
     // What the user did in it: ticks, weights, order. Keyed by part id; capped so one app can't fill the database.
     state: z.record(z.string(), z.unknown()).refine((s) => JSON.stringify(s).length <= 100_000, "is too big"),
