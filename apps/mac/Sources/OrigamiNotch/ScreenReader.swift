@@ -4,7 +4,7 @@ import ApplicationServices
 /// Reads what's on screen when the person asks: the text of the windows they can see (through
 /// Accessibility), what they've selected, and their browser's tabs (through the browser's own
 /// scripting). Background suggestions use a separate, opt-in title-only path.
-final class ScreenReader {
+final class ScreenReader: Sendable {
     static let browsers: [String: Browser] = [
         "com.google.Chrome": .chromium, "com.google.Chrome.canary": .chromium, "com.brave.Browser": .chromium,
         "com.microsoft.edgemac": .chromium, "com.vivaldi.Vivaldi": .chromium, "company.thebrowser.Browser": .chromium,
@@ -147,6 +147,32 @@ final class ScreenReader {
             }
             let result = names
             DispatchQueue.main.async { done(result) }
+        }
+    }
+
+    /// Resolve exactly one visible window of the approved app. Never use the front
+    /// window as a substitute if a document was renamed, closed or duplicated.
+    func approvedLines(_ sources: [LiveContext.Source]) async -> [String: [String]] {
+        guard AXIsProcessTrusted(), sources.contains(where: { !$0.app.isEmpty }) else { return [:] }
+        return await withCheckedContinuation { continuation in
+            queue.async {
+                var result: [String: [String]] = [:]
+                for source in sources where !source.app.isEmpty {
+                    let apps = NSWorkspace.shared.runningApplications.filter { !$0.isHidden && $0.localizedName == source.app }
+                    guard apps.count == 1, let app = apps.first, app.bundleIdentifier == source.bundle,
+                          let bundle = app.bundleIdentifier, Self.browsers[bundle] == nil else { continue }
+                    let element = AXUIElementCreateApplication(app.processIdentifier)
+                    AXUIElementSetMessagingTimeout(element, 0.5)
+                    guard let windows = self.value(element, kAXWindowsAttribute) as? [AXUIElement] else { continue }
+                    let matches = windows.filter { self.string($0, kAXTitleAttribute) == source.title }
+                    guard matches.count == 1, let window = matches.first,
+                          (self.value(window, kAXMinimizedAttribute) as? Bool) != true else { continue }
+                    let lines = self.text(of: window, bundle: bundle)
+                    guard !lines.isEmpty, self.string(window, kAXTitleAttribute) == source.title else { continue }
+                    result[source.id] = lines
+                }
+                continuation.resume(returning: result)
+            }
         }
     }
 

@@ -192,6 +192,13 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             self?.close(why: "desktop card")
             return true
         }
+        LiveUpdates.shared.run = { [weak self] request in
+            guard let self, self.pageReady, self.model.account == .signedIn else { throw URLError(.notConnectedToInternet) }
+            let result: Any? = try await self.webView.callAsyncJavaScript("return await window.origami.sync(request)",
+                arguments: ["request": request], in: nil, contentWorld: .page)
+            guard let result, JSONSerialization.isValidJSONObject(result) else { throw CocoaError(.coderReadCorrupt) }
+            return try JSONDecoder().decode(LiveUpdates.Reply.self, from: JSONSerialization.data(withJSONObject: result))
+        }
         model.chooseFile = { [weak self] in self?.chooseFile() }
         model.closeForBrowser = { [weak self] in self?.close(why: "continuing in browser") }
         model.callPage = { [weak self] js, args in self?.callPage(js, args) }
@@ -540,13 +547,17 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         }
         let wasSignedIn = model.account == .signedIn
         model.handle(body)
-        if wasSignedIn && model.account == .signedOut { CardWindows.shared.setAccount(nil) }
+        if model.account == .signedOut {
+            LiveUpdates.shared.setAccount(nil)
+            if wasSignedIn { CardWindows.shared.setAccount(nil) }
+        }
         guard body["type"] as? String == "ready" else { return }
         if model.account == .signedIn, let owner = body["userId"] as? String {
             CardWindows.shared.setAccount(owner)
             if !isOpen { model.loadRecent() }
         }
         pageReady = true
+        if model.account == .signedIn { LiveUpdates.shared.setAccount(body["userId"] as? String) }
         let pending = queued
         queued = []
         for (js, args) in pending { callPage(js, args) }

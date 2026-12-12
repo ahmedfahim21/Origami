@@ -1,0 +1,55 @@
+import AppKit
+import OpenUIAppleWidgets
+import Testing
+@testable import OrigamiNotch
+
+@MainActor struct LiveUpdateTests {
+    @Test func followsOnlyTheReviewedRowAndLabels() throws {
+        var card = try WidgetDraft(text: "Name|Price|Storage|Other\nGalaxy S25|₹49000|128 GB|secret\nPixel 9|₹42000|256 GB|hidden").card()
+        card.live = LiveContext(appId: "phones", itemIds: ["i2","i1"], sources: [])
+        let link = WidgetLink(appId: "phones", rowId: "i1", title: "Pixel 9", primary: "Price", secondary: "Storage")
+        let initial = try link.resolve(card)
+        #expect(initial.title == "Pixel 9" && initial.primary == .init(label: "Price", value: "₹42000"))
+        #expect(initial.secondary == .init(label: "Storage", value: "256 GB"))
+        var next = try WidgetDraft(text: "Name|Price|Storage|Other\nPixel 9|₹39000|256 GB|hidden\nGalaxy S25|₹48000|128 GB|secret").card()
+        next.live = .init(appId: "phones", itemIds: ["i1","i2"], sources: [])
+        let updated = try link.resolve(next)
+        #expect(updated.title == initial.title && updated.secondary == initial.secondary)
+        #expect(updated.primary == .init(label: "Price", value: "₹39000"))
+        next.live = card.live
+        #expect(throws: CardDocument.DocumentError.self) { try link.resolve(next) }
+        next.live = .init(appId: "other", itemIds: ["i1","i2"], sources: [])
+        #expect(throws: CardDocument.DocumentError.self) { try link.resolve(next) }
+        next.live = .init(appId: "phones", itemIds: ["i3","i2"], sources: [])
+        #expect(throws: CardDocument.DocumentError.self) { try link.resolve(next) }
+    }
+
+    @Test func atomicSlotChangesAreIsolatedAndReversible() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let one = AnswerEntry(date: .now, title: "Flat", primary: .init(label: "Rent", value: "₹21,000"))
+        let two = AnswerEntry(date: .now, title: "Gym", primary: .init(label: "Sets", value: "3"))
+        #expect(try SnapshotFiles.read(1, in: folder) == nil)
+        try SnapshotFiles.publish(one, slot: 1, in: folder)
+        try SnapshotFiles.publish(two, slot: 2, in: folder)
+        #expect(try SnapshotFiles.read(1, in: folder) == one)
+        #expect(throws: MetricTransfer.Invalid.self) { try SnapshotFiles.publish(one, slot: 5, in: folder) }
+        #expect(throws: MetricTransfer.Invalid.self) {
+            try SnapshotFiles.publish(.init(date: .now, title: "", primary: one.primary), slot: 1, in: folder)
+        }
+        #expect(try SnapshotFiles.read(1, in: folder) == one)
+        try SnapshotFiles.publish(nil, slot: 1, in: folder)
+        #expect(try SnapshotFiles.read(1, in: folder) == nil)
+        #expect(try SnapshotFiles.read(2, in: folder) == two)
+        try FileManager.default.removeItem(at: folder)
+    }
+
+    @Test func noImplicitMonitoringOfSelectionsFilesOrScreenshots() {
+        for title in ["Selected text", "Selection in Notes", "Picture from Notes", "Notes", ""] {
+            #expect(LiveContext.Source(id: "t1", title: title, app: "Notes", url: "origami-window://app/Notes/x").approved() == nil)
+        }
+        #expect(LiveContext.Source(id: "t1", title: "report.pdf", app: FileSource.label, url: "origami-window://app/file/test").approved() == nil)
+        #expect(LiveContext.Source(id: "t1", title: "Local", app: "", url: "file:///test").approved() == nil)
+        let web = LiveContext.Source(id: "t1", title: "Page", app: "", url: "https://example.org")
+        #expect(web.approved() == web)
+    }
+}

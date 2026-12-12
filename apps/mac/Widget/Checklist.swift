@@ -313,10 +313,18 @@ struct SnapshotItem: TimelineEntry {
     let slot: Int
     let value: AnswerEntry?
     let failed: Bool
+    var published = false
 
     static func key(_ slot: Int) -> String { "origami.snapshot.\(slot)" }
 
     static func load(_ slot: Int) -> Self {
+        do {
+            if let value = try SnapshotFiles.read(slot, in: SnapshotFiles.folder()) {
+                return Self(slot: slot, value: value, failed: false, published: true)
+            }
+        } catch {
+            NSLog("Origami: cannot read published widget %@", error.localizedDescription)
+        }
         let key = key(slot)
         let defaults = UserDefaults.standard
         let failed = defaults.bool(forKey: key + ".failed")
@@ -335,7 +343,7 @@ struct SnapshotProvider: AppIntentTimelineProvider {
         context.isPreview ? placeholder(in: context) : .load(configuration.slot)
     }
     func timeline(for configuration: SnapshotConfiguration, in context: Context) async -> Timeline<SnapshotItem> {
-        Timeline(entries: [.load(configuration.slot)], policy: .never)
+        Timeline(entries: [.load(configuration.slot)], policy: .after(Date().addingTimeInterval(1800)))
     }
 }
 
@@ -351,12 +359,16 @@ struct SnapshotWidget: Widget {
                         Text(value.date, style: .time).foregroundStyle(.secondary)
                     } else { Text("Snapshot") }
                     Spacer(minLength: 2)
-                    if item.value != nil {
+                    if item.published {
+                        Image(systemName: "link").accessibilityLabel("Managed in Origami")
+                    } else if item.value != nil {
                         Button(intent: UpdateSnapshot(item.slot, clear: true)) { Image(systemName: "xmark.circle") }
                             .accessibilityLabel("Clear snapshot")
                     }
-                    Button(intent: UpdateSnapshot(item.slot)) { Image(systemName: "square.and.arrow.down") }
-                        .accessibilityLabel("Import copied snapshot")
+                    if !item.published {
+                        Button(intent: UpdateSnapshot(item.slot)) { Image(systemName: "square.and.arrow.down") }
+                            .accessibilityLabel("Import copied snapshot")
+                    }
                 }.font(.caption).buttonStyle(.plain)
                 if let value = item.value {
                     AnswerWidgetView(value)

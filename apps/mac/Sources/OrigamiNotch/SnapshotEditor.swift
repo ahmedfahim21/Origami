@@ -10,6 +10,14 @@ struct SnapshotEditor: View {
     @State private var secondary: String?
     @State private var entry: AnswerEntry?
     @State private var copied = false
+    @State private var slot = 1
+    @State private var published: String?
+    @ObservedObject private var updates = LiveUpdates.shared
+
+    private var link: WidgetLink? {
+        guard let live = document.card.live, let row, live.itemIds.indices.contains(row), let entry else { return nil }
+        return WidgetLink(appId: live.appId, rowId: live.itemIds[row], title: entry.title, primary: primary, secondary: secondary)
+    }
     @State private var errorText: String?
 
     init(document: CardDocument) {
@@ -20,7 +28,7 @@ struct SnapshotEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Desktop snapshot").font(.title2)
             if let entry {
                 HStack(spacing: 16) {
@@ -56,10 +64,21 @@ struct SnapshotEditor: View {
             }
             Spacer(minLength: 0)
             if let errorText { Text(errorText).foregroundStyle(.red) }
-            Text(copied ? "Click the import arrow on Origami Snapshot to update it. The small widget shows the first value." :
-                 "Right-click the desktop → Edit Widgets → Origami Snapshot. Copy here, then click Import on the widget.")
+            Text(published ?? (copied ? "Click Import on a free Origami Snapshot widget." :
+                 "Add Origami Snapshot in Edit Widgets. Choose its slot below. " +
+                 (link == nil ? "Publishing replaces the slot with the preview." : "Linking follows the saved row. Choose Updates for automatic source refresh.")))
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
+                Picker("Slot", selection: $slot) {
+                    ForEach(1...4, id: \.self) { Text(String($0)).tag($0) }
+                }.fixedSize().onChange(of: slot) { published = nil }
+                Button("Clear") {
+                    do {
+                        try updates.publish(nil, slot: slot, link: nil)
+                        published = "Slot \(slot) is disconnected. Any earlier imported snapshot is visible again."
+                    } catch { errorText = error.localizedDescription }
+                }.help("Remove this slot’s published values")
+                Spacer()
                 Button("Save Widget.json…") {
                     do {
                         if let entry { try save(.json, "Widget.json") { try MetricTransfer.encode(entry).write(to: $0, options: .atomic) } }
@@ -75,6 +94,14 @@ struct SnapshotEditor: View {
                     } catch { errorText = error.localizedDescription }
                 } label: {
                     Label(copied ? "Copied" : "Copy Snapshot", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                Button(link == nil ? "Publish" : "Link widget") {
+                    do {
+                        guard let entry else { return }
+                        try updates.publish(entry, slot: slot, link: link)
+                        errorText = nil
+                        published = "Slot \(slot) updated. In Edit Widget, choose slot \(slot)." + (link == nil ? "" : " Changes to this saved row follow automatically.")
+                    } catch { errorText = error.localizedDescription }
                 }.buttonStyle(.borderedProminent)
             }.disabled(entry == nil)
         }
@@ -107,6 +134,7 @@ struct SnapshotEditor: View {
 
     private func update() {
         copied = false
+        published = nil
         errorText = nil
         entry = nil
         do {
