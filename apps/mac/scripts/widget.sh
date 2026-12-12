@@ -6,16 +6,30 @@ IDENTITY="$2"
 EXT="$APP/Contents/PlugIns/OrigamiChecklist.appex"
 # Xcode supplies the XPC extension entry point and the widget's App Intents metadata.
 mkdir -p "$APP/Contents/PlugIns"
+# Reuse the exact WidgetKit product built by SwiftPM for the app. Keep the
+# executable, renderer and parser out of the sandboxed extension.
+release="$PWD/.build/release"
+modules="$release"
+objects=("$release/OpenUIAppleWidgets.o")
+if [[ -d "$release/Modules" ]]; then
+    modules="$release/Modules"
+    objects=("$release"/OpenUIAppleWidgets.build/*.swift.o)
+fi
+test -e "${objects[0]}"
+printf '%s\n' "${objects[@]}" > build/widget-objects.txt
 xcodebuild -quiet -project Widget/OrigamiWidgets.xcodeproj -target OrigamiChecklist \
     -configuration Release ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO \
+    SWIFT_INCLUDE_PATHS="\"$modules\"" OTHER_LDFLAGS="-Xlinker -filelist -Xlinker \"$PWD/build/widget-objects.txt\"" \
     SYMROOT="$PWD/build/widget-products" OBJROOT="$PWD/build/widget-objects" build
 ditto build/widget-products/Release/OrigamiChecklist.appex "$EXT"
 plutil -replace CFBundleShortVersionString -string "$ORIGAMI_VERSION" "$EXT/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$ORIGAMI_BUILD" "$EXT/Contents/Info.plist"
-test -s "$EXT/Contents/Resources/Metadata.appintents/extract.actionsdata"
+for intent in ChecklistConfiguration FocusConfiguration SnapshotConfiguration UpdateSnapshot; do
+    grep -aq "$intent" "$EXT/Contents/Resources/Metadata.appintents/extract.actionsdata"
+done
 # A plain executable exits during gallery descriptor discovery on macOS 26.
 nm "$EXT/Contents/MacOS/OrigamiChecklist" | grep ' _NSExtensionMain$' >/dev/null
-for art in study work fitness; do
+for art in study work; do
     sips -s format jpeg -s formatOptions 86 -Z 540 "../web/public/art/$art.webp" --out "$EXT/Contents/Resources/$art.jpg" >/dev/null
 done
 target="$(uname -m)-apple-macosx14.4"
@@ -23,10 +37,6 @@ SDK="$(xcrun --sdk macosx --show-sdk-path)"
 toolchain="$(dirname "$(dirname "$(dirname "$(xcrun -f swiftc)")")")"
 version="$(xcodebuild -version | awk '/Build version/{print $3}')"
 echo '["AppIntent","AppShortcutsProvider","WidgetConfigurationIntent"]' > build/intent-protocols.json
-# The standalone metadata pass needs the same imported modules as the host.
-# Swift Build puts them next to the binary, classic SwiftPM in Modules/.
-modules="$PWD/.build/release"
-if [[ -d "$modules/Modules" ]]; then modules="$modules/Modules"; fi
 flags=(-target "$target" -sdk "$SDK" -swift-version 5 -whole-module-optimization -I "$modules"
        -Xfrontend -const-gather-protocols-file -Xfrontend build/intent-protocols.json)
 # Emit the same metadata for Shortcuts that Xcode places in a target's Resources.
@@ -44,4 +54,5 @@ extract_metadata() {
     test -s "$dest/Contents/Resources/Metadata.appintents/extract.actionsdata"
 }
 extract_metadata OrigamiNotch "$APP" Sources/OrigamiNotch/*.swift
+grep -aq ExportOrigamiPDFIntent "$APP/Contents/Resources/Metadata.appintents/extract.actionsdata"
 codesign --force --sign "$IDENTITY" --entitlements Widget/Widget.entitlements "$EXT"

@@ -2,6 +2,7 @@ import AppIntents
 import SwiftUI
 import AppKit
 import WidgetKit
+import OpenUIAppleWidgets
 
 struct ChecklistConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Origami Checklist"
@@ -267,5 +268,107 @@ struct FocusWidget: Widget {
     var body: some Widget {
         OrigamiWidget()
         FocusWidget()
+        SnapshotWidget()
+    }
+}
+
+struct SnapshotConfiguration: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Origami Snapshot"
+    static var description = IntentDescription("Choose a different slot for each independent snapshot.")
+    @Parameter(title: "Slot", default: 1, inclusiveRange: (1, 4)) var slot: Int
+}
+
+struct UpdateSnapshot: AppIntent {
+    static var title: LocalizedStringResource = "Update Origami Snapshot"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "Slot") var slot: Int
+    @Parameter(title: "Clear") var clear: Bool
+
+    init() {}
+    init(_ slot: Int, clear: Bool = false) { self.slot = slot; self.clear = clear }
+
+    @MainActor func perform() async throws -> some IntentResult {
+        let defaults = UserDefaults.standard
+        let key = SnapshotItem.key(slot)
+        if clear {
+            defaults.removeObject(forKey: key)
+        } else {
+            do {
+                let entry = try MetricTransfer.decode(NSPasteboard.general.data(forType: .init(MetricTransfer.pasteboardType)))
+                defaults.set(try MetricTransfer.encode(entry), forKey: key)
+            } catch {
+                defaults.set(true, forKey: key + ".failed")
+                WidgetCenter.shared.reloadTimelines(ofKind: SnapshotWidget.kind)
+                throw MetricTransfer.Invalid()
+            }
+        }
+        defaults.removeObject(forKey: key + ".failed")
+        WidgetCenter.shared.reloadTimelines(ofKind: SnapshotWidget.kind)
+        return .result()
+    }
+}
+
+struct SnapshotItem: TimelineEntry {
+    let date = Date()
+    let slot: Int
+    let value: AnswerEntry?
+    let failed: Bool
+
+    static func key(_ slot: Int) -> String { "origami.snapshot.\(slot)" }
+
+    static func load(_ slot: Int) -> Self {
+        let key = key(slot)
+        let defaults = UserDefaults.standard
+        let failed = defaults.bool(forKey: key + ".failed")
+        guard let data = defaults.data(forKey: key) else { return Self(slot: slot, value: nil, failed: failed) }
+        do { return Self(slot: slot, value: try MetricTransfer.decode(data), failed: failed) }
+        catch { return Self(slot: slot, value: nil, failed: true) }
+    }
+}
+
+struct SnapshotProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> SnapshotItem {
+        SnapshotItem(slot: 1, value: AnswerEntry(date: .now, title: "Indiranagar",
+            primary: .init(label: "Rent", value: "₹32,000"), secondary: .init(label: "Metro", value: "6 min")), failed: false)
+    }
+    func snapshot(for configuration: SnapshotConfiguration, in context: Context) async -> SnapshotItem {
+        context.isPreview ? placeholder(in: context) : .load(configuration.slot)
+    }
+    func timeline(for configuration: SnapshotConfiguration, in context: Context) async -> Timeline<SnapshotItem> {
+        Timeline(entries: [.load(configuration.slot)], policy: .never)
+    }
+}
+
+struct SnapshotWidget: Widget {
+    static let kind = "OrigamiSnapshot"
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: Self.kind, intent: SnapshotConfiguration.self, provider: SnapshotProvider()) { item in
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    if item.failed {
+                        Text("Copy again").lineLimit(1)
+                    } else if let value = item.value {
+                        Text(value.date, style: .time).foregroundStyle(.secondary)
+                    } else { Text("Snapshot") }
+                    Spacer(minLength: 2)
+                    if item.value != nil {
+                        Button(intent: UpdateSnapshot(item.slot, clear: true)) { Image(systemName: "xmark.circle") }
+                            .accessibilityLabel("Clear snapshot")
+                    }
+                    Button(intent: UpdateSnapshot(item.slot)) { Image(systemName: "square.and.arrow.down") }
+                        .accessibilityLabel("Import copied snapshot")
+                }.font(.caption).buttonStyle(.plain)
+                if let value = item.value {
+                    AnswerWidgetView(value)
+                } else {
+                    Text("Choose Copy Snapshot in Origami.").font(.caption).foregroundStyle(.secondary)
+                    Button(intent: UpdateSnapshot(item.slot)) { Text("Import") }.font(.caption)
+                }
+            }
+            .containerBackground(for: .widget) { SnapshotBackground() }
+        }
+        .configurationDisplayName("Origami Snapshot")
+        .description("Import selected values. Choose a separate slot in Edit Widget for each snapshot.")
+        .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
