@@ -68,6 +68,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     private let reader = ScreenReader()
     private let picker = RegionPicker()
     private let signIn = SignIn()
+    private let recorder = Recorder()
     private var watching: AnyCancellable?
     private var clickAway: Any?
     private var lastPhase: NotchModel.Phase = .asking
@@ -95,7 +96,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         shape = NotchShape(host: host, page: webView)
         shape.top = geometry.notch.height + NotchLayout.header
         panel.contentView = shape
-        panel.onCancel = { [weak self] in self?.close(byKeyboard: true) }
+        panel.onCancel = { [weak self] in self?.close(byKeyboard: true, why: "Esc") }
 
         model.callPage = { [weak self] js, args in self?.callPage(js, args) }
         watching = model.objectWillChange.sink { [weak self] _ in
@@ -110,8 +111,8 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     private func root() -> NotchRoot {
         NotchRoot(model: model, notchHeight: geometry.notch.height, openSize: geometry.open.size, actions: NotchActions(
-            close: { [weak self] in self?.close() },
-            closeByKey: { [weak self] in self?.close(byKeyboard: true) },
+            close: { [weak self] in self?.close(why: "close button") },
+            closeByKey: { [weak self] in self?.close(byKeyboard: true, why: "key") },
             selectOnScreen: { [weak self] in self?.selectOnScreen() },
             signIn: { [weak self] in self?.startSignIn() },
             reload: { [weak self] in self?.reload() }
@@ -162,12 +163,13 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     /// The shortcut: opens or closes at once, with no animation to wait for.
     func toggle() {
-        isOpen ? close(byKeyboard: true) : open(byKeyboard: true)
+        isOpen ? close(byKeyboard: true, why: "shortcut") : open(byKeyboard: true)
     }
 
     /// Opens from the notch. Reads the screen again unless an app is being made or shown.
     func open(reading: Bool = true, byKeyboard: Bool = false) {
         guard !isOpen else { return }
+        log("Origami: opening (\(byKeyboard ? "keyboard" : "animated"))")
         isOpen = true
         if reading && model.phase == .asking && model.account == .signedIn {
             readScreen(front: NSWorkspace.shared.frontmostApplication)
@@ -190,14 +192,15 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         clickAway = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, !self.picking else { return }
-                self.close()
+                self.close(why: "clicked in another app")
             }
         }
     }
 
     /// Closes back into the notch, the way it came out.
-    func close(byKeyboard: Bool = false) {
+    func close(byKeyboard: Bool = false, why: String = "closed") {
         guard isOpen else { return }
+        log("Origami: closing (\(why))")
         isOpen = false
         stopWatchingClicks()
         let style = Motion.style(byKeyboard: byKeyboard, reduceMotion: Motion.reduceMotion)
@@ -226,6 +229,50 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     private func readScreen(front: NSRunningApplication?) {
         model.startReading()
         reader.read(front: front) { [weak self] ctx in self?.model.screenRead(ctx) }
+    }
+
+    // MARK: Talking
+
+    /// Hold ⌃⌥ to talk, let go to make it: the panel opens at once (it was asked for from the
+    /// keyboard), the words fill the ask as they're heard, and letting go makes the app.
+    func talk(_ action: TalkTrigger.Action) {
+        switch action {
+        case .none:
+            return
+        case .start:
+            if !isOpen { open(byKeyboard: true) }
+            guard model.account == .signedIn, model.phase != .working else { return }
+            model.listening()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let problem = await Recorder.permitted() {
+                    model.talkFailed(problem.description)
+                    return
+                }
+                // Let go before the permission answer came back: nothing to record.
+                guard model.talk == .listening else { return }
+                recorder.onLevel = { [weak self] in self?.model.heardLevel($0) }
+                recorder.onFull = { [weak self] in self?.talk(.stop) }
+                do {
+                    try recorder.start()
+                } catch {
+                    log("Origami: couldn't start the microphone: \(error)")
+                    model.talkFailed(String(describing: error))
+                }
+            }
+        case .stop:
+            guard model.talk == .listening else { return }
+            guard let clip = recorder.finish() else {
+                model.talkFailed("Didn't catch anything. Hold \(Config.talkLabel) while you say it.")
+                return
+            }
+            log("Origami: sending \(clip.count) bytes of speech to be heard")
+            model.hearing(clip)
+        case .cancel:
+            guard model.talk == .listening else { return }
+            recorder.cancel()
+            model.talkFailed("Stopped listening: another key was pressed.")
+        }
     }
 
     // MARK: Selecting on screen

@@ -178,7 +178,9 @@ private struct AskView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                TextField("What should I make from this?", text: $model.goal)
+                if model.talk == .listening { LevelMeter(level: model.level).transition(.opacity) }
+                if model.talk == .hearing { Ori(mood: .reading, size: 16).transition(.opacity) }
+                TextField(model.talk == .listening ? "Listening…" : model.talk == .hearing ? "Hearing you…" : "What should I make from this?  Or hold \(Config.talkLabel) and say it", text: $model.goal)
                     .textFieldStyle(.plain)
                     .font(.system(size: 15))
                     .focused($focused)
@@ -204,6 +206,10 @@ private struct AskView: View {
                 Chips(model: model, selectOnScreen: selectOnScreen)
                     .transition(.opacity)
             }
+            if let problem = model.talkProblem {
+                Label(problem, systemImage: "mic.slash").font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(model.problems, id: \.self) { problem in
                 Label(problem, systemImage: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76))
                     .fixedSize(horizontal: false, vertical: true)
@@ -211,6 +217,7 @@ private struct AskView: View {
         }
         .padding(.horizontal, 14).padding(.bottom, 14)
         .animation(Motion.contentIn, value: model.readingScreen)
+        .animation(Motion.contentIn, value: model.talk)
         .onAppear { focused = true }
     }
 }
@@ -407,3 +414,25 @@ struct Flow: Layout {
         return rows
     }
 }
+
+/// Five bars that follow the microphone while you talk. Height only through scale, so it stays
+/// on the GPU; each bar answers a little later than the last, like a voice, not a block.
+private struct LevelMeter: View {
+    let level: Float
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let shape: [CGFloat] = [0.55, 0.85, 1, 0.8, 0.5]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Self.shape.indices, id: \.self) { i in
+                Capsule().fill(.white)
+                    .frame(width: 2.5, height: 16)
+                    .scaleEffect(y: reduceMotion ? 0.6 : max(0.18, CGFloat(level) * Self.shape[i]), anchor: .center)
+                    .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.12).delay(Double(i) * 0.015), value: level)
+            }
+        }
+        .frame(width: 22, height: 16)
+        .accessibilityLabel("Listening")
+    }
+}
+

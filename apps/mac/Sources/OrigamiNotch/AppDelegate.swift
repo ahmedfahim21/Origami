@@ -8,11 +8,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hotKeys: [HotKey] = []
     private var hotKeyProblems: [String] = []
     private var statusItem: NSStatusItem!
+    private var talkKeys: TalkKeys!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         notch = NotchController()
-        register(kVK_Space, Config.shortcutLabel) { [weak self] in self?.notch.toggle() }
-        register(kVK_ANSI_X, Config.selectShortcutLabel) { [weak self] in self?.notch.selectOnScreen() }
+        talkKeys = TalkKeys { [weak self] in self?.notch.talk($0) }
+        // A shortcut starts with the same two keys as talking: it wins, and the hold isn't talk.
+        register(kVK_Space, Config.shortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.toggle() }
+        register(kVK_ANSI_X, Config.selectShortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.selectOnScreen() }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Origami")
@@ -23,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // For checking without the shortcut: `--open` opens the panel at launch and logs what it shows;
         // `--make "what"` then makes an app from what's used by default and logs it until it's done.
         let args = CommandLine.arguments
-        if args.contains("--open") || args.contains("--make") {
+        if args.contains("--open") || args.contains("--make") || args.contains("--hear") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.notch.open() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.notch.logState() }
         }
@@ -33,6 +36,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let self else { return }
                 self.notch.model.goal = goal
                 self.notch.model.make()
+                self.notch.logState()
+            }
+        }
+
+        // `--hear clip.wav` sends a recording as if it had been said while holding ⌃⌥.
+        if let i = args.firstIndex(of: "--hear"), i + 1 < args.count {
+            let path = args[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                guard let self else { return }
+                guard let clip = FileManager.default.contents(atPath: path) else {
+                    log("Origami: --hear couldn't read \(path)")
+                    return
+                }
+                self.notch.model.hearing(clip)
                 self.notch.logState()
             }
         }
@@ -57,6 +74,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         add(menu, notch.isOpen ? "Close Origami" : "Open Origami  \(Config.shortcutLabel)", #selector(toggle))
         add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select))
+        let talkHint = NSMenuItem(title: "Talk: hold \(Config.talkLabel), let go to make", action: nil, keyEquivalent: "")
+        talkHint.isEnabled = false
+        menu.addItem(talkHint)
         for problem in hotKeyProblems {
             let item = NSMenuItem(title: problem, action: nil, keyEquivalent: "")
             item.isEnabled = false

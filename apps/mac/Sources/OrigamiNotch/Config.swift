@@ -12,6 +12,8 @@ enum Config {
     static let shortcutLabel = "⌃⌥Space"
     /// Drag over anything on screen to use it: Control-Option-X.
     static let selectShortcutLabel = "⌃⌥X"
+    /// Hold Control and Option alone to talk.
+    static let talkLabel = "⌃⌥"
 }
 
 /// Logs to the system log and to stderr (NSLog alone doesn't reach stderr on recent macOS).

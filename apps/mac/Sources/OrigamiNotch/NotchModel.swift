@@ -81,6 +81,15 @@ final class NotchModel: ObservableObject {
     /// A problem while an app is showing (a change that failed), shown without hiding the app.
     @Published private(set) var notice: String?
 
+    /// Hold ⌃⌥ to talk: listening while held; what's heard goes into the ask (or the change).
+    enum Talk: Equatable { case idle, listening, hearing }
+    @Published private(set) var talk: Talk = .idle
+    /// The microphone's loudness, 0 to 1, for the meter.
+    @Published private(set) var level: Float = 0
+    @Published private(set) var talkProblem: String?
+    /// Let go while the screen was still being read: make once it's read.
+    private var makeWhenRead = false
+
     /// Wired by the controller.
     var callPage: (_ js: String, _ args: [String: Any]) -> Void = { _, _ in }
     var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
@@ -116,6 +125,10 @@ final class NotchModel: ObservableObject {
             next.append(Source(id: "b\(i)", app: t.app, kind: .tab(url: t.url, title: t.title), icon: Self.icon(t.bundle), included: focused && t.active && !frontRead && i == 0 && ctx.selection == nil))
         }
         sources = next
+        if makeWhenRead {
+            makeWhenRead = false
+            make()
+        }
     }
 
     func add(shot: Shot) {
@@ -133,6 +146,45 @@ final class NotchModel: ObservableObject {
     func remove(_ id: String) {
         guard phase != .working else { return }
         sources.removeAll { $0.id == id }
+    }
+
+    // MARK: Talking
+
+    func listening() {
+        talk = .listening
+        talkProblem = nil
+    }
+
+    /// Let go: Sarvam turns the clip into words through the page, which answers "heard".
+    func hearing(_ wav: Data) {
+        talk = .hearing
+        level = 0
+        callPage("window.origami.transcribe(wav)", ["wav": wav.base64EncodedString()])
+    }
+
+    func heardLevel(_ value: Float) { level = value }
+
+    func talkFailed(_ message: String) {
+        talk = .idle
+        level = 0
+        talkProblem = message
+    }
+
+    /// Let go: make the app from what was said, or change the one on show.
+    func spoke(_ words: String) {
+        talk = .idle
+        level = 0
+        guard !words.isEmpty else { return }
+        switch phase {
+        case .showing:
+            change = words
+            sendChange()
+        case .working:
+            return
+        case .asking, .failed:
+            goal = words
+            if readingScreen { makeWhenRead = true } else { make() }
+        }
     }
 
     // MARK: Making
@@ -163,6 +215,7 @@ final class NotchModel: ObservableObject {
         appId = nil
         suggestions = []
         notice = nil
+        makeWhenRead = false
         goal = ""
         change = ""
     }
@@ -228,6 +281,12 @@ final class NotchModel: ObservableObject {
                 phase = .failed(message)
                 stage = nil
             }
+        case "heard":
+            log("Origami: heard “\((body["text"] as? String ?? "").prefix(80))”")
+            let words = (body["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if words.isEmpty { talkFailed("Didn't catch any words. Try again a little closer to the microphone.") } else { spoke(words) }
+        case "heardFailed":
+            talkFailed(body["message"] as? String ?? "Couldn't hear that.")
         case "open":
             guard let raw = body["url"] as? String, let url = URL(string: raw), ["http", "https"].contains(url.scheme) else {
                 log("Origami: refused to open \(body["url"] ?? "nothing")")
@@ -236,7 +295,10 @@ final class NotchModel: ObservableObject {
             openURL(url)
         case "focus":
             guard let app = body["app"] as? String else { return }
-            WindowFocus.bring(app: app, title: body["title"] as? String)
+            let needles = [body["value"] as? String, body["quote"] as? String].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
+            Pointing.point(app: app, title: body["title"] as? String, needles: needles, flavor: ideaTitle.map(Flavor.of)) { [weak self] why in
+                self?.notice = why
+            }
         default:
             log("Origami: unknown message from the page: \(type)")
         }
