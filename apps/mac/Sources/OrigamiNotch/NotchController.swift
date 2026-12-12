@@ -318,6 +318,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     func close(byKeyboard: Bool = false, why: String = "closed") {
         guard isOpen else { return }
         log("Origami: closing (\(why))")
+        if why == "clicked in another app" || why == "shortcut" || why == "menu" { model.rememberDraft() }
         isOpen = false
         fileRead?.cancel()
         fileRead = nil
@@ -544,6 +545,11 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         guard let body = message.body as? [String: Any] else {
             log("Origami: the page sent something unexpected: \(message.body)")
             return
+        }
+        if body["type"] as? String == "ready", let current = LiveUpdates.shared.owner,
+           let incoming = body["userId"] as? String, incoming != current {
+            model.handle(["type": "signedOut"])
+            queued.removeAll()
         }
         let wasSignedIn = model.account == .signedIn
         model.handle(body)

@@ -12,6 +12,8 @@ struct SnapshotEditor: View {
     @State private var copied = false
     @State private var slot = 1
     @State private var published: String?
+    @State private var occupant: String?
+    @State private var replacing = false
     @ObservedObject private var updates = LiveUpdates.shared
 
     private var link: WidgetLink? {
@@ -22,14 +24,16 @@ struct SnapshotEditor: View {
 
     init(document: CardDocument) {
         self.document = document
-        if document.card.kind == .decide {
-            _row = State(initialValue: document.reviewedIndices.first { !document.card.rows[$0].widgetValues.isEmpty })
-        }
+        _row = State(initialValue: document.suggestedMetricRow)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Desktop snapshot").font(.title2)
+            HStack {
+                Text("Desktop snapshot").font(.title2)
+                Spacer()
+                Text(document.widgetAdvice).font(.callout).foregroundStyle(.secondary)
+            }
             if let entry {
                 HStack(spacing: 16) {
                     preview(entry, family: .systemSmall)
@@ -71,38 +75,49 @@ struct SnapshotEditor: View {
             HStack {
                 Picker("Slot", selection: $slot) {
                     ForEach(1...4, id: \.self) { Text(String($0)).tag($0) }
-                }.fixedSize().onChange(of: slot) { published = nil }
-                Button("Clear") {
+                }.fixedSize().onChange(of: slot, initial: true) {
+                    published = nil
+                    occupant = nil
                     do {
-                        try updates.publish(nil, slot: slot, link: nil)
-                        published = "Slot \(slot) is disconnected. Any earlier imported snapshot is visible again."
+                        occupant = try SnapshotFiles.read(slot, in: SnapshotFiles.folder())?.title ?? updates.settings.widgets[slot]?.title
                     } catch { errorText = error.localizedDescription }
-                }.help("Remove this slot’s published values")
-                Spacer()
-                Button("Save Widget.json…") {
-                    do {
-                        if let entry { try save(.json, "Widget.json") { try MetricTransfer.encode(entry).write(to: $0, options: .atomic) } }
-                    } catch { errorText = error.localizedDescription }
-                }.help("Save the displayed values for the OpenUIApple watchOS sample")
-                Spacer()
-                Button {
-                    do {
-                        guard let entry else { return }
-                        try MetricTransfer.copy(entry)
-                        errorText = nil
-                        copied = true
-                    } catch { errorText = error.localizedDescription }
-                } label: {
-                    Label(copied ? "Copied" : "Copy Snapshot", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
+                if let title = occupant {
+                    Text(title).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    Button("Clear") {
+                        do {
+                            try updates.publish(nil, slot: slot, link: nil)
+                            occupant = nil
+                            errorText = nil
+                            published = "Slot \(slot) disconnected. Any earlier imported snapshot is visible again."
+                        } catch { errorText = error.localizedDescription }
+                    }.help("Remove this slot’s published values")
+                }
+                Spacer()
+                Menu("More") {
+                    Button("Save Widget.json…") {
+                        do {
+                            if let entry { try save(.json, "Widget.json") { try MetricTransfer.encode(entry).write(to: $0, options: .atomic) } }
+                        } catch { errorText = error.localizedDescription }
+                    }.help("Save the displayed values for the OpenUIApple watchOS sample")
+                    Button {
+                        do {
+                            guard let entry else { return }
+                            try MetricTransfer.copy(entry)
+                            errorText = nil
+                            copied = true
+                        } catch { errorText = error.localizedDescription }
+                    } label: {
+                        Label(copied ? "Copied" : "Copy Snapshot", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    }
+                }.fixedSize()
                 Button(link == nil ? "Publish" : "Link widget") {
-                    do {
-                        guard let entry else { return }
-                        try updates.publish(entry, slot: slot, link: link)
-                        errorText = nil
-                        published = "Slot \(slot) updated. In Edit Widget, choose slot \(slot)." + (link == nil ? "" : " Changes to this saved row follow automatically.")
-                    } catch { errorText = error.localizedDescription }
+                    if occupant != nil { replacing = true } else { publish() }
                 }.buttonStyle(.borderedProminent)
+                    .confirmationDialog("Replace \(occupant ?? "snapshot") in slot \(slot)?", isPresented: $replacing, titleVisibility: .visible) {
+                        Button("Replace", role: .destructive) { publish() }
+                        Button("Cancel", role: .cancel) {}
+                    }
             }.disabled(entry == nil)
         }
         .onChange(of: row, initial: true) {
@@ -111,8 +126,9 @@ struct SnapshotEditor: View {
             do {
                 let choice = try document.snapshot(row: row)
                 snapshot = choice
-                primary = choice.labels.first ?? ""
-                secondary = choice.labels.dropFirst().first
+                let labels = document.preferredLabels(choice.labels)
+                primary = labels.first ?? ""
+                secondary = labels.dropFirst().first
                 update()
             } catch { errorText = error.localizedDescription }
         }
@@ -121,6 +137,16 @@ struct SnapshotEditor: View {
             update()
         }
         .onChange(of: secondary) { update() }
+    }
+
+    private func publish() {
+        guard let entry else { return }
+        do {
+            try updates.publish(entry, slot: slot, link: link)
+            occupant = entry.title
+            errorText = nil
+            published = "Slot \(slot) updated. In Edit Widget, choose slot \(slot)." + (link == nil ? "" : " Changes to this saved row follow automatically.")
+        } catch { errorText = error.localizedDescription }
     }
 
     private func preview(_ entry: AnswerEntry, family: WidgetFamily) -> some View {

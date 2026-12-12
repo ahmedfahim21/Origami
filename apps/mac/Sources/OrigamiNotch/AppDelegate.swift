@@ -171,10 +171,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Rebuilt each time it opens, so it only offers what works right now.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        if !notch.isOpen && notch.model.hasDraft && notch.model.phase == .asking && !notch.model.readingScreen && !notch.model.adding && notch.model.question == nil {
+            add(menu, "Continue draft", #selector(continueDraft))
+            add(menu, "Discard draft", #selector(discardDraft))
+        }
         if let hint, canSuggest { add(menu, "\(hint.action.label) · Review \(hint.titles.count) sources…", #selector(useHint)) }
         if !notch.isOpen && notch.model.account == .signedIn && notch.model.phase == .asking && !notch.model.readingScreen {
             for recent in notch.model.recent.prefix(3) {
-                add(menu, "Resume " + String(recent.title.prefix(46)), #selector(resumeRecent(_:)))
+                add(menu, (recent.pending ? "Finish in browser · " : "Resume ") + String(recent.title.prefix(46)), #selector(resumeRecent(_:)))
                 menu.items.last?.representedObject = recent.id
             }
         }
@@ -204,6 +208,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, "Suggest from Open Titles", #selector(toggleHints))
         menu.items.last?.state = suggestEnabled ? .on : .off
         menu.items.last?.toolTip = "Periodically match visible app window and browser tab titles locally. Review before sending."
+        let updates = LiveUpdates.shared
+        for appId in updates.settings.apps.sorted() {
+            let name = notch.model.recent.first { $0.id == appId }?.title ??
+                updates.settings.widgets.values.first(where: { $0.appId == appId })?.title ??
+                updates.settings.watches[appId]?.first?.title ?? "Linked app"
+            let item = NSMenuItem(title: "Updates · " + String(name.prefix(36)), action: nil, keyEquivalent: "")
+            let choices = NSMenu()
+            // No delegate on these child menus. Only the top-level menu is rebuilt.
+            choices.addItem(withTitle: updates.status[appId] ?? "Waiting for first check", action: nil, keyEquivalent: "")
+            if !updates.working.contains(appId) {
+                add(choices, "Check now", #selector(checkNow(_:)))
+                choices.items.last?.representedObject = appId
+            }
+            add(choices, "Stop updates and unlink", #selector(stopUpdates(_:)))
+            choices.items.last?.representedObject = appId
+            item.submenu = choices
+            menu.addItem(item)
+        }
         add(menu, "Check Permissions…", #selector(checkPermissions))
         if !AXIsProcessTrusted() || !CGPreflightScreenCaptureAccess() {
             add(menu, "Show Origami in Finder", #selector(revealApp))
@@ -219,6 +241,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.target = self
         menu.addItem(item)
     }
+
+    @objc private func checkNow(_ item: NSMenuItem) {
+        if let id = item.representedObject as? String { LiveUpdates.shared.refresh(id, force: true) }
+    }
+    @objc private func stopUpdates(_ item: NSMenuItem) {
+        if let id = item.representedObject as? String { LiveUpdates.shared.stop(id) }
+    }
+
+    @objc private func continueDraft() {
+        notch.model.continueDraft()
+        notch.open(reading: false)
+    }
+    @objc private func discardDraft() { notch.model.discardDraft() }
 
     @objc private func resumeRecent(_ sender: NSMenuItem) {
         guard let item = notch.model.recent.first(where: { $0.id == sender.representedObject as? String }) else { return }

@@ -7,6 +7,7 @@ import type { ChatRequest } from "../sarvam/client";
 import { MODELS } from "../sarvam/models";
 import type { AppData, Idea, TabDoc } from "../types";
 import { addTab, buildAppData, type FoundItem, nextTabId, refreshTab, withPictures } from "./appData";
+import { sourceIssues, taskProfile } from "./context";
 import { type Deps, extractItems } from "./pipeline";
 import { ideasSchema, parseIdeas, toJsonSchema, toKey } from "./schemas";
 
@@ -123,7 +124,7 @@ describe("buildAppData with the same thing on two pages", () => {
       { tabId: "t2", name: "Google Pixel 10 Pro", facts: { weight: ram("207 g", "t2.1") } },
     ]);
     const { data: next, missing } = refreshTab(built, "t2", [{ tabId: "t2", name: "Google Pixel 10 Pro", facts: { weight: ram("199 g", "t2.1"), price: ram("₹9", "t2.1") } }]);
-    expect(next.items[0]!.facts).toEqual({ price: ram("₹1", "t1.1"), weight: { ...ram("199 g", "t2.1"), was: "207 g" } });
+    expect(next.items[0]!.facts).toEqual({ price: { ...ram("₹1", "t1.1"), alternatives: [{ tabId: "t2", text: "₹9", quote: ram("₹9","t2.1").quote }] }, weight: { ...ram("199 g", "t2.1"), was: "207 g" } });
     expect(missing).toEqual([]);
   });
 });
@@ -229,4 +230,45 @@ it("requires a surface on the wire and preserves only usable OpenUI instructions
   }
   expect(parseIdeas({ ideas: [{ ...idea, surface: surface + "\ncall = Run()" }] })).toEqual([idea]);
   expect(parseIdeas({ ideas: [{ ...idea, surface: 'root = Workspace("compare", "unknown")' }] })).toEqual([idea]);
+});
+
+describe("source review", () => {
+  it("keeps two prices with evidence, then clears the conflict when the second agrees", () => {
+    const a = { tabId: "t1", name: "iPhone 16", facts: { price: fact("₹59,900", 59900, "t1.1") } };
+    const b = { tabId: "t2", name: "iPhone 16", facts: { price: fact("₹54,900", 54900, "t2.1") } };
+    const built = buildAppData(idea, tabs, [a,b]);
+    const expected = { ...a.facts.price, alternatives: [{ tabId: "t2", text: "₹54,900", quote: "₹54,900" }] };
+    expect(built.items).toEqual([{ ...a, id: "i1", facts: { price: expected } }]);
+    expect(sourceIssues(built)).toEqual(["iPhone 16 · Price differs across sources (₹59,900 / ₹54,900)"]);
+    const resolved = refreshTab(built, "t2", [{ ...b, facts: { price: fact("₹59,900",59900,"t2.1") } }]);
+    expect(resolved).toEqual({ data: { ...built, items: [{ ...a, id: "i1" }] }, missing: [] });
+    expect(built.items[0]!.facts.price).toEqual(expected);
+    expect(sourceIssues(resolved.data)).toEqual([]);
+  });
+
+  it("surfaces duplicate names, unsupported fields and stale prices independently", () => {
+    const copy = structuredClone(data);
+    copy.items[1] = { ...copy.items[1]!, name: "Air (t2.test)", facts: {} };
+    expect(sourceIssues(copy, "2026-12-12T00:00:00Z", Date.parse("2026-12-13T00:01:00Z"))).toEqual([
+      "Possible duplicate · Air (t2.test)", "1 value needs verification", "Prices were checked over a day ago. Recheck before deciding.",
+    ]);
+    expect(sourceIssues(data)).toEqual([]);
+  });
+
+  const scenarios: [Idea["kind"], string, string, string[]][] = [
+    ["learn","Recall","Focus",["Kannada from Notes","SQL flashcards","Chemistry quiz","Geography terms","Piano chords"]],
+    ["decide","Shortlist","Snapshot",["iPhone vs Samsung","IIT NIT BITS","Bengaluru flats","Jio vs Airtel","Credit card fees"]],
+    ["plan","Itinerary","Checklist",["Trip to Mysuru","Travel to Jaipur","Kerala itinerary","Pune route","Goa vacation"]],
+    ["plan","Study schedule","Focus",["Coding interview prep","Study graphs","JEE revision","NEET exam","Guitar practice"]],
+    ["plan","Ledger","Snapshot",["Group expenses","Split costs","Reimburse receipts","GST invoices","Unpaid bills"]],
+    ["plan","Action list","Checklist",["Sprint backlog","Grocery list","Release tasks","Meeting follow-ups","Moving house"]],
+  ];
+  for (const [kind, name, widget, titles] of scenarios) {
+    it.each(titles)("selects task controls and widget advice for %s", title => {
+      const profile = taskProfile({ ...data, idea: { ...idea, item: "item", title, kind } });
+      expect({ name: profile.name, widget: profile.widget }).toEqual({ name, widget });
+      expect(profile.guidance.length).toBeGreaterThan(40);
+      if (name === "Itinerary") expect(profile.guidance).toContain("Do not invent coordinates");
+    });
+  }
 });

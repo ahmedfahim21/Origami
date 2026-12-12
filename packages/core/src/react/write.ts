@@ -87,6 +87,10 @@ function checkDraft(code: string, allowed: Allowed, data: AppData) {
   for (const match of code.matchAll(/<Fact\b[^<>]*?\sfield\s*=\s*\{?\s*["']([\w-]+)["']/g)) {
     if (!keys.has(match[1]!)) unknown.add(match[1]!);
   }
+  if (data.idea.kind === "plan" && /\b(?:study|interview|schedule|revision|prep)\b/i.test(data.idea.title) &&
+      /\b(?:LiquidGauge|LiquidSlider|liquid-gauge|liquid-slider)\b/.test(code)) {
+    return { ok: false, errors: ["Pace is time, not volume. Use a horizontal Slider with hours and use WeekStrip for complete weeks."] };
+  }
   if (!unknown.size) return checked;
   return { ok: false, errors: ['Unknown Fact fields ' + [...unknown].join(", ") + '. Available keys are ' + [...keys].join(", ") + '.'] };
 }

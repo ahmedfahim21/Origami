@@ -28,7 +28,6 @@ struct LiveContext: Codable, Equatable {
     let appId: String
     let itemIds: [String]
     let sources: [Source]
-    var completed: [String]?
 }
 
 struct WidgetLink: Codable, Equatable {
@@ -68,13 +67,15 @@ struct WidgetLink: Codable, Equatable {
     @Published private(set) var problem: String?
     private(set) var owner: String?
     private var timer: Timer?
+    private var configured = false
     private var lastRead: [String: Date] = [:]
     private var session = UUID()
     var run: (([String: Any]) async throws -> Reply)?
     private let reader = ScreenReader()
 
     func setAccount(_ next: String?) {
-        guard next != owner || timer == nil else { return }
+        guard !configured || next != owner || problem != nil else { return }
+        configured = true
         timer?.invalidate()
         session = UUID()
         working.removeAll()
@@ -85,11 +86,11 @@ struct WidgetLink: Codable, Equatable {
         problem = nil
         do {
             let folder = try SnapshotFiles.folder()
-            for slot in UserDefaults.standard.array(forKey: "accountSnapshotSlots") as? [Int] ?? [] {
-                try SnapshotFiles.publish(nil, slot: slot, in: folder)
+            if let slots = UserDefaults.standard.array(forKey: "accountSnapshotSlots") as? [Int], !slots.isEmpty {
+                for slot in slots { try SnapshotFiles.publish(nil, slot: slot, in: folder) }
+                UserDefaults.standard.removeObject(forKey: "accountSnapshotSlots")
+                WidgetCenter.shared.reloadTimelines(ofKind: "OrigamiSnapshot")
             }
-            UserDefaults.standard.removeObject(forKey: "accountSnapshotSlots")
-            WidgetCenter.shared.reloadTimelines(ofKind: "OrigamiSnapshot")
             guard let next else { return }
             if let data = UserDefaults.standard.data(forKey: "updates." + next) {
                 settings = try JSONDecoder().decode(Settings.self, from: data)
@@ -171,15 +172,21 @@ struct WidgetLink: Codable, Equatable {
                 guard let card = reply.card, card.live?.appId == id, let warnings = reply.warnings else {
                     throw CardDocument.DocumentError(message: reply.error ?? "Invalid update response.")
                 }
-                for (slot, link) in old.widgets where link.appId == id && link == settings.widgets[slot] {
-                    let updated = try link.resolve(card)
-                    let previous = try SnapshotFiles.read(slot, in: SnapshotFiles.folder())
-                    if previous?.title != updated.title || previous?.primary != updated.primary || previous?.secondary != updated.secondary {
-                        try publish(updated, slot: slot, link: link)
+                var issues = warnings
+                for (slot, link) in old.widgets.sorted(by: { $0.key < $1.key }) where link.appId == id && link == settings.widgets[slot] {
+                    do {
+                        let updated = try link.resolve(card)
+                        let previous = try SnapshotFiles.read(slot, in: SnapshotFiles.folder())
+                        if previous?.title != updated.title || previous?.primary != updated.primary || previous?.secondary != updated.secondary {
+                            try publish(updated, slot: slot, link: link)
+                        }
+                    } catch {
+                        log("Origami: widget slot \(slot) refresh failed: \(error)")
+                        issues.append("Slot \(slot): \(error.localizedDescription)")
                     }
                 }
-                if !sources.isEmpty || settings.watches[id] == nil {
-                    status[id] = warnings.isEmpty ? "Checked " + Date.now.formatted(date: .omitted, time: .shortened) : warnings.joined(separator: " · ")
+                if !issues.isEmpty || !sources.isEmpty || settings.watches[id] == nil {
+                    status[id] = issues.isEmpty ? "Checked " + Date.now.formatted(date: .omitted, time: .shortened) : issues.joined(separator: " · ")
                 }
             } catch {
                 guard generation == session else { return }
@@ -197,7 +204,7 @@ struct UpdateEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Keep this app up to date").font(.title2)
-            Text("Every 15 minutes while Origami runs, send the selected pages or matching open window text for extraction. Changed content uses your allowance. Sharing pauses updates.")
+            Text("About every 15 minutes while Origami runs, send the selected pages or matching open window text for extraction. Changed content uses your allowance. Sharing pauses updates.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -224,7 +231,7 @@ struct UpdateEditor: View {
                     Button("Stop all updates") { updates.stop(live.appId); selected.removeAll() }
                 }
                 Spacer()
-                Button(selected.isEmpty ? "Stop reading sources" : "Save and refresh") {
+                Button(selected.isEmpty && updates.settings.watches[live.appId] != nil ? "Stop reading sources" : "Save and refresh") {
                     updates.watch(live.appId, live.sources.filter { selected.contains($0.id) }.compactMap { $0.approved() })
                 }.buttonStyle(.borderedProminent)
                     .disabled((selected.isEmpty && updates.settings.watches[live.appId] == nil) ||

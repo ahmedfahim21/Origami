@@ -89,7 +89,59 @@ final class NotchModel: ObservableObject {
     struct Recent: Identifiable {
         let id: String
         let title: String
+        var pending = false
     }
+
+    /// Keep one deliberate, unfinished draft in memory only. Never save the ambient scan.
+    private struct Draft {
+        let sources: [Source]
+        let goal: String
+        let widget: WidgetDraft?
+        let deadline: Date
+    }
+    private var draft: Draft?
+    private var expiry: Task<Void, Never>?
+    var hasDraft: Bool { draft.map { $0.deadline > .now } ?? false }
+
+    func rememberDraft() {
+        guard phase == .asking, !adding, question == nil, !readingScreen, !changing else { return }
+        let widget = widgetDraft.flatMap { !$0.loading && !$0.text.isEmpty ? $0 : nil }
+        guard widget != nil || (account == .signedIn && (!goal.isEmpty || manuallySelected || reviewing) && !included.isEmpty) else { return }
+        draft = Draft(sources: widget == nil ? included : [], goal: widget == nil ? goal : "", widget: widget, deadline: .now.addingTimeInterval(1800))
+        if widget == nil {
+            goal = ""
+            sources = []
+            reviewing = false
+            manuallySelected = false
+        }
+        expiry?.cancel()
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1800)) }
+            catch is CancellationError { return }
+            catch { log("Origami: draft timer failed: \(error)") }
+            self?.discardDraft()
+        }
+    }
+
+    func discardDraft() {
+        expiry?.cancel()
+        expiry = nil
+        draft = nil
+    }
+
+    func continueDraft() {
+        guard let draft, hasDraft, phase == .asking, !readingScreen, !adding, question == nil,
+              draft.widget != nil || account == .signedIn else { return }
+        sources = draft.sources
+        goal = draft.goal
+        widgetDraft = draft.widget
+        reviewing = draft.widget == nil
+        manuallySelected = true
+        declinedSources = []
+        notice = draft.widget == nil ? "Saved selection. Review it before sending." : nil
+        discardDraft()
+    }
+
     @Published var reviewing = false
     @Published var question: String?
     @Published var choices: [String] = []
@@ -324,6 +376,14 @@ final class NotchModel: ObservableObject {
 
     func resume(_ app: Recent) {
         guard phase == .asking, !adding, account == .signedIn, !readingScreen else { return }
+        if app.pending {
+            guard UUID(uuidString: app.id) != nil, openURL(Config.origin.appendingPathComponent("app/apps/\(app.id)")) else {
+                notice = "Couldn’t open the unfinished app."
+                return
+            }
+            closeForBrowser()
+            return
+        }
         phase = .working
         restoring = true
         clearQuestion()
@@ -576,6 +636,7 @@ final class NotchModel: ObservableObject {
             account = (body["signedIn"] as? Bool) == true ? .signedIn : .signedOut
             if account == .signedOut { handle(["type": "signedOut"]) }
         case "signedOut":
+            discardDraft()
             if account == .signedIn { widgetDraft = nil }
             clearQuestion()
             restoring = false
@@ -650,7 +711,7 @@ final class NotchModel: ObservableObject {
         case "recent":
             recent = (body["apps"] as? [[String: String]] ?? []).compactMap { row in
                 guard let id = row["id"], let title = row["title"] else { return nil }
-                return Recent(id: id, title: title)
+                return Recent(id: id, title: title, pending: row["pending"] == "yes")
             }
         case "clarify":
             guard phase == .working, let prompt = body["question"] as? String else { return }

@@ -140,3 +140,37 @@ extension DesktopCard.Row {
         }
     }
 }
+
+extension CardDocument {
+    private func priority(_ label: String) -> Int {
+        let label = label.lowercased()
+        if label.contains(#/\b(price|rent|cost|fees?|total|amount|deadline|due|departure|balance)\b/#) { return 3 }
+        if label.contains(#/\b(time|date|metro|duration|commute|distance|rate|storage|score|progress|discount)\b/#) { return 2 }
+        return 1
+    }
+
+    func preferredLabels(_ labels: [String]) -> [String] {
+        labels.sorted { priority($0) > priority($1) }
+    }
+
+    var suggestedMetricRow: Int? {
+        guard card.kind != .learn else { return nil }
+        var best = card.kind == .plan ? 2 : 0
+        var suggestion: Int?
+        let done = selected
+        for index in reviewedIndices where card.kind != .plan || !done.contains(index) {
+            let labels = card.rows[index].widgetValues.map(\.label)
+            let score = preferredLabels(labels).prefix(2).map(priority).reduce(0, +)
+            if score > best { suggestion = index; best = score }
+        }
+        return suggestion
+    }
+
+    var widgetAdvice: String {
+        switch card.kind {
+        case .learn: return "Try Focus for timed practice"
+        case .plan: return "Try Checklist for interactive tasks"
+        case .decide: return "Small shows one value · Medium shows two"
+        }
+    }
+}

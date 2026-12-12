@@ -17,6 +17,16 @@ export function tabOfFact(fact: Fact): string | undefined {
  */
 const specific = (name: string) => name.trim().split(/\s+/).length >= 2;
 
+const normalized = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+function competing(primary: Fact, other: Fact, tabId: string): Fact {
+  const alternatives = (primary.alternatives ?? []).filter(a => a.tabId !== tabId);
+  if (primary.confirmed && other.confirmed && normalized(primary.text) !== normalized(other.text)) {
+    alternatives.push({ tabId, text: other.text, quote: other.quote });
+  }
+  const { alternatives: previous, ...base } = primary;
+  return alternatives.length ? { ...base, alternatives } : base;
+}
+
 /** One item per specific name, its facts gathered from every page; a confirmed value beats an unconfirmed one. */
 function mergeSame(found: FoundItem[]): FoundItem[] {
   const out: FoundItem[] = [];
@@ -29,6 +39,8 @@ function mergeSame(found: FoundItem[]): FoundItem[] {
     for (const [key, fact] of Object.entries(item.facts)) {
       const have = same.facts[key];
       if (!have || (!have.confirmed && fact.confirmed)) same.facts[key] = fact;
+      else if ((tabOfFact(have) ?? same.tabId) !== item.tabId && fact.confirmed)
+        same.facts[key] = competing(have, fact, item.tabId);
     }
   }
   return out;
@@ -76,7 +88,7 @@ export function buildAppData(idea: Idea, tabs: TabRef[], all: FoundItem[]): AppD
  * left as it was; items the page no longer shows are listed in `missing`.
  */
 export function refreshTab(data: AppData, tabId: string, found: FoundItem[]): { data: AppData; missing: string[] } {
-  const involved = (item: Item) => item.tabId === tabId || Object.values(item.facts).some((f) => tabOfFact(f) === tabId);
+  const involved = (item: Item) => item.tabId === tabId || Object.values(item.facts).some((f) => tabOfFact(f) === tabId || f.alternatives?.some(a => a.tabId === tabId));
   const mine = data.items.filter(involved);
   const site = siteOf(data.tabs.find((t) => t.id === tabId)!.url);
   // A page can switch to a different product or variant between reads.
@@ -104,12 +116,16 @@ export function refreshTab(data: AppData, tabId: string, found: FoundItem[]): { 
       const now = match.facts[key];
       // A value read from another page is that page's to change.
       if (item.facts[key] && tabOfFact(item.facts[key]!) !== undefined && tabOfFact(item.facts[key]!) !== tabId) {
-        facts[key] = item.facts[key]!;
+        const original = item.facts[key]!;
+        facts[key] = now?.confirmed ? competing(original, now, tabId) : original;
         continue;
       }
       if (!now || (!now.confirmed && before.confirmed)) facts[key] = before as Fact;
-      else if (item.facts[key] && now.text !== before.text) facts[key] = { ...now, was: before.text };
-      else facts[key] = now;
+      else {
+        const alternatives = before.alternatives?.filter(a => normalized(a.text) !== normalized(now.text));
+        facts[key] = { ...now, ...(alternatives?.length ? { alternatives } : {}),
+          ...(item.facts[key] && now.text !== before.text ? { was: before.text } : {}) };
+      }
     }
     return { ...item, facts };
   });

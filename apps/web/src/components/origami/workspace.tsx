@@ -1,7 +1,7 @@
 "use client";
 
 import { createLibrary, defineComponent, Renderer } from "@openuidev/react-lang";
-import { parseSurface, type AppData, type Item } from "@origami/core";
+import { taskProfile, parseSurface, type AppData, type Item } from "@origami/core";
 import { ArrowDownUp, Check, Copy, Table2 } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 import { toast } from "sonner";
@@ -46,6 +46,7 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
   const key = (row: Item) => JSON.stringify([row.tabId, row.name]);
   const rows = data.items.filter(row => Object.values(row.facts).some(f => f.confirmed));
   const fields = data.idea.fields.filter(f => rows.some(row => row.facts[f.key]?.confirmed));
+  const profile = taskProfile(data);
   const by = mode === "compare" && fields.find(f => f.key === sort);
   if (by) {
     const direction = (by.better === "higher" ? -1 : 1) * (reverse ? -1 : 1);
@@ -68,6 +69,7 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
   if (!rows.length) return <p className="p-4 text-sm">No verified values yet.</p>;
   return <section aria-label="Verified results" className="min-w-0 overflow-hidden rounded-2xl border bg-card text-sm">
     <div className="flex flex-wrap items-center gap-2 p-3">
+      <span className="text-xs text-muted-foreground">{profile.name}</span>
       <span className="mr-auto pl-1 text-muted-foreground" role="status">{selected.length ? selected.length + " selected" : rows.length + " verified"}</span>
       {mode === "compare" && fields.length > 0 && <>
         <select className="max-w-36 truncate rounded-lg border bg-background p-1.5 text-xs" aria-label="Sort results" value={by ? sort : ""} onChange={e => { setSort(e.target.value); setReverse(false); }}>
@@ -85,6 +87,9 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
         const details = fields.filter(f => row.facts[f.key]?.confirmed).sort((a,b) => Number(b.key === field) - Number(a.key === field));
         return <article key={row.id + id} className="flex items-start gap-3 px-4 py-3 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
           <input type="checkbox" className="mt-1 size-4 shrink-0" aria-label={"Select " + row.name} checked={active} onChange={() => setPicked(active ? picked.filter(k => k !== id) : [...picked,id])} />
+          {mode === "compare" && row.image?.startsWith("https://") &&
+            <img loading="lazy" src={row.image} alt="" referrerPolicy="no-referrer" className="size-12 rounded-lg bg-muted object-contain"
+              onError={e => { e.currentTarget.hidden = true; }} />}
           <div className="min-w-0 flex-1 wrap-anywhere">
             <div className="flex items-start justify-between gap-3">
               <span>{row.name}</span>
@@ -93,7 +98,10 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
             {(mode !== "recall" || showing) && <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs leading-relaxed">
               {details.map(f => <div key={f.key} title={row.facts[f.key].quote ?? undefined}>
                 <dt className="inline text-muted-foreground">{f.label} </dt>
-                <dd className="inline tabular-nums">{row.facts[f.key].text}</dd>
+                <dd className="inline tabular-nums">{row.facts[f.key].text}
+                  {row.facts[f.key].alternatives?.map(a => <span key={a.tabId} className="text-amber-700 dark:text-amber-300"> / {a.text}</span>)}
+                  {row.facts[f.key].was && <span className="text-muted-foreground"> · was {row.facts[f.key].was}</span>}
+                </dd>
               </div>)}
             </dl>}
           </div>

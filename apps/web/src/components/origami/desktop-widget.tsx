@@ -1,5 +1,6 @@
 "use client";
 
+import { taskProfile } from "@origami/core";
 import { Check, Circle, ClipboardList, LoaderCircle, PanelsTopLeft, Pin, SquareArrowOutUpRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,7 @@ function WidgetSetup({ id, name, data, close }: {
   const preview = (custom ? tasks?.length : items.length) ? widgetCard(request, data) : null;
   const kind = data.idea.kind === "plan" ? "Checklist" : data.idea.kind === "learn" ? "Study deck" : "Comparison";
   const titleValid = !!title.trim();
+  const recommendation = custom ? "Checklist" : taskProfile(data).widget;
   const busy = state !== "idle";
   async function add(destination: MacDestination) {
     setTarget(destination);
@@ -144,7 +146,14 @@ function WidgetSetup({ id, name, data, close }: {
             {preview.kind === "learn" ? "Card 1 of " + preview.rows.length : preview.rows.length === 1 ? "1 item" : preview.rows.length + " items"}
           </p>}
         </div>
-        <span className="mt-4 text-center text-xs text-muted-foreground">Selected items</span>
+        <div className="mt-4 space-y-1 text-sm">
+          <p>Suggested widget · {recommendation}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {recommendation === "Checklist" ? "Copy for Widget sends the selected tasks to your desktop checklist." :
+             recommendation === "Focus" ? "In Edit Widgets choose Origami Focus for a study timer. Use on Mac opens your study material." :
+             "Use on Mac → Widget to link a price, deadline or another value. It follows changes to the saved row."}
+          </p>
+        </div>
       </div>
     </div>
     <div role="status" className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">

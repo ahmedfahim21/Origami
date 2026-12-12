@@ -99,7 +99,7 @@ export const CATALOG: CatalogEntry[] = [
   { path: "@/components/ui/halo-progress", names: ["HaloProgress"], doc: "A progress bar with a label and value: `<HaloProgress value={60} label=\"…\" showValue />`." },
 
   // Kokonut UI
-  { path: "@/components/kokonutui/liquid-gauge", names: [], defaultName: "LiquidGauge", doc: "A liquid-filled gauge. `<LiquidGauge value={n} total={max} unit=\"…\" label=\"…\" readOnly />`. For a single headline quantity against a limit." },
+  { path: "@/components/kokonutui/liquid-gauge", names: [], defaultName: "LiquidGauge", doc: "A liquid-filled gauge. `<LiquidGauge value={n} total={max} unit=\"…\" label=\"…\" readOnly />`. Only for actual liquid volumes. For time or money use a horizontal Slider." },
   { path: "@/components/kokonutui/spending-ring", names: [], defaultName: "SpendingRing", doc: "A ring chart of parts of a total with a legend. `<SpendingRing title=\"…\" currency=\"₹\" categories={[{ name, amount, stroke: \"stroke-chart-1\", dot: \"bg-chart-1\" }]} />`. For budgets." },
   { path: "@/components/kokonutui/card-flip", names: [], defaultName: "CardFlip", doc: "A card that flips between front and back. `<CardFlip front={…} back={…} />`. Flashcards, reveal-the-answer." },
   { path: "@/components/kokonutui/smooth-tab", names: [], defaultName: "SmoothTab", doc: "Tabs where content swipes between panels. `<SmoothTab items={[{ id, title, icon: LucideIcon, content: <…/> }]} defaultTabId=\"…\" />`." },

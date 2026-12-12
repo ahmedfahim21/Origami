@@ -24,6 +24,14 @@ import Testing
         #expect(throws: CardDocument.DocumentError.self) { try link.resolve(next) }
     }
 
+    @Test func metricRecommendationFavorsComparableFields() throws {
+        let card = try WidgetDraft(text: "Area|Type|Monthly rent|Metro\nBandra|2BHK||\nAndheri|2BHK|₹45,000|5 min").card()
+        let doc = try CardDocument(card, done: [])
+        #expect(doc.suggestedMetricRow == 1)
+        #expect(doc.preferredLabels(["Type","Metro","Monthly rent"]) == ["Monthly rent","Metro","Type"])
+        #expect(doc.reviewedIndices == [0,1])
+    }
+
     @Test func atomicSlotChangesAreIsolatedAndReversible() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let one = AnswerEntry(date: .now, title: "Flat", primary: .init(label: "Rent", value: "₹21,000"))
