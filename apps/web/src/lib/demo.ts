@@ -80,7 +80,7 @@ export default function App() {
       <section className="space-y-3">
         <motion.div
           key={top.item.id}
-          initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+          initial={reduce ? false : { scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.22, ease: EASE }}
           aria-live="polite" className="rounded-2xl bg-blueberry p-4 text-blueberry-ink"

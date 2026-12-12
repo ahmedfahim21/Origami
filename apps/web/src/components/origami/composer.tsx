@@ -15,6 +15,7 @@ export function Composer({ placeholder, busy, onSend, autoFocus, rows = 1, compa
     <PromptComposer
       compact={compact}
       value={busy ? "" : draft}
+      minLength={3}
       maxLength={500}
       rows={rows}
       maxAutoGrowPx={160}
