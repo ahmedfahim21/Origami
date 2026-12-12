@@ -7,7 +7,7 @@ import { Component, type ErrorInfo, type ReactNode, useEffect, useMemo, useRef, 
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-import { type Runtime, RuntimeContext, setRuntime, toRuntimeItems } from "./origami";
+import { AppVisual, type Runtime, RuntimeContext, setRuntime, toRuntimeItems } from "./origami";
 import { REGISTRY } from "./registry";
 
 /**
@@ -149,7 +149,9 @@ export function Runner() {
       {App && runtime && (
         <RuntimeContext.Provider value={runtime}>
           <TooltipProvider delayDuration={200}>
-            <Boundary>
+            <Boundary key={job?.js}>
+              {/* Older programs can predate the visual component or already lay out their own images. */}
+              {job && !/\bAppVisual\b|\.image\b|["']img["']/.test(job.js) && <AppVisual className="mx-3 mt-3 sm:mx-6" />}
               <App />
             </Boundary>
           </TooltipProvider>

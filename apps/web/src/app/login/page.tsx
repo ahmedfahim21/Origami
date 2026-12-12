@@ -10,10 +10,10 @@ import { ThemeButton } from "@/components/origami/theme";
 export const metadata: Metadata = { title: "Sign in" };
 
 const EXAMPLES = [
-  { text: "Compare the Pixel 10 Pro and iPhone 17 Pro", deleteAfter: true },
+  { text: "Compare IIT Madras, NIT Trichy and BITS Pilani", deleteAfter: true },
   { text: "Plan 3 days in Hampi", deleteAfter: true },
-  { text: "A week of high-protein vegetarian dinners", deleteAfter: true },
-  { text: "Learn how mRNA vaccines work", deleteAfter: true },
+  { text: "Plan a week of high-protein Indian dinners", deleteAfter: true },
+  { text: "Practise Kannada for a trip to Bengaluru", deleteAfter: true },
 ];
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {

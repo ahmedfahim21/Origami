@@ -37,7 +37,8 @@ export function writeSystem(catalog: string): string {
 - The app fills its container's width (from 280px on a phone to a full browser window) and sets its own padding (p-3 sm:p-6 md:p-8). Its height grows with content; don't use h-screen. Never put the whole app inside a Card.
 - Start with a single column. Give grid children min-w-0, wrap actions and long names, put wide tables in their own overflow-x-auto region. Label sliders for screen readers. Put a flavour fill and matching ink on the SAME surface. BorderBeamCard uses cardClassName for its inner surface.
 - Derive the list from items on every render. When pages are added, include new ids even if an old order was saved. Preserve state keys when making changes. Handle empty results, ties and all-zero weights explicitly.
-- Item images (item.image) are real photos from the source pages: use them when they help (a shortlist, a gallery) with object-cover and rounded corners.
+- Place <AppVisual className="h-28" /> from origami once in the layout, beside the answer or above the controls. It automatically shows source pictures with links, or a topical illustration when available. It may render nothing, so avoid empty reserved space. Never treat illustration as evidence. For an image-led catalog instead use item.image directly on each pictured item, with alt text, referrerPolicy="no-referrer" and no empty slots for missing images. Never invent URLs.
+- Build one useful visual from the task data itself: a route, time blocks, aligned bars, a progress strip or a comparison scale. Keep the main action visible on a compact Mac screen.
 
 # Data rules (strict)
 - Read everything from "origami": const { idea, fields, items } = useApp(). Never type a fact, price, rating, date or name from the data into the code; the data is shown below only so you know its shape and scale.

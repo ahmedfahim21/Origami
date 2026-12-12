@@ -112,8 +112,9 @@ export const CATALOG: CatalogEntry[] = [
   // Origami
   {
     path: "origami",
-    names: ["useApp", "Fact", "Source", "num", "text", "has", "useSaved", "openSource"],
+    names: ["useApp", "AppVisual", "Fact", "Source", "num", "text", "has", "useSaved", "openSource"],
     doc: [
+      "<AppVisual className='h-32' /> shows clickable source photos or a decorative paper illustration for the topic. It returns nothing for an unmatched topic without photos.",
       "The data and its sources. Always import from here; never type a fact into the code.",
       "`const { idea, fields, items } = useApp()`: `items` is `{ id, name, image, site, facts }[]`, `fields` is `{ key, label, kind, unit, better }[]`.",
       "`<Fact item={item} field=\"price\" />` shows a value as its page words it; clicking it opens the page at that line. Use it for every value a person reads.",
