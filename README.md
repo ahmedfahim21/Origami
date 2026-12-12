@@ -1,7 +1,7 @@
 <p align="center"><img src="apps/web/public/guide/origami.png" alt="" width="94"></p>
 <h1 align="center">Origami for Mac</h1>
 <p align="center">Turn what’s open on your Mac into a small tool you can use again.</p>
-<p align="center"><a href="#install-the-mac-preview">Install the Mac preview</a> · <a href="#run-it">Run from source</a> · <a href="#desktop-widgets">Widgets</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#privacy-and-sharing">Privacy</a></p>
+<p align="center"><a href="https://origami.ahmedfahim.dev/">Website</a> · <a href="#install-the-mac-preview">Install the Mac preview</a> · <a href="#run-it">Run from source</a> · <a href="#desktop-widgets">Widgets</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#privacy-and-sharing">Privacy</a></p>
 
 <p align="center"><img src="apps/web/public/guide/suggest.webp" width="580" alt="Origami spots a related interview guide in Preview and suggests a study plan for topics selected in Notes"></p>
 
@@ -13,7 +13,7 @@ For a checklist, study deck or table, select text and press ⌃⌥W. This path w
 
 ## Install the Mac preview
 
-The preview is unnotarized. It requires macOS 14.4 or later. Choose `arm64` for Apple silicon or `x86_64` for Intel if that build is available. The default archive connects to `http://127.0.0.1:4747`. For generation and saved apps, also follow [Run it](#run-it) through the web server step. Point and local cards work offline.
+The preview is unnotarized. It requires macOS 14.4 or later. Choose `arm64` for Apple silicon or `x86_64` for Intel if that build is available. The preview connects to [origami.ahmedfahim.dev](https://origami.ahmedfahim.dev/) for sign-in, generation, saved apps and sharing. You can install it without Node, pnpm or API keys. Point and local cards work offline.
 
 1. Get the ZIP and the matching `.zip.sha256` from a trusted project distribution. Keep both in Downloads. For the Apple silicon preview, check the archive in Terminal.
 
@@ -44,7 +44,7 @@ These views use sample inputs. College scores are personal preferences. Enter cu
 
 In College finder, drag Budget fit to see the rankings change. Use the edit field to ask for a change such as “Add a hostel cost column”. In the Mac toolbar, open Sources to check a value or Widgets and Export to take the shortlist with you.
 
-Try the [interactive examples](http://127.0.0.1:4747/#examples) after starting the web app. Compare an iPhone 16 with a Galaxy S25, rank three engineering offers, rearrange a day in Jaipur, practise Kannada or check off a packing list.
+Try the [interactive examples](https://origami.ahmedfahim.dev/#examples) without signing in. Compare an iPhone 16 with a Galaxy S25, rank three engineering offers, rearrange a day in Jaipur, practise Kannada or check off a packing list.
 
 ## Import a file
 
@@ -119,22 +119,28 @@ In Shortcuts, connect a text source to Make Origami PDF and send its output to Q
 
 ## Run it
 
-Use Node 22+, pnpm, macOS 14.4+ and Xcode 27 with Swift 6.4 or later. The Mac app uses the web API and hosted Supabase. Point and local widgets work independently of the web server.
+### Build the Mac app
 
-1. Run `pnpm install`. Configure `apps/web/.env` from [the example](apps/web/.env.example) with your hosted Supabase URL and publishable key plus server-side [Anthropic](https://console.anthropic.com) and [Sarvam](https://dashboard.sarvam.ai) keys.
-2. Run `pnpm dev`. Keep this server running while using workspaces.
-3. Run `apps/mac/scripts/make-signing-identity.sh` once to create the Origami Development identity in your login Keychain. Reuse it across builds to keep macOS permissions stable.
-4. Quit any previous copy. In another terminal, build and start the app.
+Use macOS 14.4+ and Xcode 27 with Swift 6.4 or later. The default build connects to [Origami](https://origami.ahmedfahim.dev/).
+
+1. Run `apps/mac/scripts/make-signing-identity.sh` once to create the Origami Development identity in your login Keychain. Reuse it across builds to keep macOS permissions stable.
+2. Quit any previous copy, then build and start the app.
 
    ```sh
    apps/mac/scripts/bundle.sh
    open apps/mac/build/Origami.app
    ```
 
-5. Use the menu bar to request Accessibility for reading selections and Screen & System Audio Recording for region capture. Origami captures no system audio. Voice needs Microphone. Choose Check Permissions. If a switch is already on for an earlier ad hoc build, quit Origami, replace that entry with the signed bundle in System Settings → Privacy & Security and reopen it.
-6. Press ⌃⌥Space and sign in once through the Google sign-in sheet. The notch and Mac workspaces share this session.
+3. Use the menu bar to request Accessibility for reading selections and Screen & System Audio Recording for region capture. Origami captures no system audio. Voice needs Microphone. Choose Check Permissions. If a switch is already on for an earlier ad hoc build, quit Origami, replace that entry with the signed bundle in System Settings → Privacy & Security and reopen it.
+4. Press ⌃⌥Space and sign in once through the Google sign-in sheet. The notch and Mac workspaces share this session.
 
-The default web origin is `http://127.0.0.1:4747`. To change it, set `ORIGAMI_URL` when bundling. The Mac workspace uses the hosted UI and APIs inside WebKit. The workspace calls the web server for sign-in, access policies, usage, AI generation, saving and sharing. The server calls Sarvam and Anthropic and streams results back to the Mac. Keep provider keys on the server. No browser tab is required while building. The optional browser widget action requires the same signed-in account and server process on both sides.
+### Develop the web app locally
+
+Use Node 22+ and pnpm. Run `pnpm install` and configure `apps/web/.env` from [the example](apps/web/.env.example) with your hosted Supabase URL and publishable key plus server-side [Anthropic](https://console.anthropic.com) and [Sarvam](https://dashboard.sarvam.ai) keys. Run `pnpm dev` to serve the web app at `http://127.0.0.1:4747`.
+
+To test that server from the Mac, quit Origami and run `ORIGAMI_URL=http://127.0.0.1:4747 apps/mac/scripts/bundle.sh` in another terminal. Reopen the app and keep the server running. Rebuild without the override to return to the hosted site.
+
+The workspace loads the editor in WebKit. The server handles sign-in, access policies, usage, AI generation, saving and sharing. Keep provider keys on the server. No browser tab is required while building.
 
 ## Deploy the web app to Vercel
 
@@ -149,9 +155,9 @@ Add these variables from your local `apps/web/.env` in Vercel’s project settin
 | `NEXT_PUBLIC_SUPABASE_URL` | Hosted Supabase project |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Public client and authenticated API requests |
 
-In [Supabase URL configuration](https://supabase.com/docs/guides/auth/redirect-urls), set Site URL to the production HTTPS origin. Allow its `/auth/callback` route including the `next` query used for Mac sign-in. Keep local callbacks if developing locally. Test sign-in and a shared link in a private browser window.
+In [Supabase URL configuration](https://supabase.com/docs/guides/auth/redirect-urls), set Site URL to `https://origami.ahmedfahim.dev` for Origami or your own HTTPS origin for a separate deployment. Allow its `/auth/callback` route including the `next` query used for Mac sign-in. Keep local callbacks if developing locally. Test sign-in and a shared link in a private browser window.
 
-Set `ORIGAMI_URL` to that same HTTPS origin when running `apps/mac/scripts/package.sh` to connect a new Mac build. A hosted build can use the server without running `pnpm dev` on the Mac.
+For another deployment, set `ORIGAMI_URL` to its HTTPS origin when running `apps/mac/scripts/package.sh`.
 
 ## Privacy and sharing
 
@@ -196,4 +202,4 @@ For a manual check, select two lines in Notes, press ⌃⌥W and import a checkl
 
 ### Mac preview archive
 
-Run `apps/mac/scripts/package.sh`. It builds the host and extension, unpacks the archive for signature and version checks, then writes a ZIP and SHA-256 checksum in `apps/mac/build`. GitHub Actions runs [Checks](.github/workflows/checks.yml) on pull requests and pushes to main. Download the verified ZIP and checksum from the origami-mac-preview artifact. A version tag such as `v1.2.3` also creates a [draft prerelease](.github/workflows/release.yml) for manual review. This preview requires the matching local web server for generation and has no Apple notarization.
+Run `apps/mac/scripts/package.sh`. It builds the host and extension, unpacks the archive for signature and version checks, then writes a ZIP and SHA-256 checksum in `apps/mac/build`. GitHub Actions runs [Checks](.github/workflows/checks.yml) on pull requests and pushes to main. Download the verified ZIP and checksum from the origami-mac-preview artifact. A version tag such as `v1.2.3` also creates a [draft prerelease](.github/workflows/release.yml) for manual review. The unnotarized archive uses the hosted Origami site by default.
