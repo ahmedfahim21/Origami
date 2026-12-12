@@ -20,10 +20,12 @@ export function whenSignedOut(handler: () => void) {
 }
 
 export async function call(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<Response> {
+  // A form (a recording) goes as it is, with its own content type; anything else as JSON.
+  const form = init.body instanceof FormData;
   const res = await fetch(`/api/${path}`, {
     method: init.method ?? (init.body === undefined ? "GET" : "POST"),
-    headers: init.body === undefined ? undefined : { "content-type": "application/json" },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    headers: init.body === undefined || form ? undefined : { "content-type": "application/json" },
+    body: init.body === undefined ? undefined : form ? (init.body as FormData) : JSON.stringify(init.body),
     signal: init.signal,
   });
   if (res.ok) return res;

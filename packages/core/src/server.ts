@@ -7,3 +7,4 @@ export { type Allowed, checkAppCode } from "./react/check";
 export { writeApp, type WriteEvent } from "./react/write";
 export { extractItems, suggestIdeas } from "./pipeline/pipeline";
 export { appDataSchema, composeRequest, extractRequest, findRequest, makeRequest, ideaSchema, ideasRequest, refineRequest, tabDocSchema } from "./pipeline/requests";
+export { transcribe } from "./sarvam/client";
