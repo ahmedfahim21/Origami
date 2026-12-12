@@ -117,11 +117,13 @@ export function AppPage({ id }: { id: string }) {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const patch = useCallback(
-    async (change: Partial<Pick<ApiApp, "program" | "data" | "state" | "readAt" | "docs" | "title">>) => {
-      const next = await json<ApiApp>(`apps/${id}`, { method: "PATCH", body: change });
+    async (change: Partial<Pick<ApiApp, "program" | "data" | "state" | "readAt" | "docs" | "title">>, version?: string) => {
+      const expectedUpdatedAt = change.data ? version ?? latest.current?.updatedAt : undefined;
+      const next = await json<ApiApp>(`apps/${id}`, { method: "PATCH", body: { ...change, expectedUpdatedAt } });
       // Keep stable data and program references during control saves, even if a newer edit is pending.
       if (latest.current?.id === id && (!change.state || change.state === latest.current.state)) {
-        latest.current = { ...latest.current, ...change, updatedAt: next.updatedAt };
+        latest.current = { ...latest.current, ...change, updatedAt: next.updatedAt,
+          ...(next.data && !change.data && JSON.stringify(latest.current.data) !== JSON.stringify(next.data) ? { data: next.data, readAt: next.readAt } : {}) };
         setApp(latest.current);
       }
       return next;
@@ -166,6 +168,30 @@ export function AppPage({ id }: { id: string }) {
       stopper.current?.abort();
     };
   }, [id, build]);
+
+  // Refresh the active view after a Mac edit without replacing unsaved controls.
+  useEffect(() => {
+    const ctl = new AbortController();
+    let checking = false;
+    const check = async () => {
+      const current = latest.current;
+      if (checking || !current?.program || busy || document.hidden) return;
+      checking = true;
+      try {
+        const fresh = await json<ApiApp>("apps/" + id, { signal: ctl.signal });
+        if (ctl.signal.aborted || latest.current !== current || current.updatedAt === fresh.updatedAt ||
+            !fresh.program || !fresh.data) return;
+        const next = { ...current, data: JSON.stringify(current.data) === JSON.stringify(fresh.data) ? current.data : fresh.data, readAt: fresh.readAt, updatedAt: fresh.updatedAt, shareId: fresh.shareId };
+        latest.current = next;
+        setApp(next);
+      } catch (error) {
+        if (!ctl.signal.aborted) console.error("Checking Mac updates failed", error);
+      } finally { checking = false; }
+    };
+    window.addEventListener("focus", check);
+    const timer = window.setInterval(check, 60_000);
+    return () => { ctl.abort(); window.removeEventListener("focus", check); window.clearInterval(timer); };
+  }, [id, busy]);
 
   /** What the user does in the app is saved a moment after they stop. */
   const save = useCallback(
@@ -214,7 +240,7 @@ export function AppPage({ id }: { id: string }) {
     setBusy("Reading the pages again");
     try {
       const { data, changed, problems } = await refreshApp(current.data!);
-      await patch(problems.length ? { data } : { data, readAt: new Date().toISOString() });
+      await patch(problems.length ? { data } : { data, readAt: new Date().toISOString() }, current.updatedAt);
       if (problems.length) toast.warning("Some values could not be updated", { description: problems.join(" · ") });
       else toast.success(changed ? String(changed) + " values changed since last time" : "Nothing has changed");
     } catch (err) {
@@ -229,8 +255,9 @@ export function AppPage({ id }: { id: string }) {
     if (busy || !latest.current?.data) return;
     setBusy("Reading the new page");
     try {
+      const version = latest.current.updatedAt;
       const { data, added } = await addSource(latest.current.data, url);
-      await patch({ data });
+      await patch({ data }, version);
       setAdding(false);
       setUrl("");
       toast.success("Added " + added.length + (added.length === 1 ? " item" : " items"));

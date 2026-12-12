@@ -6,8 +6,9 @@ import { type AppData, type Idea } from "@origami/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, call, json, whenSignedOut } from "@/lib/client/api";
+import { syncApp } from "@/lib/client/sync";
 import { changeApp } from "@/lib/client/build";
-import { appendScreen, clipForm, desktopCard, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac, type WidgetRequest, widgetCard } from "@/lib/notch";
+import { appendScreen, clipForm, linkedCard, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac, type WidgetRequest } from "@/lib/notch";
 import type { ApiApp, ApiAppSummary } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 import { browserClient } from "@/lib/supabase/browser";
@@ -98,6 +99,15 @@ export function NotchView() {
       toMac({ type: "failed", message: message(err) });
     };
     const api: NotchApi = {
+      async sync(request) {
+        try {
+          const { app, warnings, card } = await syncApp(request);
+          setShown(current => current?.id === app.id && app.data && JSON.stringify(current.data) !== JSON.stringify(app.data) ? { ...current, data: app.data } : current);
+          return { card, warnings };
+        } catch (error) {
+          return { error: message(error) };
+        }
+      },
       async widgetResult(ticket, added) {
         await json("transfer", { body: { kind: "finish", ticket, added } });
       },
@@ -108,7 +118,7 @@ export function NotchView() {
           taken = true;
           const app = await json<ApiApp>("apps/" + request.appId);
           if (!app.data || !app.program) throw new Error("This app is still being built.");
-          toMac({ type: "widget", ticket, destination: request.destination ?? (request.gallery ? "checklist" : "floating"), card: widgetCard(request, app.data) });
+          toMac({ type: "widget", ticket, destination: request.destination ?? (request.gallery ? "checklist" : "floating"), card: linkedCard(app.id, app.title, app.data, request) });
         } catch (err) {
           console.error("Creating the desktop widget failed", err);
           toMac({ type: "widgetFailed", ticket, message: message(err) });
@@ -152,7 +162,7 @@ export function NotchView() {
           if (app.data?.tabs.length !== current.data.tabs.length || app.program !== current.program)
             throw new Error("Sources changed elsewhere. Reopen this app first.");
           const data = await appendScreen(app.data, sources, (text) => toMac({ type: "stage", text }));
-          await json<ApiApp>("apps/" + current.id, { method: "PATCH", body: { data, requirePrivate: true } });
+          await json<ApiApp>("apps/" + current.id, { method: "PATCH", body: { data, requirePrivate: true, expectedUpdatedAt: app.updatedAt } });
           previous.current = { data: current.data, program: current.program };
           setShown((s) => s && { ...s, data });
           toMac({ type: "updated", count: data.items.length - current.data.items.length, canUndo: true });
@@ -209,7 +219,7 @@ export function NotchView() {
   const cardId = shown?.id;
   const cardData = shown?.data;
   useEffect(() => {
-    if (cardId && cardData) toMac({ type: "card", appId: cardId, card: desktopCard(cardData.idea.title, cardData) });
+    if (cardId && cardData) toMac({ type: "card", appId: cardId, card: linkedCard(cardId, cardData.idea.title, cardData) });
   }, [cardId, cardData]);
 
   const save = useCallback((key: string, value: unknown) => {

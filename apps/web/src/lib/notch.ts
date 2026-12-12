@@ -134,6 +134,25 @@ export function desktopCard(title: string, data: AppData) {
   };
 }
 
+export function linkedCard(appId: string, title: string, data: AppData, request?: WidgetRequest) {
+  const card = request ? widgetCard(request, data) : desktopCard(title, data);
+  if (request?.tasks) return card;
+  const itemIds = data.items.filter(i => !request?.items || request.items.includes(i.id)).map(i => i.id);
+  const sources = data.tabs.flatMap(tab => {
+    const win = windowOf(tab.url);
+    if (win && (!win.title || win.title === win.app || win.app === "Imported file" ||
+      /^(Selected text$|Selection in |Picture from )/.test(win.title))) return [];
+    return [{ id: tab.id, title: win?.title ?? tab.title, app: win?.app ?? "", url: tab.url }];
+  });
+  return { ...card, live: { appId, itemIds, sources } };
+}
+
+export type SyncRequest = {
+  id: string;
+  owner: string;
+  sources: { id: string; url: string; lines?: string[] }[];
+};
+
 export type MacDestination = "review" | "checklist" | "floating";
 export type WidgetRequest = { destination?: MacDestination; gallery?: boolean; appId: string; title: string } & (
   | { items: string[]; tasks?: never }
@@ -197,6 +216,7 @@ export function toMac(message: MacMessage) {
 
 /** What the Mac app calls on this page. */
 export interface NotchApi {
+  sync(request: SyncRequest): Promise<unknown>;
   widget(ticket: string): void;
   widgetResult(ticket: string, added: boolean): Promise<void>;
   make(ask: MakeAsk): void;
