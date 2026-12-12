@@ -136,6 +136,23 @@ Use Node 22+, pnpm, macOS 14.4+ and Xcode 27 with Swift 6.4 or later. The Mac ap
 
 The default web origin is `http://127.0.0.1:4747`. To change it, set `ORIGAMI_URL` when bundling. The Mac workspace uses the hosted UI and APIs inside WebKit. The workspace calls the web server for sign-in, access policies, usage, AI generation, saving and sharing. The server calls Sarvam and Anthropic and streams results back to the Mac. Keep provider keys on the server. No browser tab is required while building. The optional browser widget action requires the same signed-in account and server process on both sides.
 
+## Deploy the web app to Vercel
+
+Import the GitHub repository with `main` as the production branch. Select Next.js, use `apps/web` as the root directory and include files outside the root so pnpm can resolve `packages/core`. Use Node 22 and `pnpm build`. Keep the default install and output settings. The build prepares the sandbox and checks its runtime styles. The Mac host and WidgetKit extension ship separately.
+
+Add these variables from your local `apps/web/.env` in Vercel’s project settings before deploying. See [the environment template](apps/web/.env.example). Keep test credentials and database passwords out of Vercel.
+
+| Variable | Used by |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | Server only, app generation and image interpretation |
+| `SARVAM_API_KEY` | Server only, decisions and extraction |
+| `NEXT_PUBLIC_SUPABASE_URL` | Hosted Supabase project |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Public client and authenticated API requests |
+
+In [Supabase URL configuration](https://supabase.com/docs/guides/auth/redirect-urls), set Site URL to the production HTTPS origin. Allow its `/auth/callback` route including the `next` query used for Mac sign-in. Keep local callbacks if developing locally. Test sign-in and a shared link in a private browser window.
+
+Set `ORIGAMI_URL` to that same HTTPS origin when running `apps/mac/scripts/package.sh` to connect a new Mac build. A hosted build can use the server without running `pnpm dev` on the Mac.
+
 ## Privacy and sharing
 
 Choose Share in the workspace toolbar. Check the source titles and quotes, then make a link. Preview as a visitor opens the interactive app without the editor. Recipients need only a browser. Their changes stay in that tab. Stop sharing revokes the link.
@@ -169,7 +186,7 @@ Start with ⌃⌥W → Use in apps…, Widgets and Export in the Mac toolbar →
 pnpm test
 pnpm typecheck
 swift test --package-path apps/mac
-pnpm --filter @origami/web build --webpack
+pnpm --filter @origami/web build
 codesign --verify --deep --strict apps/mac/build/Origami.app
 ```
 

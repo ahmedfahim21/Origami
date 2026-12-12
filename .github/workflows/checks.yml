@@ -26,7 +26,7 @@ jobs:
       - run: pnpm --filter @origami/web exec next typegen
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm --filter @origami/web build --webpack
+      - run: pnpm --filter @origami/web build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
 
