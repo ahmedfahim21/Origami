@@ -54,3 +54,24 @@ export function refreshTab(data: AppData, tabId: string, found: FoundItem[]): { 
   });
   return { data: { ...data, items }, missing };
 }
+
+/** The id the next tab added to an app gets. */
+export function nextTabId(data: AppData): string {
+  return `t${Math.max(0, ...data.tabs.map((t) => Number(t.id.slice(1)) || 0)) + 1}`;
+}
+
+/**
+ * Add another page's items to an app ("Add to GenTab"). Existing ids and names
+ * stay; new items get the next ids, and a name that clashes gets the site added.
+ * Returns the ids of the items added.
+ */
+export function addTab(data: AppData, tab: TabRef, found: FoundItem[]): { data: AppData; added: string[] } {
+  if (data.tabs.some((t) => t.id === tab.id || t.url === tab.url)) throw new Error("This page is already in the app.");
+  const ref = { id: tab.id, url: tab.url, title: tab.title };
+  let next = Math.max(0, ...data.items.map((i) => Number(i.id.slice(1)) || 0)) + 1;
+  const items = found.map((item) => {
+    const clashes = data.items.some((i) => sameName(i.name, item.name)) || found.some((o) => o !== item && sameName(o.name, item.name));
+    return { ...item, tabId: tab.id, id: `i${next++}`, name: clashes ? `${item.name} (${siteOf(tab.url)})` : item.name };
+  });
+  return { data: { ...data, tabs: [...data.tabs, ref], items: [...data.items, ...items] }, added: items.map((i) => i.id) };
+}

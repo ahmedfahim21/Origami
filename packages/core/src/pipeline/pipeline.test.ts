@@ -6,7 +6,7 @@ import type { claudeJson, ClaudeJsonRequest } from "../claude/client";
 import type { ChatRequest } from "../sarvam/client";
 import { MODELS } from "../sarvam/models";
 import type { Idea, TabDoc } from "../types";
-import { buildAppData, refreshTab } from "./appData";
+import { addTab, buildAppData, type FoundItem, nextTabId, refreshTab } from "./appData";
 import { composeApp, type ComposeEvent, type Deps, extractItems, refineApp, stripFences, suggestIdeas } from "./pipeline";
 import { parseIdeas, toKey } from "./schemas";
 
@@ -195,4 +195,24 @@ describe("helpers", () => {
     expect(stripFences("```\na\n```")).toBe("a");
     expect(stripFences("a ``` b")).toBe("a ``` b");
   });
+});
+
+describe("addTab", () => {
+  const tab3 = { id: "t3", url: "https://www.zen.test/pro", title: "Zen Pro" };
+  it("adds the page and its items with the next ids, leaving the rest alone", () => {
+    const found: FoundItem[] = [{ tabId: "x", name: "Zen Pro", facts: { price: fact("₹1,20,000", 120000, "t3.1") } }, { tabId: "x", name: "Air", facts: {} }];
+    const { data: after, added } = addTab(data, tab3, found);
+    expect(added).toEqual(["i3", "i4"]);
+    expect(after.tabs).toEqual([...data.tabs, tab3]);
+    expect(after.items.slice(0, 2)).toEqual(data.items);
+    expect(after.items.slice(2)).toEqual([
+      { id: "i3", tabId: "t3", name: "Zen Pro", facts: { price: fact("₹1,20,000", 120000, "t3.1") } },
+      { id: "i4", tabId: "t3", name: "Air (zen.test)", facts: {} },
+    ]);
+    expect(after.idea).toBe(data.idea);
+  });
+  it("refuses a page that's already in", () => {
+    expect(() => addTab(data, { ...tab3, url: data.tabs[0]!.url }, [])).toThrow("already in the app");
+  });
+  it("gives the next tab id", () => expect(nextTabId(data)).toBe("t3"));
 });

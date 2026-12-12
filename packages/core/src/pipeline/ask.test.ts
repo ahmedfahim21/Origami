@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { chatStream, ChatRequest } from "../sarvam/client";
 import { MODELS } from "../sarvam/models";
-import { askMessages, askPage, type AskEvent, readAnswer } from "./ask";
+import { readAnswer } from "./answer";
+import { askMessages, askPage, type AskEvent } from "./ask";
 
 const page = { id: "p", url: "https://shop.test/air", title: "Air", blocks: [{ id: "p.1", text: "# Air" }, { id: "p.2", text: "Battery | 18 hours" }] };
 
