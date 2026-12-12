@@ -5,11 +5,13 @@ import type { AppData, Fact, Idea, Item, TabDoc } from "../types";
 /** What the extension may send the server. Sizes are capped so a huge page can't run up a huge bill. */
 
 const url = z.url({ protocol: /^https?$/ });
+/** Where a page's facts came from: a web page, or a window on the person's Mac (see windowUrl). */
+const sourceUrl = z.url({ protocol: /^(https?|origami-window)$/ });
 const text = (max: number) => z.string().max(max);
 
 export const tabDocSchema = z.object({
   id: text(10),
-  url,
+  url: sourceUrl,
   title: text(500),
   blocks: z.array(z.object({ id: text(20), text: text(5000) })).max(4000),
   images: z.array(z.object({ src: url, alt: text(300) })).max(40).optional(),
@@ -54,7 +56,7 @@ const item = z.object({
 
 export const appDataSchema = z.object({
   idea: ideaSchema,
-  tabs: z.array(z.object({ id: text(10), url, title: text(500) })).max(12),
+  tabs: z.array(z.object({ id: text(10), url: sourceUrl, title: text(500) })).max(12),
   items: z.array(item).min(1).max(96),
 }) satisfies z.ZodType<AppData>;
 

@@ -157,6 +157,23 @@ export function readBlocks(doc: Document, tabId: string, { maxChars = 48_000, is
   return blocks;
 }
 
+/** A page from plain text, such as a window's text read through macOS accessibility: one block per line. */
+export function readText(lines: string[], tab: { id: string; url: string; title: string }, { maxChars = 48_000 } = {}): TabDoc {
+  const blocks: Block[] = [];
+  const seen = new Set<string>();
+  let total = 0;
+  for (const line of lines) {
+    for (const piece of pieces(line.replace(/\s+/g, " ").trim())) {
+      if (piece.length < 2 || seen.has(piece)) continue;
+      if (total + piece.length > maxChars) return { ...tab, blocks };
+      seen.add(piece);
+      total += piece.length;
+      blocks.push({ id: `${tab.id}.${blocks.length + 1}`, text: piece });
+    }
+  }
+  return { ...tab, blocks };
+}
+
 const MAX_IMAGES = 40;
 /** Smaller than this is an icon or a thumbnail strip, not a picture of the thing. */
 const MIN_PICTURE_PX = 160;
