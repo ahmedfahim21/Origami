@@ -41,7 +41,7 @@ export async function extractItems(tab: TabDoc, idea: Idea, opts: { deps?: Deps;
       for (const f of facts) {
         if (!f.text.trim()) continue;
         const field = idea.fields.find((entry) => entry.key === f.field)!;
-        const candidate = verifyClaim({ text: f.text.trim(), num: field.kind === "number" ? f.num : null, blocks: f.blocks }, tab.blocks);
+        const candidate = verifyClaim({ text: f.text.trim(), num: field.kind === "number" ? f.num : null, blocks: f.blocks }, tab.blocks, field.unit);
         const previous = byField[f.field];
         if (!previous || (candidate.confirmed && (!previous.confirmed || (previous.num === null && candidate.num !== null)))) {
           byField[f.field] = candidate;

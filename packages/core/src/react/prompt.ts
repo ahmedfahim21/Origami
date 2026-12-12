@@ -85,7 +85,10 @@ export function writeUser(data: AppData, about?: string, goal?: string): string 
     goal ? "The person’s request, including any clarification: " + JSON.stringify(goal) : "",
     data.idea.kind === "plan"
       ? "Use the grounded items as planning inputs. Build the requested schedule even when none of the days already exist. Cover the full requested duration with specific actionable suggestions, editable pacing and completion tracking. Label proposed activities and time allocations as suggestions. Keep cited facts separate. Never invent bookings, deadlines, commitments or source claims."
-      : "",
+      : data.idea.kind === "learn"
+      ? "Start with one useful worked example or question, then let the person practise recall, reveal evidence and retry missed items. Never invent an answer when support is missing."
+      : "Lead with the decision and the trade-off. Derive a shortlist from comparable evidence. When only one item has a value, show the gap and offer an editable assumption instead of announcing a winner. A filter with zero matches must have a reset.",
+    "Use stable item IDs for selections and progress. Test mentally with no matching rows, one item, tied scores, missing numbers, long titles and a narrow screen. Make useful results selectable as text.",
     `The data it will run on (shape and scale only; read it through "origami"):\n${dataForModel(data)}`,
   ]
     .filter(Boolean)
@@ -98,7 +101,7 @@ export function changeUser(data: AppData, code: string, request: string, about?:
     `The data it runs on:\n${dataForModel(data)}`,
     about ? `About the person: ${about}` : "",
     `Change it: ${request}`,
-    "Return the whole updated file. Keep everything that works; change only what the request needs.",
+    "Return the whole updated file. Change only what the request needs. Preserve existing useSaved keys, value types, item IDs and working interactions. Keep progress when rows are reordered.",
   ]
     .filter(Boolean)
     .join("\n\n");

@@ -129,6 +129,10 @@ describe("buildAppData with the same thing on two pages", () => {
 });
 
 describe("refreshTab", () => {
+  it("never overwrites the only item with a different variant", () => {
+    const next = refreshTab(data, "t1", [{ tabId: "t1", name: "Air Pro 256GB", facts: price("₹1", 1) }]);
+    expect(next).toEqual({ data, missing: [data.items[0]!.id] });
+  });
   const price = (text: string, num: number) => ({ price: fact(text, num, "t1.1") });
   it("updates a changed value, remembers the old one, and touches nothing else", () => {
     const { data: next, missing } = refreshTab(data, "t1", [{ tabId: "t1", name: "air", facts: price("₹89,900", 89900) }]);

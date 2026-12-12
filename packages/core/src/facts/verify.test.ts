@@ -46,6 +46,14 @@ describe("says", () => {
 });
 
 describe("numberFits", () => {
+  it("does not multiply money, switch currencies or infer unrelated units", () => {
+    expect(numberFits(89000, "₹89", "₹")).toBe(false);
+    expect(numberFits(89999, "₹89,990", "₹")).toBe(false);
+    expect(numberFits(89990, "$89,990", "₹")).toBe(false);
+    expect(numberFits(90, "1.5 hours", "minutes")).toBe(true);
+    expect(numberFits(90, "1.5 km", "minutes")).toBe(false);
+    expect(says("Rent $40", "₹40")).toBe(false);
+  });
   it("accepts the number itself, a unit change, or a value in a range", () => {
     expect(numberFits(129999, "₹1,29,999")).toBe(true);
     expect(numberFits(1024, "1 TB")).toBe(true);

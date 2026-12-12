@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatRequest } from "../sarvam/client";
+import { passages } from "./prompts";
 import { MODELS } from "../sarvam/models";
 import type { TabDoc } from "../types";
 import { makeApp, type MakeEvent, pickIdea } from "./make";
@@ -180,7 +181,7 @@ describe("interactive plans", () => {
     expect(events[0]).toEqual({ type: "idea", idea: { ...plan, item: "planning input", fields: [
       { key: "planningInput", label: "From selection", kind: "text", unit: null, better: null }, ...plan.fields,
     ] } });
-    expect(events[1]).toEqual({ type: "found", tabId: "t1", count: 1, names: ["Graph traversal"] });
+    expect(events[1]).toMatchObject({ type: "found", tabId: "t1", count: 1, names: ["Graph traversal"] });
     expect(events.find((event) => event.type === "data")?.data.items).toEqual([
       { id: "i1", tabId: "t1", image: null, name: "Graph traversal", facts: { planningInput: {
         text: "graph traversal", num: null, quote: "Review graph traversal", blockIds: ["t1.1"], confirmed: true,
@@ -198,4 +199,21 @@ describe("interactive plans", () => {
     expect(failed.at(-1)?.type).toBe("error");
     expect(turns).toHaveLength(0);
   });
+});
+
+it("retains the relevant middle row, original block IDs and column context", () => {
+  const blocks = Array.from({length: 180}, (_, i) => ({ id: "t1." + i, text: "Ordinary unrelated sentence on the site " + i }));
+  blocks[91]!.text = "Area | deposit | commute";
+  blocks[92]!.text = "Bellandur | ₹35,000 | 15 minutes";
+  const sample = passages({ ...docs[0]!, blocks }, "Bellandur deposit", 900, true);
+  expect(sample).toContain("[t1.91] Area | deposit | commute\n[t1.92] Bellandur | ₹35,000 | 15 minutes");
+  expect(sample.length).toBeLessThanOrEqual(900);
+});
+
+it("streams verified values while a second source is still pending", async () => {
+  const events = await run(makeApp(docs, { ...write(), deps: fakes(good) }));
+  const first = events.find(e => e.type === "found");
+  expect(first).toEqual({ type: "found", tabId: "t1", count: 1, names: ["Air"], rows: [{
+    name: "Air", tabId: "t1", facts: { price: { text: "₹99,900", num: 99900, confirmed: true, blockIds: ["t1.1"], quote: "Price ₹99,900" } },
+  }] });
 });
