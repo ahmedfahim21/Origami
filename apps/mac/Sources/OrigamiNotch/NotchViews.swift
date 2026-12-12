@@ -455,7 +455,10 @@ private struct AskView: View {
                     }.padding(.horizontal, 10)
                 }
             } else {
-                SourceList(model: model, selectOnScreen: selectOnScreen).disabled(model.changing)
+                if model.readingFile {
+                    HStack { ProgressView().controlSize(.small); Text("Reading file on this Mac…") }
+                }
+                SourceList(model: model, selectOnScreen: selectOnScreen).disabled(model.changing || model.readingFile)
                 if !model.included.isEmpty {
                     if model.reviewing {
                         ScrollView {
@@ -464,6 +467,9 @@ private struct AskView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Label(source.app, systemImage: source.symbol).foregroundStyle(.secondary)
                                         switch source.kind {
+                                        case .file(let file):
+                                            Text(file.name).foregroundStyle(.secondary)
+                                            Text(file.lines.joined(separator: "\n"))
                                         case .selection(let text): Text(text)
                                         case .tab(let url, _): Text(url)
                                         case .window(_, let lines): Text(lines.joined(separator: "\n"))
@@ -480,7 +486,7 @@ private struct AskView: View {
                             }.font(.system(size: 12)).textSelection(.enabled).padding(10)
                         }.frame(height: 140).background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.06)))
                     }
-                    if !model.canMake && !model.changing && model.talk == .idle {
+                    if !model.canMake && !model.readingFile && !model.changing && model.talk == .idle {
                         Text("Use up to 12 sources and 4 screen regions.").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
@@ -580,6 +586,9 @@ private struct SourceList: View {
                         Label(model.reviewing ? "Hide Preview" : "Review", systemImage: "eye")
                     }.help("Review what will be sent")
                 }
+                Button(action: model.chooseFile) { Label("File", systemImage: "paperclip") }
+                    .help("Review a PDF, text file or spreadsheet export")
+                    .disabled(model.included.count >= 12 || model.talk != .idle)
                 Button(action: selectOnScreen) {
                     Label("Capture  \(Config.selectShortcutLabel)", systemImage: "viewfinder")
                 }.help("Drag around part of the screen")

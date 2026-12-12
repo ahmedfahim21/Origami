@@ -23,6 +23,16 @@ These views use sample inputs. College scores are personal preferences. Enter cu
 
 Try the [interactive examples](http://127.0.0.1:4747/#examples) after starting the web app. Compare an iPhone 16 with a Galaxy S25, rank three engineering offers, rearrange a day in Jaipur, practise Kannada or check off a packing list.
 
+## Import a file
+
+<p align="center"><img width="540" src="apps/web/public/guide/files.webp" alt="The notch reviews Jaipur expense rows, including the payer and the currency, and offers to split costs"></p>
+
+In Make, choose File and review the extracted lines. The Mac reads the file locally. Building sends the filename and extracted text, excluding the local path and original file. Check the other selected sources before continuing. To use a CSV or TSV as a local table, choose Card instead.
+
+- PDFKit reads up to 100 pages of selectable text in a PDF up to 20 MiB. Page labels stay with the text. For a scanned page, open it in Preview and use ⌃⌥X.
+- Text, Markdown, CSV and TSV must be UTF-8 and at most 1 MiB. Delimited files need unique, nonempty headings and matching column counts. Origami keeps quoted prices together and labels each cell with its heading.
+- The preview accepts up to 3,000 lines and 46,000 UTF-16 units including labels. A labelled table row can contain up to 500 units. Shorten a file that exceeds these limits before importing.
+
 ## From the notch to OpenUI
 
 Origami starts with a selection. It suggests a task and related windows locally. Pick the sources to send. When “the dates” could mean either deadlines or travel, the browser asks a focused question and keeps the sources for the answer.

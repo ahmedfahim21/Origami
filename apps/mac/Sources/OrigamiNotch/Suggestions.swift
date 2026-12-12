@@ -24,6 +24,9 @@ enum Suggestions {
     }
 
     private static let topics: [Topic] = [
+        Topic(terms: #/\b(?:invoices?|receipts?|expenses?|reimbursement|payments?|spending|bills?|paid by)\b/#,
+              actions: [Idea("Track expenses", "Keep each expense with its payer, amount, currency and source row. Total by payer and flag possible duplicates."),
+                        Idea("Split costs", "Split the stated amounts between the people listed, with editable shares and a running balance for each person.")]),
         Topic(terms: #/\b(?:workouts?|gym|running|strength training|reps|cycling)\b/#,
               actions: [Idea("Log a workout", "Build an editable training log from the exercises shown, with sets, reps and rest timers where specified."), Idea("Track sessions")]),
         Topic(terms: #/\b(?:playlist|albums?|songs?|setlist|guitar)\b/#,
@@ -45,9 +48,6 @@ enum Suggestions {
         Topic(terms: #/\b(?:study|interviews?|graphs?|coding|exams?|neet|jee|syllabus|leetcode|revision|lecture|coursework)\b/#,
               actions: [Idea("Make a study plan", "Make an adjustable study schedule from the topics in these materials. Include review days and progress by topic."),
                         Idea("Quiz me"), Idea("Make flashcards")]),
-        Topic(terms: #/\b(?:invoices?|receipts?|expenses?|reimbursement|payments?|spending|bills?)\b/#,
-              actions: [Idea("Track expenses", "Group the listed expenses with source amounts, totals and a paid toggle. Flag duplicates."),
-                        Idea("Split costs")]),
         Topic(terms: #/\b(?:meeting|agenda|standup|sync|follow[- ]?ups?|minutes|action items?|sprint|kickoff|retro|handover)\b/#,
               actions: [Idea("Track follow-ups", "Turn commitments into checkable actions. Include owners and due dates only where stated."),
                         Idea("Plan my week"), Idea("List decisions")]),
@@ -67,18 +67,19 @@ enum Suggestions {
         let picked = sources.filter(\.included)
         let apps = Set(picked.map(\.app))
         let hasExplicitInput = picked.contains {
-            switch $0.kind { case .selection, .shot: true; default: false }
+            switch $0.kind { case .selection, .shot, .file: true; default: false }
         }
         let details = picked.map { item -> String in
             switch item.kind {
             case .selection(let text): return String(text.prefix(1500))
+            case .file(let file): return file.name + " " + file.lines.prefix(10).joined(separator: " ")
             case .window(_, let lines): return lines.prefix(10).joined(separator: " ")
             case .shot(let shot): return shot.lines.prefix(10).joined(separator: " ")
             case .tab: return ""
             }
         }
         let selected = zip(picked, details).compactMap { item, text -> Int? in
-            switch item.kind { case .selection, .shot: return topic(in: text); default: return nil }
+            switch item.kind { case .selection, .shot, .file: return topic(in: text); default: return nil }
         }.first
         let focus = selected ?? picked.compactMap { topic(in: $0.title) }.first ?? details.compactMap { topic(in: $0) }.first
         let candidates = sources.filter { item in
