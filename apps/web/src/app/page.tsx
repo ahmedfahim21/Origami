@@ -137,7 +137,7 @@ export default async function Landing() {
           <GradientHeading size="lg" weight="base" className="tracking-tight">
             From a question to a working tool
           </GradientHeading>
-          <p className="mt-3 max-w-2xl text-muted-foreground">Not a summary to read: an app to use. The model chooses and arranges the parts; tested code does the maths, the ranking and the saving.</p>
+          <p className="mt-3 max-w-2xl text-muted-foreground">Not a summary to read: an app to use, designed for your task. Every number in it is read from a page, never typed by the model.</p>
           <AnimatedGroup preset="blur-slide" className="mt-10 grid gap-4 md:grid-cols-3">
             {STEPS.map(({ icon: Icon, title, text }, i) => (
               <TextureCard key={title}>
@@ -157,9 +157,9 @@ export default async function Landing() {
           <div className="mx-auto grid max-w-6xl gap-10 px-6 py-24 lg:grid-cols-[1fr_2fr]">
             <div>
               <GradientHeading size="md" weight="base" className="tracking-tight">
-                Thirty parts, three kinds of app
+                Made for the task, from 60 parts
               </GradientHeading>
-              <p className="mt-3 text-muted-foreground">Origami picks what fits the task: maps for trips, sliders for budgets, a finder when you know your limits.</p>
+              <p className="mt-3 text-muted-foreground">Each app is written for what you're doing, from the same components the best sites use: maps for trips, sliders for budgets, flashcards for learning.</p>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               {KINDS.map(({ icon: Icon, word, parts }) => (
@@ -194,7 +194,7 @@ export default async function Landing() {
                 <MapPinned className="size-4 shrink-0 text-brand" /> Places looked up on a real map, not guessed
               </li>
               <li className="flex gap-2">
-                <MousePointerClick className="size-4 shrink-0 text-brand" /> Text on a page can't run anything: apps are built from a fixed set of parts
+                <MousePointerClick className="size-4 shrink-0 text-brand" /> Apps run sealed off: no network, no access to your account
               </li>
             </ul>
           </div>
@@ -255,7 +255,7 @@ export default async function Landing() {
           <span className="flex items-center gap-2">
             <OrigamiMark className="size-5" /> Origami
           </span>
-          <span className="ml-auto">Built on OpenUI, Sarvam and Claude.</span>
+          <span className="ml-auto">Built on Claude and Sarvam.</span>
         </div>
       </footer>
     </div>

@@ -1,6 +1,3 @@
-import { isMoney, rankable } from "../openui/check";
-import { canFilter } from "../ui/filters";
-import { appCore } from "../openui/specs";
 import type { ChatMessage } from "../sarvam/client";
 import type { AppData, Field, Idea, TabDoc } from "../types";
 
@@ -145,71 +142,3 @@ const LEARN_EXAMPLE = [
   "quiz = Quiz([q1])",
   'q1 = Mcq("Which came last?", ["The Salt March", "Quit India", "Swadeshi"], 1, "Quit India began in {i2.date}.", "i2")',
 ].join("\n");
-
-/** The facts, as the model sees them while composing. */
-export function describeData(data: AppData): string {
-  const fields = data.idea.fields
-    .map((f) => `${describeField(f)}${data.idea.kind === "decide" && rankable(f, data.items) ? " [can be ranked]" : ""}${isMoney(f) ? " [can be budgeted]" : ""}${canFilter(f, data.items) ? " [can filter]" : ""}`)
-    .join("\n");
-  const items = data.items.map((item) => {
-    const facts = data.idea.fields.flatMap((f) => {
-      const fact = item.facts[f.key];
-      if (!fact) return [];
-      const num = f.kind === "number" && fact.num === null ? " (no usable number)" : "";
-      return `  ${f.key}: ${fact.text}${num}`;
-    });
-    return `${item.id} "${item.name}" (from ${item.tabId})${item.image ? " [has picture]" : ""}\n${facts.join("\n")}`;
-  });
-  return `FIELDS\n${fields}\n\nITEMS\n${items.join("\n")}`;
-}
-
-const RULES = [
-  "Arguments are positional only. Never write named arguments.",
-  "Output only openui-lang statements: no prose, no markdown fences.",
-  "Put every component in its own statement, and use every statement in its parent.",
-  'Item ids and field keys are always quoted strings: "i1", "price".',
-  "Never write a price, date, rating or measurement yourself. In text, write it as a token such as {i1.price}; it's shown as the real value with its source. Use a token only if that item has that field.",
-  "In text, write an item's name as {i2}. Everywhere else refer to it by its id, \"i2\", never its name.",
-  "Use Ranker only with fields marked [can be ranked], and Budget only with fields marked [can be budgeted]. If none are marked, leave them out.",
-  "Gallery only for items marked [has picture]. Map only for real places. List only for a field that holds a list.",
-  "Filters and Finder only with fields marked [can filter]. Calculator only with a field marked [can be budgeted]. Scatter needs two number fields most items have. Graph only when the items really relate to each other; every Link label must be true from the facts.",
-  "Pick parts for what this person is trying to do, not a standard dashboard: limits or a budget mean Filters or a Calculator; unsure what they want means a Finder; trade-offs mean a Scatter; tracking progress means a Board; ideas that build on each other mean a Graph. Don't repeat the same kind of part.",
-  "Choose 2 to 5 parts that suit the goal, and mix kinds: a picture or a map next to a table reads better than two tables. Leave out anything the facts can't fill. Start with the most useful.",
-];
-
-function system(idea: Idea, editMode: boolean): string {
-  const example = { decide: DECIDE_EXAMPLE, plan: PLAN_EXAMPLE, learn: LEARN_EXAMPLE }[idea.kind];
-  return appCore.prompt({
-    preamble: [
-      "You arrange facts collected from someone's browser tabs into a small interactive app they'll use right away.",
-      `The app: ${idea.title}. ${idea.pitch}`,
-      "The components hold the values and do the work. You choose which to use and what goes in them.",
-      UNTRUSTED,
-    ].join("\n"),
-    additionalRules: RULES,
-    examples: [example, ...{ decide: [EXPLORE_EXAMPLE, SHOW_EXAMPLE], plan: [SHOW_EXAMPLE, TRACK_EXAMPLE], learn: [TABS_EXAMPLE, TRACK_EXAMPLE] }[idea.kind]],
-    editMode,
-  });
-}
-
-export function composeMessages(data: AppData, about?: string): ChatMessage[] {
-  return [
-    { role: "system", content: system(data.idea, false) },
-    { role: "user", content: `${describeData(data)}${aboutThem(about)}\n\nWrite the app.` },
-  ];
-}
-
-export function repairMessages(data: AppData, program: string, problems: string[], about?: string): ChatMessage[] {
-  return [
-    ...composeMessages(data, about),
-    { role: "assistant", content: program },
-    { role: "user", content: `That has problems:\n${problems.map((p) => `- ${p}`).join("\n")}\n\nWrite the whole app again with them fixed.` },
-  ];
-}
-
-export function refineMessages(data: AppData, program: string, request: string, about?: string): ChatMessage[] {
-  return [
-    { role: "system", content: system(data.idea, true) },
-    { role: "user", content: `${describeData(data)}${aboutThem(about)}\n\nThe app now:\n${program}\n\nChange it: ${request}` },
-  ];
-}
