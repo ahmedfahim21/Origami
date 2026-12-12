@@ -1,6 +1,6 @@
 import { siteOf } from "@origami/core";
 import { AppView, Button, cn, PromptComposer, SiteIcon, Skeleton, type Source, Tooltip, TooltipContent, TooltipTrigger } from "@origami/core/ui";
-import { Check, LoaderCircle, Redo2, RefreshCw, Sparkles, Undo2, X } from "lucide-react";
+import { Check, LoaderCircle, Redo2, RefreshCw, Sparkles, Square, Undo2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browser } from "wxt/browser";
 
@@ -28,14 +28,19 @@ function AppSkeleton() {
   );
 }
 
-function Building({ app, progress }: { app: SavedApp; progress: BuildProgress | null }) {
+function Building({ app, progress, onStop }: { app: SavedApp; progress: BuildProgress | null; onStop: () => void }) {
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <LoaderCircle className="size-3.5 animate-spin" /> Reading {app.docs.length} pages
-        </p>
-        <h1 className="text-3xl tracking-tight">{app.idea.title}</h1>
+      <div className="flex items-end justify-between gap-4">
+        <div className="space-y-1">
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
+            <LoaderCircle className="size-3.5 animate-spin" /> {progress?.program ? "Writing the app" : `Reading ${app.docs.length} pages`}
+          </p>
+          <h1 className="text-3xl tracking-tight">{app.idea.title}</h1>
+        </div>
+        <Button variant="outline" size="sm" onClick={onStop}>
+          <Square className="fill-current" /> Stop
+        </Button>
       </div>
       <ul className="max-w-xl space-y-1" aria-label="Pages being read">
         {app.docs.map((doc) => {
@@ -85,6 +90,8 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
   const [app, setApp] = useState(first);
   const [progress, setProgress] = useState<BuildProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stopped, setStopped] = useState(false);
+  const stopper = useRef<AbortController | null>(null);
   const [refreshing, setRefreshing] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone?: "error" } | null>(null);
   const [changing, setChanging] = useState<string | null>(null);
@@ -101,21 +108,40 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
 
   const build = useCallback(async () => {
     setError(null);
+    setStopped(false);
+    setProgress(null);
     let last: BuildProgress | null = null;
+    const stop = new AbortController();
+    stopper.current = stop;
     try {
       const { idea, docs } = latest.current;
-      const built = await buildApp(idea, docs, (p) => {
-        last = p;
-        setProgress(p);
-      });
+      const built = await buildApp(
+        idea,
+        docs,
+        (p) => {
+          last = p;
+          setProgress(p);
+        },
+        stop.signal,
+      );
       const failed = Object.entries(last!.tabs).filter(([, t]) => t.status === "failed");
       if (failed.length) setNotice({ text: `Left out: ${failed.map(([id, t]) => `${siteOf(docs.find((d) => d.id === id)!.url)} (${t.note})`).join(", ")}` });
       update({ built: { ...built, readAt: Date.now() }, docs: [] });
     } catch (err) {
+      if (stop.signal.aborted) {
+        setStopped(true);
+        setProgress(null);
+        return;
+      }
       console.error("Couldn't build the app:", err);
       setError(message(err));
+    } finally {
+      if (stopper.current === stop) stopper.current = null;
     }
   }, [update]);
+
+  // Leaving the app (closing its tab or view) stops a build no one will see.
+  useEffect(() => () => stopper.current?.abort(), []);
 
   const started = useRef(false);
   useEffect(() => {
@@ -279,7 +305,14 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
       )}
       <div className="mx-auto w-full max-w-5xl flex-1 space-y-5 px-6 pt-10 pb-20">
         {notice && <Notice text={notice.text} tone={notice.tone} onClose={() => setNotice(null)} />}
-        {error ? (
+        {stopped ? (
+          <div role="status" className="space-y-3 rounded-xl p-5 surface-inset">
+            <p>Stopped. Nothing was saved, and no more pages are being read.</p>
+            <Button variant="outline" onClick={() => void build()}>
+              <RefreshCw /> Build it again
+            </Button>
+          </div>
+        ) : error ? (
           <div role="alert" className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5">
             <p className="text-destructive">{error}</p>
             <Button variant="outline" onClick={() => void build()}>
@@ -288,6 +321,16 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
           </div>
         ) : program && (built || progress?.data) ? (
           <div className={cn("transition-opacity", changing && "opacity-60")}>
+            {!built && (
+              <div className="mb-6 flex items-center justify-between gap-3 text-xs text-muted-foreground" aria-live="polite">
+                <span className="flex items-center gap-1.5">
+                  <LoaderCircle className="size-3.5 animate-spin" /> Writing the app
+                </span>
+                <Button variant="outline" size="sm" onClick={() => stopper.current?.abort()}>
+                  <Square className="fill-current" /> Stop
+                </Button>
+              </div>
+            )}
             <AppView
               program={program}
               streaming={!built}
@@ -300,7 +343,7 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
             />
           </div>
         ) : (
-          <Building app={app} progress={progress} />
+          <Building app={app} progress={progress} onStop={() => stopper.current?.abort()} />
         )}
       </div>
     </div>

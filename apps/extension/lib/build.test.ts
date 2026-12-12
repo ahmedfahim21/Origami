@@ -85,6 +85,34 @@ describe("buildApp", () => {
   });
 });
 
+describe("stopping a build", () => {
+  it("stops reading pages, never starts writing, and rejects as stopped rather than failed", async () => {
+    const stop = new AbortController();
+    extract.mockImplementation(
+      (_d, _i, signal) =>
+        new Promise((_, reject) => signal!.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError")))),
+    );
+    const seen: BuildProgress[] = [];
+    const building = buildApp(idea, docs, (p) => seen.push(structuredClone(p)), stop.signal);
+    await vi.waitFor(() => expect(extract).toHaveBeenCalledTimes(2));
+    expect(extract.mock.calls.every(([, , signal]) => signal === stop.signal)).toBe(true);
+    stop.abort();
+    await expect(building).rejects.toMatchObject({ name: "AbortError" });
+    expect(api.compose).not.toHaveBeenCalled();
+    expect(seen.flatMap((p) => Object.values(p.tabs)).some((t) => t.status === "failed")).toBe(false);
+  });
+  it("stops writing when stopped after the pages are read", async () => {
+    const stop = new AbortController();
+    vi.mocked(api.compose).mockImplementation(async function* (_data, signal) {
+      yield { type: "delta", text: "ro" };
+      stop.abort();
+      signal!.throwIfAborted();
+    });
+    await expect(buildApp(idea, docs, () => {}, stop.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(vi.mocked(api.compose).mock.calls[0]![1]).toBe(stop.signal);
+  });
+});
+
 describe("refreshApp", () => {
   const data: AppData = {
     idea,

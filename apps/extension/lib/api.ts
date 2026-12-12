@@ -39,12 +39,12 @@ export async function fetchIdeas(tabs: TabDoc[], goal?: string): Promise<Idea[]>
   return ((await (await post("ideas", { tabs, goal, about: (await getAbout()) || undefined })).json()) as { ideas: Idea[] }).ideas;
 }
 
-export async function extract(tab: TabDoc, idea: Idea): Promise<FoundItem[]> {
-  return ((await (await post("extract", { tab, idea })).json()) as { items: FoundItem[] }).items;
+export async function extract(tab: TabDoc, idea: Idea, signal?: AbortSignal): Promise<FoundItem[]> {
+  return ((await (await post("extract", { tab, idea }, signal)).json()) as { items: FoundItem[] }).items;
 }
 
-export async function* compose(data: AppData): AsyncGenerator<ComposeEvent> {
-  yield* lines<ComposeEvent>(await post("compose", { data, about: (await getAbout()) || undefined }));
+export async function* compose(data: AppData, signal?: AbortSignal): AsyncGenerator<ComposeEvent> {
+  yield* lines<ComposeEvent>(await post("compose", { data, about: (await getAbout()) || undefined }, signal));
 }
 
 export async function* refine(data: AppData, program: string, request: string): AsyncGenerator<ComposeEvent> {

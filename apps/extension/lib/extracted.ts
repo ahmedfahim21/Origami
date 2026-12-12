@@ -28,11 +28,11 @@ async function keyOf(doc: TabDoc, idea: Idea): Promise<string> {
 }
 
 /** The items on a page, from what was kept when its words are the same, else asked for. `kept` says which. */
-export async function extractOnce(doc: TabDoc, idea: Idea): Promise<{ found: FoundItem[]; kept: boolean }> {
+export async function extractOnce(doc: TabDoc, idea: Idea, signal?: AbortSignal): Promise<{ found: FoundItem[]; kept: boolean }> {
   const key = await keyOf(doc, idea);
   const hit = (await browser.storage.local.get(key))[key] as Kept | undefined;
   if (hit) return { found: hit.found, kept: true };
-  const found = await extract(doc, idea);
+  const found = await extract(doc, idea, signal);
   const index = (((await browser.storage.local.get(INDEX))[INDEX] as string[] | undefined) ?? []).filter((k) => k !== key);
   index.push(key);
   const dropped = index.splice(0, Math.max(0, index.length - KEEP));

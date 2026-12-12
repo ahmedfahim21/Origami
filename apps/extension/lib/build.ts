@@ -23,8 +23,11 @@ export interface BuildProgress {
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** One page failing doesn't stop the rest; its failure is reported in `tabs`. */
-export async function buildApp(idea: Idea, docs: TabDoc[], onProgress: (p: BuildProgress) => void): Promise<{ data: AppData; program: string }> {
+/**
+ * One page failing doesn't stop the rest; its failure is reported in `tabs`.
+ * `signal` stops it all, the server's model calls included, and rejects with an AbortError.
+ */
+export async function buildApp(idea: Idea, docs: TabDoc[], onProgress: (p: BuildProgress) => void, signal?: AbortSignal): Promise<{ data: AppData; program: string }> {
   const tabs: Record<string, TabProgress> = Object.fromEntries(docs.map((d) => [d.id, { status: "working", note: "" }]));
   let program: string | null = null;
   let data: AppData | null = null;
@@ -34,10 +37,12 @@ export async function buildApp(idea: Idea, docs: TabDoc[], onProgress: (p: Build
   const found = await Promise.all(
     docs.map(async (doc): Promise<FoundItem[]> => {
       try {
-        const { found: items } = await extractOnce(doc, idea);
+        const { found: items } = await extractOnce(doc, idea, signal);
         tabs[doc.id] = items.length ? { status: "done", note: `${items.length} found` } : { status: "failed", note: `No ${idea.item} found` };
         return items;
       } catch (err) {
+        // Stopped, not failed: let it end the build.
+        if (signal?.aborted) throw err;
         tabs[doc.id] = { status: "failed", note: message(err) };
         return [];
       } finally {
@@ -45,6 +50,7 @@ export async function buildApp(idea: Idea, docs: TabDoc[], onProgress: (p: Build
       }
     }),
   );
+  signal?.throwIfAborted();
   data = withPictures(buildAppData(idea, docs, found.flat()), docs);
   if (data.items.length === 0) {
     const reasons = new Set(Object.values(tabs).map((t) => t.note));
@@ -53,7 +59,7 @@ export async function buildApp(idea: Idea, docs: TabDoc[], onProgress: (p: Build
 
   let text = "";
   let repairing = false;
-  for await (const event of compose(data)) {
+  for await (const event of compose(data, signal)) {
     if (event.type === "done") return { data, program: event.program };
     if (event.type === "error") throw new Error(event.message);
     if (event.type === "repairing") repairing = true;
