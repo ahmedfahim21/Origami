@@ -1,16 +1,17 @@
-# Burned
+# Origami
 
-Turns your open browser tabs into a small app: a ranking you can adjust, a plan you can drag around, a quiz. Every value links back to the line of the page it came from.
+Say what you want to get done. Origami searches the web, reads the best pages, and folds them into a small app you can use: a ranking you can adjust, a day plan on a map, picture cards, a recipe you can copy, a quiz. Every value links back to the line of the page it came from.
 
-Models run on Sarvam; the interface is built with OpenUI.
+Claude searches the web and suggests apps; Sarvam models read the pages and write the apps; the interface is built with OpenUI and shadcn, with maps from mapcn.
 
 ## Run it
 
-You need Node 22 or newer, pnpm and a [Sarvam API key](https://dashboard.sarvam.ai).
+You need Node 22 or newer, pnpm, an [Anthropic API key](https://console.anthropic.com) and a [Sarvam API key](https://dashboard.sarvam.ai).
 
-1. Put your key in `apps/web/.env`:
+1. Put both keys in `apps/web/.env`:
 
    ```
+   ANTHROPIC_API_KEY=your-key
    SARVAM_API_KEY=your-key
    ```
 
@@ -22,9 +23,16 @@ You need Node 22 or newer, pnpm and a [Sarvam API key](https://dashboard.sarvam.
 
 3. In Chrome, open `chrome://extensions`, turn on Developer mode, choose Load unpacked, and pick `apps/extension/.output/chrome-mv3`.
 
-4. Open a few related pages, click Burned in the toolbar and tick them.
+4. Click Origami in the toolbar and say what you want to do.
 
 After changing the extension, run `pnpm build` again and press reload on `chrome://extensions`.
+
+## Use it
+
+- **Workspace** (toolbar button): ask, and the thread shows what was found as cards with each page's own picture, then ideas for apps. Pick one and it opens as a view of its own. The shelf on the right lists the task's apps and pages; a page slides in beside the app, and clicking a value highlights it there. Ask follow-ups from the bar at the bottom.
+- **Change an app**: type in its bar or pick a suggestion; undo and redo are next to it.
+- **Pointer**: select text on any page for Ask or Explain, or press Alt+J to ask at the mouse. Answers cite the page's lines, and can find more on the web, add the page to an app, or carry on in the side panel.
+- **From your tabs**: the side panel also makes an app from tabs you already have open.
 
 ## Test it
 
@@ -32,16 +40,18 @@ After changing the extension, run `pnpm build` again and press reload on `chrome
 pnpm test && pnpm typecheck
 ```
 
-`pnpm --filter @burned/core fixtures` saves real pages, and `pnpm --filter @burned/core spike` compares models on them. The second one spends Sarvam credits, about ₹6 a run.
+`pnpm --filter @origami/core fixtures` saves real pages, and `pnpm --filter @origami/core spike` compares models on them. The second one spends Sarvam credits, about ₹6 a run.
 
 ## How it works
 
 | Part | What it does |
 |---|---|
-| `apps/extension` | Reads the tabs you tick, shows the app, highlights sources |
-| `apps/web` | The server on port 4747. Holds the Sarvam key and answers only this extension |
-| `packages/core` | Prompts, fact checks and the components apps are built from |
+| `apps/extension` | The workspace, side panel and pointer; reads pages in its own frames and highlights sources |
+| `apps/web` | The server on port 4747. Holds the keys and answers only this extension |
+| `packages/core` | Prompts, fact checks, and the components apps are built from |
 
-The model chooses and arranges components, and points at facts by id. It never writes a value it wasn't given: `packages/core/src/facts/verify.ts` checks each fact against its page, and `packages/core/src/openui/check.ts` rejects apps that refer to anything else.
+The model chooses and arranges components, and points at facts by id. It never writes a value it wasn't given: `packages/core/src/facts/verify.ts` checks each fact against its page, and `packages/core/src/openui/check.ts` rejects apps that refer to anything else. Pictures come from the pages themselves; map pins come from looking each place's name up with Photon (OpenStreetMap).
 
-The text of the tabs you tick is sent to Sarvam. Apps are saved only in your browser.
+Your question goes to Anthropic, and the text of the pages read goes to Anthropic and Sarvam. Place names on a map go to Photon. Apps and tasks are saved only in your browser.
+
+The map component is adapted from [mapcn](https://mapcn.dev) (MIT); the prompt box from [Cult UI](https://www.cult-ui.com).
