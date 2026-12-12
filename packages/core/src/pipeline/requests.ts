@@ -63,7 +63,6 @@ export const appDataSchema = z.object({
 /** What the person has said about themselves, kept in their browser and sent with each request that shapes an app. */
 const about = text(500).optional();
 
-export const ideasRequest = z.object({ tabs: z.array(tabDocSchema).min(1).max(12), goal: text(500).optional(), about });
 export const extractRequest = z.object({ tab: tabDocSchema, idea: ideaSchema });
 export const composeRequest = z.object({ data: appDataSchema, about });
 

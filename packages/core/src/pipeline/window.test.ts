@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { readText } from "../read/blocks";
 import { siteOf, windowOf, windowUrl } from "./appData";
-import { ideasRequest } from "./requests";
+import { makeRequest } from "./requests";
 
 describe("window sources", () => {
   it("round-trips an app and a title with spaces and slashes", () => {
@@ -16,10 +16,10 @@ describe("window sources", () => {
     expect(siteOf("https://www.example.com/a")).toBe("example.com");
   });
   it("lets the server accept a window as a page, and still refuses other schemes", () => {
-    const doc = (url: string) => ({ tabs: [{ id: "t1", url, title: "x", blocks: [] }] });
-    expect(ideasRequest.safeParse(doc(windowUrl("Preview", "a.pdf"))).success).toBe(true);
-    expect(ideasRequest.safeParse(doc("file:///etc/passwd")).success).toBe(false);
-    expect(ideasRequest.safeParse(doc("javascript:alert(1)")).success).toBe(false);
+    const doc = (url: string) => ({ docs: [{ id: "t1", url, title: "x", blocks: [] }] });
+    expect(makeRequest.safeParse(doc(windowUrl("Preview", "a.pdf"))).success).toBe(true);
+    expect(makeRequest.safeParse(doc("file:///etc/passwd")).success).toBe(false);
+    expect(makeRequest.safeParse(doc("javascript:alert(1)")).success).toBe(false);
   });
 });
 

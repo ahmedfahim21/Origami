@@ -9,8 +9,6 @@ import * as app from "./apps/[id]/route";
 import * as apps from "./apps/route";
 import * as me from "./me/route";
 import * as shared from "./shared/[shareId]/route";
-import * as task from "./tasks/[id]/route";
-import * as tasks from "./tasks/route";
 import * as usage from "./usage/route";
 
 /** The data routes against a real local Supabase: real sign-in tokens, real row level security, real quota function. */
@@ -106,37 +104,6 @@ describe("/api/me", () => {
   });
 });
 
-describe("/api/tasks", () => {
-  it("creates, lists, changes and deletes a task, touching only what was sent", async () => {
-    const created = await tasks.POST(call("POST", "tasks", a, { title: "Pick a laptop" }), none);
-    expect(created.status).toBe(201);
-    const t = await created.json();
-    expect(Object.keys(t).sort()).toEqual(["createdAt", "id", "items", "pages", "title", "updatedAt"]);
-    expect(t).toMatchObject({ title: "Pick a laptop", items: [], pages: [] });
-
-    const list = await (await tasks.GET(call("GET", "tasks", a), none)).json();
-    expect(list.tasks.map((x: { id: string }) => x.id)).toContain(t.id);
-    expect(Object.keys(list.tasks[0]).sort()).toEqual(["createdAt", "id", "title", "updatedAt"]);
-
-    const items = [{ kind: "user", text: "Under ₹1 lakh" }];
-    const changed = await (await task.PATCH(call("PATCH", `tasks/${t.id}`, a, { items }), params({ id: t.id }))).json();
-    expect(changed).toEqual({ ...t, items, updatedAt: changed.updatedAt });
-    expect(new Date(changed.updatedAt) >= new Date(t.updatedAt)).toBe(true);
-
-    expect((await task.DELETE(call("DELETE", `tasks/${t.id}`, a), params({ id: t.id }))).status).toBe(204);
-    expect((await task.GET(call("GET", `tasks/${t.id}`, a), params({ id: t.id }))).status).toBe(404);
-  });
-  it("keeps one person's tasks from another", async () => {
-    const t = await (await tasks.POST(call("POST", "tasks", a, { title: "Mine" }), none)).json();
-    const p = params({ id: t.id });
-    expect((await task.GET(call("GET", `tasks/${t.id}`, b), p)).status).toBe(404);
-    expect((await task.PATCH(call("PATCH", `tasks/${t.id}`, b, { title: "Theirs" }), p)).status).toBe(404);
-    expect((await task.DELETE(call("DELETE", `tasks/${t.id}`, b), p)).status).toBe(404);
-    expect((await (await task.GET(call("GET", `tasks/${t.id}`, a), p)).json()).title).toBe("Mine");
-    expect((await (await tasks.GET(call("GET", "tasks", b), none)).json()).tasks.some((x: { id: string }) => x.id === t.id)).toBe(false);
-  });
-});
-
 describe("/api/apps", () => {
   it("creates an unbuilt app, then saves the build without touching the rest", async () => {
     const created = await apps.POST(call("POST", "apps", a, { idea, docs: [doc] }), none);
@@ -162,13 +129,6 @@ describe("/api/apps", () => {
     const state = { Filters: { ranges: {}, picks: {} }, "Checklist.c1": ["i1"] };
     const after = await (await app.PATCH(call("PATCH", `apps/${made.id}`, a, { state }), params({ id: made.id }))).json();
     expect(after).toEqual({ ...made, state, updatedAt: after.updatedAt });
-  });
-  it("files an app under a task, and lists a task's apps", async () => {
-    const t = await (await tasks.POST(call("POST", "tasks", a, { title: "Laptops" }), none)).json();
-    const made = await (await apps.POST(call("POST", "apps", a, { idea, docs: [doc], taskId: t.id }), none)).json();
-    expect(made.taskId).toBe(t.id);
-    const list = await (await apps.GET(new Request(`http://127.0.0.1:4747/api/apps?task=${t.id}`, { headers: { origin: ORIGIN, authorization: `Bearer ${a.token}` } }), none)).json();
-    expect(list.apps.map((x: { id: string }) => x.id)).toEqual([made.id]);
   });
   it("refuses pages that aren't web pages", async () => {
     expect((await apps.POST(call("POST", "apps", a, { idea, docs: [{ ...doc, url: "file:///etc/passwd" }] }), none)).status).toBe(400);

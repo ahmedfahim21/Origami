@@ -1,8 +1,7 @@
 "use client";
 
-import type { Idea } from "@origami/core";
-import { OrigamiMark } from "@origami/core/kit";
-import { BookOpen, ChevronsUpDown, ListChecks, LogOut, Plus, Scale, Settings, Share2 } from "lucide-react";
+import { flavorOf, OrigamiMark, Ori } from "@origami/core/kit";
+import { ChevronsUpDown, LogOut, Plus, Settings, Share2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback } from "react";
@@ -24,11 +23,10 @@ import {
 } from "@/components/ui/sidebar";
 import { ThemeSubmenu } from "@/components/origami/theme";
 import { useApi, useOnChange } from "@/lib/client/useApi";
-import type { ApiAppSummary, ApiTask } from "@/lib/rows";
+import type { ApiAppSummary } from "@/lib/rows";
 
 import { UsageMeter } from "./usage-meter";
 
-export const KIND_ICON = { decide: Scale, plan: ListChecks, learn: BookOpen } as const;
 
 interface Me {
   id: string;
@@ -51,14 +49,12 @@ function Loading() {
 
 export function AppSidebar() {
   const path = usePathname();
-  const tasks = useApi<{ tasks: Pick<ApiTask, "id" | "title" | "updatedAt">[] }>("tasks");
   const apps = useApi<{ apps: ApiAppSummary[] }>("apps");
   const me = useApi<Me>("me");
   useOnChange(
     useCallback(() => {
-      tasks.reload();
       apps.reload();
-    }, [tasks.reload, apps.reload]),
+    }, [apps.reload]),
   );
 
   return (
@@ -74,9 +70,9 @@ export function AppSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip="New task" isActive={path === "/app"}>
+            <SidebarMenuButton asChild tooltip="New app" isActive={path === "/app"}>
               <Link href="/app">
-                <Plus /> New task
+                <Plus /> New app
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -84,36 +80,17 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Tasks</SidebarGroupLabel>
-          <SidebarMenu>
-            {tasks.loading ? <Loading /> : null}
-            {tasks.error && <p className="px-2 text-xs text-destructive">{tasks.error.message}</p>}
-            {tasks.data?.tasks.length === 0 && <p className="px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">Your searches will be kept here.</p>}
-            {tasks.data?.tasks.map((t) => (
-              <SidebarMenuItem key={t.id}>
-                <SidebarMenuButton asChild tooltip={t.title} isActive={path === `/app/tasks/${t.id}`}>
-                  <Link href={`/app/tasks/${t.id}`}>
-                    <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/40" aria-hidden />
-                    <span className="truncate">{t.title}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
-        <SidebarGroup>
           <SidebarGroupLabel>Apps</SidebarGroupLabel>
           <SidebarMenu>
             {apps.loading ? <Loading /> : null}
             {apps.error && <p className="px-2 text-xs text-destructive">{apps.error.message}</p>}
             {apps.data?.apps.length === 0 && <p className="px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">Apps you build will show up here.</p>}
             {apps.data?.apps.map((a) => {
-              const Icon = KIND_ICON[(a.idea as Idea).kind];
               return (
                 <SidebarMenuItem key={a.id}>
                   <SidebarMenuButton asChild tooltip={a.title} isActive={path === `/app/apps/${a.id}`}>
                     <Link href={`/app/apps/${a.id}`}>
-                      <Icon className="text-brand" />
+                      <Ori flavor={flavorOf(a.title)} mood="still" className="size-4 shrink-0" />
                       <span className="truncate">{a.title}</span>
                       {a.shareId && <Share2 className="ml-auto size-3 text-muted-foreground" aria-label="Shared" />}
                     </Link>

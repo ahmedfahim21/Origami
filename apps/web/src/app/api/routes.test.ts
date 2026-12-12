@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as compose from "./compose/route";
 import * as extract from "./extract/route";
 import * as find from "./find/route";
-import * as ideas from "./ideas/route";
 import * as make from "./make/route";
 import * as refine from "./refine/route";
 import { signedIn } from "@/lib/auth";
@@ -93,7 +92,6 @@ afterEach(() => {
 });
 
 const routes = [
-  ["ideas", ideas.POST, { tabs: [tab] }, "ideas"],
   ["extract", extract.POST, { tab, idea }, "read"],
   ["compose", compose.POST, { data }, "build"],
   ["find", find.POST, { goal: "compare laptops" }, "search"],
@@ -176,7 +174,9 @@ describe.each(routes)("POST /api/%s", (path, handler, good, kind) => {
   });
 });
 
-describe.each([routes[1]])("POST /api/%s when Sarvam fails", (path, handler, good) => {
+const route = (name: string) => routes.find((r) => r[0] === name)!;
+
+describe.each([route("extract")])("POST /api/%s when Sarvam fails", (path, handler, good) => {
   it.each([
     [402, 402, "Your Sarvam credits have run out. Add more at dashboard.sarvam.ai."],
     [403, 502, "Sarvam rejected the API key. Check SARVAM_API_KEY in apps/web/.env."],
@@ -201,7 +201,7 @@ describe.each([routes[1]])("POST /api/%s when Sarvam fails", (path, handler, goo
   });
 });
 
-describe.each([routes[0], routes[3]])("POST /api/%s when Claude fails", (path, handler, good) => {
+describe.each([route("find")])("POST /api/%s when Claude fails", (path, handler, good) => {
   it.each([
     [401, "invalid x-api-key", 502, "Anthropic rejected the API key. Check ANTHROPIC_API_KEY in apps/web/.env."],
     [400, "Your credit balance is too low to access the Anthropic API.", 402, "Your Anthropic credits have run out. Add more at console.anthropic.com."],
@@ -217,37 +217,6 @@ describe.each([routes[0], routes[3]])("POST /api/%s when Claude fails", (path, h
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "ANTHROPIC_API_KEY is not set. Add it to apps/web/.env." });
     expect(sarvam).not.toHaveBeenCalled();
-  });
-});
-
-describe("POST /api/ideas", () => {
-  it("returns Claude's ideas", async () => {
-    sarvam.mockResolvedValue(claudeJsonReply({ ideas: [idea] }));
-    const res = await ideas.POST(post("ideas", { tabs: [tab], goal: "the cheapest" }));
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ideas: [idea] });
-    expect(isClaude()).toBe(true);
-    const body = sent() as unknown as { model: string; messages: { content: string }[]; output_config: { effort: string } };
-    expect(body.model).toBe("claude-opus-5-5");
-    expect(body.output_config.effort).toBe("low");
-    expect(body.messages[0]!.content).toContain("Price ₹99,900");
-    expect(body.messages[0]!.content).toContain("the cheapest");
-  });
-  it("passes on what the person said about themselves, and leaves it out when they said nothing", async () => {
-    sarvam.mockResolvedValue(claudeJsonReply({ ideas: [idea] }));
-    await ideas.POST(post("ideas", { tabs: [tab], about: "I travel light and work remotely." }));
-    expect(sent().messages[0]!.content).toContain("About this person, in their own words.");
-    expect(sent().messages[0]!.content).toContain("I travel light and work remotely.");
-    await ideas.POST(post("ideas", { tabs: [tab] }));
-    expect(sent(1).messages[0]!.content).not.toContain("About this person");
-    expect((await ideas.POST(post("ideas", { tabs: [tab], about: "x".repeat(501) }))).status).toBe(400);
-  });
-  it("returns none for unrelated tabs", async () => {
-    sarvam.mockResolvedValue(claudeJsonReply({ ideas: [] }));
-    expect(await (await ideas.POST(post("ideas", { tabs: [tab] }))).json()).toEqual({ ideas: [] });
-  });
-  it.each([["no tabs", []], ["too many", Array.from({ length: 13 }, () => tab)], ["a page that isn't a website", [{ ...tab, url: "file:///etc/passwd" }]]])("refuses %s", async (_, tabs) => {
-    expect((await ideas.POST(post("ideas", { tabs }))).status).toBe(400);
   });
 });
 

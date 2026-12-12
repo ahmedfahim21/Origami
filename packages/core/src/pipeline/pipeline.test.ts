@@ -7,7 +7,7 @@ import type { ChatRequest } from "../sarvam/client";
 import { MODELS } from "../sarvam/models";
 import type { AppData, Idea, TabDoc } from "../types";
 import { addTab, buildAppData, type FoundItem, nextTabId, refreshTab, withPictures } from "./appData";
-import { type Deps, extractItems, suggestIdeas } from "./pipeline";
+import { type Deps, extractItems } from "./pipeline";
 import { parseIdeas, toKey } from "./schemas";
 
 const idea: Idea = {
@@ -48,28 +48,6 @@ const fakes = (...replies: (string | Error)[]): Deps => {
 
 beforeEach(() => { calls.length = 0; vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(() => vi.restoreAllMocks());
-
-describe("suggestIdeas", () => {
-  const raw = { ...idea, fields: [{ ...idea.fields[0], key: "Price (INR)" }] };
-  const asked: ClaudeJsonRequest<z.ZodType>[] = [];
-  const claudeSays = (reply: unknown) => (async (req: ClaudeJsonRequest<z.ZodType>) => {
-    asked.push(req);
-    return req.schema.parse(reply);
-  }) as unknown as typeof claudeJson;
-  beforeEach(() => void (asked.length = 0));
-
-  it("asks Claude, and returns usable ideas with clean keys", async () => {
-    expect(await suggestIdeas(tabs, { ask: claudeSays({ ideas: [raw] }) })).toEqual([{ ...idea, fields: [{ ...idea.fields[0], key: "priceINR" }] }]);
-    expect(asked[0]).toMatchObject({ effort: "low", tag: "ideas" });
-    expect(asked[0]!.user).toContain("TAB t1: Tab t1\nPrice ₹99,900");
-  });
-  it("puts what the user asked for first", async () => {
-    await suggestIdeas(tabs, { goal: "cheapest one", ask: claudeSays({ ideas: [] }) });
-    expect(asked[0]!.user).toContain("They say what they want: cheapest one\nPut the app that does exactly this first.");
-  });
-  it("returns nothing for unrelated tabs", async () => expect(await suggestIdeas(tabs, { ask: claudeSays({ ideas: [] }) })).toEqual([]));
-  it("fails loudly on the wrong shape", async () => expect(suggestIdeas(tabs, { ask: claudeSays({ nope: 1 }) })).rejects.toThrow());
-});
 
 describe("parseIdeas", () => {
   it("drops repeats, empty ideas and extras, and units on text", () => {
