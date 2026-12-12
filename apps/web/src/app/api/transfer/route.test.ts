@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { signedIn, type Db } from "@/lib/auth";
+import { makeRequest } from "@origami/core/server";
+import { partsOf } from "@/lib/notch";
 import { POST } from "./route";
 
 vi.mock("@/lib/auth", async (real) => ({ ...(await real<typeof import("@/lib/auth")>()), signedIn: vi.fn() }));
@@ -16,6 +18,30 @@ const build = { kind: "build", goal: "Compare", docs: [], pictures: [], toRead: 
 const widget = { kind: "widget", appId: crypto.randomUUID(), title: "College finder", items: ["i1"] };
 
 describe("private Mac transfers", () => {
+  it("hands a Notes selection, Preview document and small capture to the build API without browser tabs", async () => {
+    const { docs, pictures, toRead } = partsOf([
+      { kind: "selection", id: "sel", app: "Notes", text: "Arrays, sorting and graphs" },
+      { kind: "window", id: "w1", app: "Preview", title: "Guide.pdf", lines: ["Trees and tries", "Graph traversal"] },
+      { kind: "shot", id: "x1", app: "Numbers", lines: ["45 min"], png: "iVBORw0KGgo=" },
+    ]);
+    const goal = "Make a two-week study plan";
+    const created = await post({ kind: "build", docs, pictures, toRead, goal });
+    expect(created).toEqual({ status: 201, body: { ticket: expect.any(String) } });
+    const take = { ...created.body, kind: "take", purpose: "build" };
+    const result = await post(take);
+    expect(result).toEqual({ status: 200, body: {
+      kind: "build", goal, toRead: [], pictures: [{ tabId: "t3", app: "Numbers", png: "iVBORw0KGgo=" }],
+      docs: [
+        { id: "t1", title: "Selected in Notes", url: "origami-window://app/Notes/Selected%20text",
+          blocks: [{ id: "t1.1", text: "Arrays, sorting and graphs" }] },
+        { id: "t2", title: "Guide.pdf", url: "origami-window://app/Preview/Guide.pdf",
+          blocks: [{ id: "t2.1", text: "Trees and tries" }, { id: "t2.2", text: "Graph traversal" }] },
+      ],
+    } });
+    expect(makeRequest.parse({ ...result.body, interactive: true })).toEqual({ docs, pictures, goal, interactive: true });
+    expect((await post(take)).status).toBe(404);
+  });
+
   it.each([build, widget])("only the owner can redeem a $kind once for its intended purpose", async (data) => {
     const created = await post({ ...data, ignored: "never passed along" });
     expect(created).toEqual({ status: 201, body: { ticket: expect.any(String) } });
