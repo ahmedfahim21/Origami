@@ -7,6 +7,8 @@
 
 Select a few topics in Notes with a PDF open in Preview. Press ⌃⌥Space. Origami suggests a study plan and shows `+1` for the related PDF. Choose the suggestion, review the sources and press Return. Watch the topics appear in your browser while Origami builds the controls. Edit the schedule there or reopen it from the clock in the notch.
 
+Turn on Suggest from Open Titles in the menu bar for proactive suggestions. While you’re signed in, Origami periodically matches the frontmost window with related open titles locally. Click the suggestion to review sources before sending anything. The same menu resumes a saved app, finishes an incomplete build in the browser or restores one unsent draft for up to 30 minutes. Discard draft clears it early.
+
 For a checklist, study deck or table, select text and press ⌃⌥W. This path works offline.
 
 ## Screenshots
@@ -39,13 +41,15 @@ Origami starts with a selection. It suggests a task and related windows locally.
 
 The first interactive screen arrives while the remaining sources are being read. The decision model chooses a constrained [OpenUI Lang](https://www.openui.com/docs/openui-lang/overview) view such as `root = Workspace("compare", "budget")`. The [React renderer](apps/web/src/components/origami/workspace.tsx) binds it to verified facts. Sort a shortlist, reveal a study answer or select rows and copy them into Numbers. Long pages are sampled by relevance with original block IDs so evidence in the middle can still surface.
 
+For numeric comparisons, change the sort field to graph it. Each bar starts at zero. A rating out of five uses the full five-point scale. Unconfirmed or conflicting values stay out of the chart. Check Sources for differences, missing facts, possible duplicates and old prices.
+
 The full tool is a separate generated React view checked against the component catalog. Use Review & copy results to get back to the sources, or Undo edit to restore the previous layout in the current session. If generation fails after extraction, you can still use the verified rows.
 
 ## Desktop widgets
 
 | Origami Checklist | Origami Focus |
 | --- | --- |
-| <img src="apps/web/public/guide/widget.webp" width="344" alt="WidgetKit checklist with three interview tasks and a progress bar"> | <img src="apps/web/public/guide/focus.webp" width="344" alt="WidgetKit 25 minute focus timer with an illustrated paper crane"> |
+| <img src="apps/web/public/guide/widget.webp" width="344" alt="WidgetKit checklist with three interview tasks and a progress ring"> | <img src="apps/web/public/guide/focus.webp" width="344" alt="WidgetKit 25 minute focus timer with an illustrated paper crane"> |
 
 These are previews of the native views with sample data. macOS provides the background and controls placement.
 
@@ -53,13 +57,21 @@ These are previews of the native views with sample data. macOS provides the back
 2. For a checklist, select lines in Notes and press ⌃⌥W. Choose Copy for Widget. From a saved web app on Mac, choose Widget, select the names or use Edit as list, choose Copy for Widget and confirm in the Mac app.
 3. Click Import list on the empty widget or the import arrow on an existing list. Widgets with a blank List follow the most recent import. To keep a different list, right-click the widget → Edit Widget → List and enter `Packing :: Tickets | Adapter | Keys`. Identical lists share progress.
 4. For Focus, use Edit Widget to set the subject and a duration from 1 to 120 minutes. Start and stop it on the desktop. The timer has no alarm.
-5. For Snapshot, choose Widget → Use on Mac in a saved app, or press ⌃⌥W → Use in apps… for a local table. Open Widget in the review window. Pick a row and one or two values, then choose Copy Snapshot. Click Import on the desktop widget. The small size shows the first value and medium shows both. To keep up to four separate snapshots, select a different slot in Edit Widget before importing. Use the × button to clear that slot.
+5. For Snapshot, choose Widget → Use on Mac in a saved app, or press ⌃⌥W → Use in apps… for a local table. In Widget, choose a row, one or two values and a slot. Choose Link widget to follow a saved row or Publish for a fixed local snapshot or summary. Right-click the desktop widget → Edit Widget and match the slot. The small size shows the first value. Medium shows both. Repeat with different slots for up to four snapshots.
 
 <p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Small and medium desktop widget previews for Indiranagar, with monthly rent and walking time to the metro"></p>
 
-Snapshots stay as imported until you replace them. Save Widget.json exports the same values for the [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple). There is no automatic transfer to a watch.
+Clear disconnects the slot and reveals any earlier manual import. For a manual copy, choose More → Copy Snapshot, then Import on an unused widget. More → Save Widget.json exports the same values for the [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple). There is no automatic transfer to a watch.
 
 <p align="center"><img width="540" src="apps/web/public/guide/compose.webp" alt="Offline editor with separate Open floating card and Copy for Widget actions"></p>
+
+### Live updates
+
+A linked snapshot checks its saved app about every two minutes while Origami runs under your account. The row ID, title and labels must still match. If you rename a row or remove a field, review the values again. macOS controls when the widget redraws.
+
+To refresh the underlying data, open Updates, select the public pages or exact app windows you want to follow and choose Save and refresh. Origami checks roughly every 15 minutes while running and signed in. Reading pages and extracting changes can use your allowance. Screenshots, selections and imported files are one-time inputs. Sharing pauses updates. Use the menu bar to check status, refresh now or stop and unlink.
+
+The visible browser checks for a new revision every minute. Identical revisions return no app body. For automatic source checks, Origami keeps hashes for up to 32 apps for 24 hours, separated by account, app and saved data. Unchanged documents skip model extraction. The render server reuses up to 24 successful checked programs for ten minutes per process, keyed by the exact code and data.
 
 ### Floating cards
 
@@ -76,7 +88,7 @@ Choose Open floating card for a resizable window with more room for answers or d
 | --- | --- |
 | ⌃⌥Space | Open Make. Pick a suggestion, type a goal or let Origami infer one. Review shows the selected sources. |
 | ⌃⌥W | Prepare a checklist, study deck or table and use it with Mac apps, even when signed out. |
-| ⌃⌥F | Point searches visible windows locally. Search for text or filter by amounts, dates or links. Click a result to bring it forward, copy its value or collect lines with + and choose Make list. Highlighting depends on the app exposing text positions. |
+| ⌃⌥F | Point searches visible windows locally. Search for text or filter by amounts, dates or links. Click a result to bring it forward, copy its value or collect lines with + and choose Make list. The ellipsis offers relevant actions for links, addresses, dates, amounts and errors, plus Copy line with source. Highlighting depends on the app exposing text positions. |
 | ⌃⌥X | Drag over a region. Repeat for more captures. In a reopened app, confirm Add to extend its data. |
 | Hold ⌃⌥ | Speak a request or edit. Releasing the keys sends the recording for transcription and submits the request. |
 
@@ -111,18 +123,20 @@ The default web origin is `http://127.0.0.1:4747`. To change it, set `ORIGAMI_UR
 - Check cited passages for important decisions. Source photos can contact the original image host. The bundled [paper illustrations](apps/web/public/art) are decorative.
 - Supabase stores accounts and apps. A share link exposes values, source details, quotations and future updates. Personal control settings remain private. Stop sharing before adding sensitive material.
 - Floating cards are stored locally in `~/Library/Application Support/app.origami.notch/widgets.json`. Account cards require the same account to reopen. Local cards and imported widget lists are visible to anyone using that Mac login. Copy for Widget and Copy Snapshot replace the clipboard. The extension reads the corresponding Origami format only on import. Each imported list or snapshot stays in extension storage on that Mac login, even after sign-out.
+- The bundled extension has read-only access to the published widget directory under `~/Library/Application Support/app.origami.notch/Published/`. Linked files clear on sign-out. Static publications stay until cleared. Watch settings, including approved URLs or window titles, are stored locally per account. An unsent draft stays in memory only.
 
 ## Use a result on your Mac
 
 Start with ⌃⌥W → Use in apps…, a reopened app in the notch → Use → Use in apps and widgets…, or Widget → Use on Mac in the browser. On a floating card choose Use…. These routes open the same local [OpenUIApple](https://github.com/ahmedfahim21/OpenUIApple) review. Closing it leaves the original untouched.
 
-<p align="center"><img width="760" src="apps/web/public/guide/review.webp" alt="Native shortlist review for three Bengaluru flats with PDF sharing and CSV export"></p>
+<p align="center"><img width="760" src="apps/web/public/guide/review.webp" alt="Native shortlist review for three Bengaluru flats with side-by-side rent and metro charts, PDF sharing and CSV export"></p>
 
-- Review a comparison and uncheck rows to exclude them across destinations. Filtering the table only changes what is visible. On a checklist the checkboxes record progress, so the exported plan still contains every task.
+- Compare two numeric fields side by side in Chart. Switch to Table and uncheck rows to exclude them across destinations. Filtering the table only changes what is visible. On a checklist the checkboxes record progress, so the exported plan still contains every task.
 - Share or drag the PDF, save it to preview with Quick Look, or choose Save CSV for Numbers. File references stay with unchanged rows. Renaming the card preserves them. Editing a row drops its automatic reference and editing the headings drops all automatic references.
 - In Calendar choose a row, start time and duration. Save the event and choose Open event to review the `.ics` file before importing. Origami leaves your calendars untouched.
 - Maps appears when selected rows have unambiguous numeric latitude and longitude columns. Pick a place to open in Maps. Origami never looks up places from private notes.
-- In Widget select a summary or an individual row. Check the preview before copying. Only its title, chosen labels and values, and timestamp go into the snapshot.
+- In Widget select a summary or an individual row. Check both sizes before publishing. Only its title, chosen labels and values, and timestamp go into the snapshot.
+- In Mac apps, preview the text, create a note, save a text file or confirm which titles to add to your default Reminders list. Completed tasks stay out of the list. Calendar also offers a timed reminder for a future start. macOS may request permission for Notes automation or Reminders.
 
 ## Test it
 
@@ -136,7 +150,7 @@ codesign --verify --deep --strict apps/mac/build/Origami.app
 
 The default suites exercise API routes with mocked accounts, the sandbox, extraction and native behaviour. Keep optional database fixtures away from the hosted project.
 
-For a manual check, select two lines in Notes, press ⌃⌥W and import a checklist. Check a task, then verify it survives a relaunch. Open a related PDF, select a topic in Notes and press ⌃⌥Space. Build in the browser, copy a verified row while the controls are being written and reopen the saved app from Recents.
+For a manual check, select two lines in Notes, press ⌃⌥W and import a checklist. Check a task, then verify it survives a relaunch. Open a related PDF, select a topic in Notes and press ⌃⌥Space. Build in the browser, copy a verified row while the controls are being written and reopen the saved app from Recents. For a comparison, switch between Chart and Table. Exclude a row and verify it disappears from CSV and widget choices. Link a remaining row, edit its source, choose Check now, and verify only that slot updates.
 
 ### Mac preview archive
 

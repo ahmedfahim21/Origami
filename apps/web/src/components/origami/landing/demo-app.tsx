@@ -213,12 +213,44 @@ const phones = [
 ];
 
 function Phones() {
+  const [metric, setMetric] = useState<"weight" | "width" | "price">("weight");
   const [offers, setOffers] = useState(["", ""]);
   const prices = offers.map(offerInPaise);
   const valid = prices.every(p => p !== null);
+  const axis = metric === "price" && !valid ? "weight" : metric;
+  const amounts = phones.map((phone, i) => axis === "price" ? Number(prices[i]) / 100 : phone[axis]);
+  const maximum = Math.max(...amounts);
   const delta = valid ? Math.abs(prices[0] - prices[1]) / 100 : 0;
   return (
     <div className="grid gap-4 p-2 sm:grid-cols-2 sm:p-4">
+      <section className="grid items-stretch overflow-hidden rounded-2xl border sm:col-span-2 sm:grid-cols-[32%_1fr]" aria-label="Phone comparison">
+        <div className="relative min-h-28">
+          <Image fill sizes="320px" alt="" src="/art/technology.webp" className="object-cover" />
+        </div>
+        <div className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-xl tracking-tight">Side by side</h3>
+            <div className="flex rounded-xl bg-muted p-1 text-xs">
+              {(["weight", "width", "price"] as const).map(key =>
+                <button key={key} onClick={() => setMetric(key)} aria-pressed={key === axis}
+                  disabled={key === "price" && !valid} title={key === "price" && !valid ? "Enter both offers below" : undefined}
+                  className="rounded-lg px-3 py-2 capitalize aria-pressed:bg-card aria-pressed:shadow-sm disabled:opacity-45">{key}</button>)}
+            </div>
+          </div>
+          {phones.map((phone, i) => {
+            const value = amounts[i];
+            const label = axis === "price" ? "₹" + value.toLocaleString("en-IN") : value + (axis === "weight" ? " g" : " mm");
+            return <div key={phone.name}>
+              <div className="mb-2 flex justify-between text-sm"><span>{phone.name}</span><span className="tabular-nums">{label}</span></div>
+              <div role="meter" aria-label={phone.name + " " + axis} aria-valuenow={value} aria-valuetext={label} aria-valuemin={0} aria-valuemax={maximum}
+                className="h-3 overflow-hidden rounded-full bg-muted">
+                <div className={"h-full origin-left rounded-full motion-safe:transition-transform motion-safe:duration-200 " + (i ? "bg-chart-2" : "bg-chart-1")}
+                  style={{ transform: "scaleX(" + value / maximum + ")" }} />
+              </div>
+            </div>;
+          })}
+        </div>
+      </section>
       {phones.map((phone, i) => (
         <section key={phone.name} className="rounded-2xl bg-muted/60 p-5 sm:p-6">
           <p className="text-sm text-muted-foreground">{i === 0 ? "Apple" : "Samsung"}</p>
@@ -232,7 +264,11 @@ function Phones() {
             Your final price for 256 GB
             <span className="mt-2 flex items-center gap-2 rounded-xl border bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
               ₹ <input className="h-11 w-full min-w-0 bg-transparent tabular-nums outline-none" inputMode="decimal" aria-label={phone.name + " offer in rupees"} placeholder="Enter offer" maxLength={16}
-                value={offers[i]} onChange={e => setOffers(offers.map((v, index) => index === i ? e.target.value : v))} />
+                value={offers[i]} onChange={e => {
+                  const next = offers.map((v, index) => index === i ? e.target.value : v);
+                  setOffers(next);
+                  if (!valid && next.every(value => offerInPaise(value) !== null)) setMetric("price");
+                }} />
             </span>
             {offers[i] && prices[i] === null && <span className="mt-1 block text-xs text-destructive">Enter a price like ₹64,999.</span>}
           </label>
@@ -273,6 +309,7 @@ function WidgetExample() {
 
 export function Playground() {
   const [active, setActive] = useState(1);
+  const [visited, setVisited] = useState(() => new Set([active]));
   const sample = samples[active];
   return (
     <>
@@ -300,7 +337,7 @@ export function Playground() {
           <h2 className="text-3xl tracking-tight">Try a workflow</h2>
           <div className="flex flex-wrap gap-1 rounded-2xl bg-muted p-1">
             {samples.map(({ name, icon: Icon }, i) => (
-              <button key={name} data-press onClick={() => setActive(i)} aria-pressed={active === i}
+              <button key={name} data-press onClick={() => { setActive(i); setVisited(previous => new Set(previous).add(i)); }} aria-pressed={active === i}
                 className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-4 sm:text-sm">
                 <Icon className="hidden size-4 sm:block" />{name}
               </button>
@@ -319,11 +356,11 @@ export function Playground() {
           </div>
         </div>
         <div className="rounded-[26px] border bg-card p-2 shadow-sm sm:p-3">
-          <div hidden={active !== 0}><WidgetExample /></div>
-          <div hidden={active !== 1}><Phones /></div>
-          <div hidden={active !== 2}><Ranker /></div>
-          <div hidden={active !== 3}><Trip /></div>
-          <div hidden={active !== 4}><Quiz /></div>
+          {visited.has(0) && <div hidden={active !== 0}><WidgetExample /></div>}
+          {visited.has(1) && <div hidden={active !== 1}><Phones /></div>}
+          {visited.has(2) && <div hidden={active !== 2}><Ranker /></div>}
+          {visited.has(3) && <div hidden={active !== 3}><Trip /></div>}
+          {visited.has(4) && <div hidden={active !== 4}><Quiz /></div>}
         </div>
       </section>
 
@@ -332,13 +369,15 @@ export function Playground() {
         <div className="mt-6 grid gap-6 sm:grid-cols-2">
           {[
             { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the finished schedule in the browser. Open it again from the clock in the notch." },
-            { shot: "widget", title: "Keep it on your desktop", text: "In Edit Widgets, add Origami Checklist. Choose Widget → Copy for Widget in the browser, confirm on your Mac and click Import list. Add Origami Focus for a work timer." },
+            { shot: "review", title: "Compare two things at once", text: "See rent and walking time together. Pick other columns, change the order or open Table to edit your shortlist before exporting." },
+            { shot: "snapshot", title: "Keep the numbers you care about", text: "Choose Widget → Use on Mac. Link a saved row, then add Origami Snapshot in Edit Widgets with the same slot." },
+            { shot: "focus", title: "Start a focus session", text: "Add Origami Focus from Edit Widgets. Set a subject and duration, then start or stop your timer on the desktop." },
           ].map(({ shot, title, text }) => (
             <article key={shot}>
               <div className="relative aspect-[1.5] overflow-hidden rounded-3xl bg-lavender">
-                <Image fill sizes="500px" src={shot === "plan" ? "/art/study.webp" : "/art/bengaluru.webp"} alt="" className="object-cover" />
+                <Image fill sizes="500px" src={shot === "plan" || shot === "focus" ? "/art/study.webp" : "/art/bengaluru.webp"} alt="" className="object-cover" />
                 <Image width={780} height={620} unoptimized src={"/guide/" + shot + ".webp"} alt={title}
-                  className={"absolute left-1/2 h-auto -translate-x-1/2 drop-shadow-lg " + (shot === "plan" ? "top-0 w-[78%]" : "top-1/2 w-[62%] -translate-y-1/2")} />
+                  className={"absolute left-1/2 h-auto -translate-x-1/2 drop-shadow-lg " + (shot === "plan" ? "top-0 w-[78%]" : shot === "focus" ? "top-1/2 w-[68%] -translate-y-1/2" : "top-1/2 w-[93%] -translate-y-1/2 rounded-xl")} />
               </div>
               <h3 className="mt-4 text-xl tracking-tight">{title}</h3>
               <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{text}</p>
