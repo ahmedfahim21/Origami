@@ -1,0 +1,267 @@
+import SwiftUI
+import OpenUIApple
+import QuickLook
+import MapKit
+import UniformTypeIdentifiers
+
+private struct NativeAnswer: NSViewRepresentable {
+    let document: AppleDocument
+    let changed: (AppleDocument) -> Void
+
+    func makeCoordinator() -> AppleDocument { document }
+
+    static func dismantleNSView(_ view: AnswerView, coordinator: AppleDocument) {
+        coordinator.onChange = nil
+    }
+
+    func makeNSView(context: Context) -> AnswerView {
+        let view = AnswerView()
+        let changed = changed
+        document.onChange = { [weak document, weak view] in
+            if let document { view?.display(document); changed(document) }
+        }
+        return view
+    }
+
+    func updateNSView(_ view: AnswerView, context: Context) { view.display(document) }
+}
+
+struct CardExportSheet: View {
+    static let preferredSize = NSSize(width: 940, height: 550)
+    let card: DesktopCard
+    let done: Set<Int>
+    var close: (() -> Void)?
+    @Environment(\.dismiss) private var dismiss
+    @State private var document: CardDocument?
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let document {
+                CardActions(document: document)
+            } else if let failure {
+                ContentUnavailableView("Couldn’t open this card", systemImage: "doc.badge.ellipsis", description: Text(failure))
+            } else {
+                ProgressView("Preparing preview…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Divider()
+            HStack {
+                Text("Changes here leave the original card intact.").foregroundStyle(.secondary)
+                Spacer()
+                Button("Done") {
+                    if let close { close() } else { dismiss() }
+                }.keyboardShortcut(.cancelAction)
+            }.padding(14)
+        }
+        .frame(minWidth: 760, idealWidth: Self.preferredSize.width, maxWidth: .infinity,
+               minHeight: 520, idealHeight: Self.preferredSize.height, maxHeight: .infinity)
+        .task {
+            do { document = try CardDocument(card, done: done) }
+            catch { failure = error.localizedDescription }
+        }
+    }
+}
+
+struct CardActions: View {
+    enum Destination: String {
+        case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps"
+    }
+    let document: CardDocument
+    @State var destination = Destination.review
+    @State private var places: AppleDocument?
+    @State private var errorText: String?
+    @State private var selection: Set<Int>?
+    @State private var pdf: AnswerPDF?
+    @State private var pdfFailed = false
+    @State private var preview: URL?
+
+    private var included: Int { document.card.kind == .decide ? (selection ?? document.selected).count : document.card.rows.count }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(document.card.title).font(.title3).lineLimit(3).help(document.card.title)
+                Text(document.card.kind == .decide ? "\(included) of \(document.card.rows.count) selected" : "\(included) items")
+                    .foregroundStyle(.secondary)
+                Divider().padding(.vertical, 8)
+                tab(.review, "doc.text")
+                tab(.widget, "widget.small")
+                tab(.calendar, "calendar")
+                if places != nil { tab(.maps, "map") }
+                Spacer()
+            }
+            .padding(16).frame(width: 180).background(.bar)
+            Divider()
+            VStack(spacing: 16) {
+                switch destination {
+                case .review:
+                    NativeAnswer(document: document.preview) { _ in
+                        pdf = nil
+                        pdfFailed = false
+                        refreshSelection()
+                    }.padding(.horizontal, -18).padding(.top, -16)
+                    HStack {
+                        if let pdf {
+                            Image(systemName: "doc.richtext").draggable(pdf).help("Drag this PDF to another app")
+                            ShareLink(item: pdf, preview: SharePreview(pdf.filename)) {
+                                Label("Share PDF", systemImage: "square.and.arrow.up")
+                            }
+                        } else {
+                            if included == 0 {
+                                Text("Select an item to export.").foregroundStyle(.secondary)
+                            } else if pdfFailed {
+                                Button("Retry PDF") { pdfFailed = false }
+                            } else {
+                                ProgressView("Preparing PDF…").controlSize(.small)
+                                    .task(id: selection) {
+                                        do {
+                                            try await Task.sleep(for: .milliseconds(200))
+                                            pdf = try document.answerPDF()
+                                        } catch is CancellationError {
+                                            return
+                                        } catch {
+                                            pdfFailed = true
+                                            errorText = error.localizedDescription
+                                        }
+                                    }
+                            }
+                        }
+                        Spacer()
+                        Button("Save CSV…") {
+                            attempt {
+                                let data = try document.csv()
+                                try save(.commaSeparatedText, document.suggestedName + ".csv") { try data.write(to: $0, options: .atomic) }
+                            }
+                        }.help("Open this spreadsheet in Numbers")
+                        Button("Save PDF…") {
+                            attempt {
+                                let answer = try pdf ?? document.answerPDF()
+                                try save(.pdf, answer.filename) { preview = try answer.write(to: $0).url }
+                            }
+                        }.buttonStyle(.borderedProminent)
+                    }.disabled(included == 0)
+                case .widget:
+                    SnapshotEditor(document: document)
+                case .calendar:
+                    CalendarEditor(document: document)
+                case .maps:
+                    if let places { MapEditor(document: places) }
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(20)
+                .animation(Motion.reduceMotion ? nil : .easeOut(duration: 0.15), value: destination)
+        }
+        .quickLookPreview($preview)
+        .onAppear { refreshSelection() }
+        .alert("Couldn’t complete that action", isPresented: .init(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
+            Button("OK") { errorText = nil }
+        } message: { Text(errorText ?? "") }
+    }
+
+    private func tab(_ target: Destination, _ icon: String) -> some View {
+        Button { destination = target } label: {
+            Label(target.rawValue, systemImage: icon)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8).contentShape(Rectangle())
+                .background(destination == target ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .disabled(target != .review && included == 0)
+        .accessibilityAddTraits(destination == target ? .isSelected : [])
+    }
+
+    private func refreshSelection() {
+        selection = document.selected
+        places = nil
+        attempt { places = try document.places() }
+    }
+
+    private func attempt(_ action: () throws -> Void) {
+        do { try action() } catch { errorText = error.localizedDescription }
+    }
+}
+
+@MainActor func save(_ type: UTType, _ name: String, write: (URL) throws -> Void) rethrows {
+    let panel = NSSavePanel()
+    panel.nameFieldStringValue = name
+    panel.allowedContentTypes = [type]
+    if panel.runModal() == .OK, let url = panel.url { try write(url) }
+}
+
+private struct CalendarEditor: View {
+    let document: CardDocument
+    @State private var row: Int
+    @State private var start = Calendar.current.dateInterval(of: .hour, for: .now)?.end ?? Date.now
+    @State private var minutes = 30
+    @State private var errorText: String?
+    @State private var saved: URL?
+
+    init(document: CardDocument) {
+        self.document = document
+        let indices = document.reviewedIndices
+        let done = document.selected
+        let next = document.card.kind == .plan ? indices.first { !done.contains($0) } : nil
+        _row = State(initialValue: next ?? indices.first ?? -1)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Schedule an item", systemImage: "calendar.badge.plus").font(.title2)
+            Text("Open the saved event to review it in your calendar app.").foregroundStyle(.secondary)
+            Form {
+                Picker("Item", selection: $row) {
+                    ForEach(document.reviewedIndices, id: \.self) { i in Text(document.card.rows[i].name).tag(i) }
+                }
+                DatePicker("Starts", selection: $start, displayedComponents: [.date, .hourAndMinute])
+                Stepper("\(minutes) minutes", value: $minutes, in: 5...240, step: 5)
+                LabeledContent("Time zone", value: TimeZone.current.identifier)
+            }.formStyle(.grouped)
+            if let errorText { Text(errorText).foregroundStyle(.red) }
+            HStack {
+                Spacer()
+                if let saved {
+                    Button("Open event") {
+                        if !NSWorkspace.shared.open(saved) { errorText = "Couldn’t open the saved event." }
+                    }
+                }
+                Button("Save event…") {
+                    do {
+                        errorText = nil
+                        let data = try document.calendarData(row: row, start: start, minutes: minutes)
+                        try save(UTType(filenameExtension: "ics") ?? .data, document.suggestedName + ".ics") {
+                            try data.write(to: $0, options: .atomic)
+                            saved = $0
+                        }
+                    } catch { errorText = error.localizedDescription }
+                }.disabled(!document.reviewedIndices.contains(row)).buttonStyle(.borderedProminent)
+            }
+        }
+        .onChange(of: row) { saved = nil }
+        .onChange(of: start) { saved = nil }
+        .onChange(of: minutes) { saved = nil }
+    }
+}
+
+private struct MapEditor: View {
+    let document: AppleDocument
+    @State private var items: [MKMapItem] = []
+    @State private var index = 0
+    @State private var errorText: String?
+
+    var body: some View {
+        NativeAnswer(document: document) { _ in }
+            .onAppear {
+                do { items = try document.mapItems() } catch { errorText = error.localizedDescription }
+            }
+        if let errorText { Text(errorText).foregroundStyle(.red) }
+        if items.indices.contains(index) {
+            HStack {
+                Picker("Destination", selection: $index) {
+                    ForEach(items.indices, id: \.self) { i in Text(items[i].name ?? "Place \(i + 1)").tag(i) }
+                }
+                Button("Open in Maps") {
+                    if !items[index].openInMaps(launchOptions: nil) { errorText = "Couldn’t open Maps." }
+                }.buttonStyle(.borderedProminent)
+            }
+        }
+    }
+}

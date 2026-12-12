@@ -101,6 +101,7 @@ import Testing
         let draft = try #require(model.widgetDraft)
         #expect(draft.format == .table)
         let card = try draft.card()
-        #expect(card.spreadsheet == "Item\tCost\tSource\nChai\t₹20\t\(url.lastPathComponent) · Row 2")
+        let csv = try CardDocument(card, done: []).csv()
+        #expect(String(decoding: csv, as: UTF8.self) == "\"Item\",\"Cost\",\"Source\"\r\n\"Chai\",\"₹20\",\"\(url.lastPathComponent) · Row 2\"\r\n")
     }
 }
