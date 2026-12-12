@@ -72,6 +72,28 @@ describe("chat", () => {
     await expect(chat(req, { fetch: mock(reply("half", "length")) as never })).rejects.toThrow("cut off at 100 tokens");
     await expect(chat(req, { fetch: mock(reply("")) as never })).rejects.toThrow("no content");
   });
+  it("stops when the caller stops, without retrying, and passes the stop on to the request", async () => {
+    const stop = new AbortController();
+    const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      stop.abort();
+      expect(init?.signal?.aborted).toBe(true);
+      throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    });
+    await expect(chat(req, { fetch: fetch as never, sleep, signal: stop.signal })).rejects.toMatchObject({ status: 499, detail: "stopped by the caller" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+  it("doesn't start a call that was stopped before it began, nor retry one stopped while waiting", async () => {
+    const stop = new AbortController();
+    stop.abort();
+    const fetch = mock(reply("x"));
+    await expect(chat(req, { fetch: fetch as never, signal: stop.signal })).rejects.toMatchObject({ status: 499 });
+    expect(fetch).not.toHaveBeenCalled();
+    const later = new AbortController();
+    const busy = mock(json({}, 503), reply("x"));
+    await expect(chat(req, { fetch: busy as never, signal: later.signal, sleep: async () => later.abort() })).rejects.toMatchObject({ status: 499 });
+    expect(busy).toHaveBeenCalledTimes(1);
+  });
   it("says so when the key is missing", async () => {
     vi.stubEnv("SARVAM_API_KEY", "");
     await expect(chat(req)).rejects.toThrow("SARVAM_API_KEY is not set");

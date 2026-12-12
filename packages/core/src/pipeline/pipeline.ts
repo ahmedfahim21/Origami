@@ -102,6 +102,8 @@ async function* writeApp(
     if (left.length > 0) return yield { type: "error", message: `The app came back broken: ${left.slice(0, 3).join(" ")}` };
     yield { type: "done", program, repaired: true };
   } catch (err) {
+    // Nobody is waiting for it any more: nothing to report.
+    if (request.signal?.aborted) return;
     console.error("compose failed:", err);
     yield { type: "error", message: explain(err).message };
   }

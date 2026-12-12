@@ -230,6 +230,38 @@ describe("POST /api/extract", () => {
   });
 });
 
+describe("stopping", () => {
+  /** Sarvam, taking its time until whoever asked stops waiting. */
+  const slow = () =>
+    sarvam.mockImplementation(
+      (_url, init) =>
+        new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })))),
+    );
+  it("stops reading a page with the model when the extension stops waiting", async () => {
+    slow();
+    const stop = new AbortController();
+    const req = new Request(post("extract", { tab, idea }), { signal: stop.signal });
+    const res = extract.POST(req);
+    await vi.waitFor(() => expect(sarvam).toHaveBeenCalledTimes(1));
+    stop.abort();
+    expect((await res).status).toBe(499);
+    expect(sarvam.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+    expect(sarvam).toHaveBeenCalledTimes(1);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+  it("stops writing an app, and says nothing more, when the extension stops waiting", async () => {
+    slow();
+    const stop = new AbortController();
+    const res = await compose.POST(new Request(post("compose", { data }), { signal: stop.signal }));
+    const body = res.text();
+    await vi.waitFor(() => expect(sarvam).toHaveBeenCalledTimes(1));
+    stop.abort();
+    expect(await body).toBe("");
+    expect(sarvam.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/compose", () => {
   it("streams the app, one event a line", async () => {
     sarvam.mockResolvedValue(streamReply(PROGRAM.slice(0, 20), PROGRAM.slice(20)));

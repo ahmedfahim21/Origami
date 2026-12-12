@@ -70,6 +70,8 @@ export interface RequestOptions {
   /** Injected in tests. */
   sleep?: (ms: number) => Promise<void>;
   fetch?: typeof fetch;
+  /** Stops the call, and any retry, when whoever asked for it has gone (the user pressed Stop). */
+  signal?: AbortSignal;
 }
 
 function apiKey(): string {
@@ -115,24 +117,31 @@ function requestBody(req: ChatRequest, stream: boolean): string {
 }
 
 async function post(body: string, opts: RequestOptions): Promise<Response> {
-  const { timeoutMs = 60_000, retries = 3, sleep = defaultSleep, tag, fetch: doFetch = fetch } = opts;
+  const { timeoutMs = 60_000, retries = 3, sleep = defaultSleep, tag, fetch: doFetch = fetch, signal } = opts;
   const key = apiKey();
   for (let attempt = 1; ; attempt++) {
     const started = Date.now();
-    const log = (status: number | "timeout" | "network") =>
+    const log = (status: number | "timeout" | "network" | "stopped") =>
       console.info(`sarvam ${JSON.stringify({ tag, status, ms: Date.now() - started, attempt })}`);
     let res: Response;
     try {
       // The slot is held until headers arrive, so one long stream can't starve short calls.
-      res = await limiter.run(() =>
-        doFetch(ENDPOINT, {
+      res = await limiter.run(() => {
+        // Stopped while waiting for a slot: don't start at all.
+        signal?.throwIfAborted();
+        const timeout = AbortSignal.timeout(timeoutMs);
+        return doFetch(ENDPOINT, {
           method: "POST",
           headers: { "content-type": "application/json", "api-subscription-key": key },
           body,
-          signal: AbortSignal.timeout(timeoutMs),
-        }),
-      );
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        });
+      });
     } catch (err) {
+      if (signal?.aborted) {
+        log("stopped");
+        throw new SarvamError(499, "stopped by the caller");
+      }
       const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
       log(timedOut ? "timeout" : "network");
       if (timedOut) throw new SarvamError(0, `timed out after ${timeoutMs}ms`);
@@ -151,6 +160,7 @@ async function post(body: string, opts: RequestOptions): Promise<Response> {
     );
     await res.body?.cancel();
     await sleep(wait);
+    if (signal?.aborted) throw new SarvamError(499, "stopped by the caller");
   }
 }
 
