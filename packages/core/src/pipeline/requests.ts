@@ -77,4 +77,4 @@ export const makeRequest = z.object({
 }).refine((r) => r.docs.length + (r.pictures?.length ?? 0) > 0, { message: "Nothing to make an app from.", path: ["docs"] });
 
 export const findRequest = z.object({ goal: text(500).min(3), earlier: z.array(text(500)).max(10).optional() });
-export const refineRequest = z.object({ data: appDataSchema, program: text(30_000).min(1), request: text(2000).min(1), about });
+export const refineRequest = z.object({ data: appDataSchema, program: text(80_000).min(1), request: text(2000).min(1), about });

@@ -1,5 +1,6 @@
 /*
- * Origami's look: shadcn (radix-nova, neutral) on Tailwind v4, with one ember accent.
+ * Origami's look (DESIGN.md): ink on paper, Apple's greys, and colour that belongs to the
+ * ice-cream flavours (apps, charts, Ori). shadcn (radix-nova) on Tailwind v4.
  * Variables sit on :root and :host so the same theme works on pages and inside a
  * shadow root. Dark follows the system unless <html> has class "light" or "dark".
  */
@@ -49,6 +50,23 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-good: var(--good);
+  --color-mint: var(--mint);
+  --color-strawberry: var(--strawberry);
+  --color-blueberry: var(--blueberry);
+  --color-lemon: var(--lemon);
+  --color-lavender: var(--lavender);
+  --color-peach: var(--peach);
+  --color-mint-ink: var(--mint-ink);
+  --color-strawberry-ink: var(--strawberry-ink);
+  --color-blueberry-ink: var(--blueberry-ink);
+  --color-lemon-ink: var(--lemon-ink);
+  --color-lavender-ink: var(--lavender-ink);
+  --color-peach-ink: var(--peach-ink);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   /* Tracking follows size: small text opens up, large text tightens (Apple's UI typography). */
   --text-xs--letter-spacing: 0.012em;
   --text-sm--letter-spacing: 0.004em;
@@ -71,28 +89,49 @@
 :host {
   /* Light by default, dark when the system is, unless the page picks one (class "light" or "dark" on <html>). */
   color-scheme: light dark;
-  --background: light-dark(oklch(0.99 0.002 60), oklch(0.15 0.004 60));
-  --foreground: light-dark(oklch(0.16 0.005 60), oklch(0.97 0.002 60));
-  --card: light-dark(oklch(1 0 0), oklch(0.195 0.005 60));
-  --card-foreground: light-dark(oklch(0.16 0.005 60), oklch(0.97 0.002 60));
-  --popover: light-dark(oklch(1 0 0), oklch(0.21 0.005 60));
-  --popover-foreground: light-dark(oklch(0.16 0.005 60), oklch(0.97 0.002 60));
-  --primary: light-dark(oklch(0.21 0.006 60), oklch(0.93 0.003 60));
-  --primary-foreground: light-dark(oklch(0.985 0 0), oklch(0.2 0.005 60));
-  --secondary: light-dark(oklch(0.965 0.003 60), oklch(0.26 0.006 60));
-  --secondary-foreground: light-dark(oklch(0.21 0.006 60), oklch(0.97 0.002 60));
-  --muted: light-dark(oklch(0.965 0.003 60), oklch(0.26 0.006 60));
-  --muted-foreground: light-dark(oklch(0.52 0.01 60), oklch(0.71 0.01 60));
-  --accent: light-dark(oklch(0.96 0.004 60), oklch(0.27 0.006 60));
-  --accent-foreground: light-dark(oklch(0.21 0.006 60), oklch(0.97 0.002 60));
-  --destructive: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
-  --border: light-dark(oklch(0.915 0.004 60), oklch(1 0 0 / 10%));
-  --input: light-dark(oklch(0.915 0.004 60), oklch(1 0 0 / 15%));
-  --ring: light-dark(oklch(0.7 0.01 60), oklch(0.56 0.01 60));
-  --brand: light-dark(oklch(0.64 0.19 41), oklch(0.72 0.17 45));
-  --brand-foreground: oklch(0.99 0 0);
-  --good: light-dark(oklch(0.56 0.13 155), oklch(0.72 0.14 155));
-  --radius: 0.625rem;
+  /* Ink and paper: the page is grouped grey, cards are white; black ink is the accent. */
+  --background: light-dark(#f5f5f7, #000000);
+  --foreground: light-dark(#0a0a0a, #f5f5f7);
+  --card: light-dark(#ffffff, #1c1c1e);
+  --card-foreground: light-dark(#0a0a0a, #f5f5f7);
+  --popover: light-dark(#ffffff, #2c2c2e);
+  --popover-foreground: light-dark(#0a0a0a, #f5f5f7);
+  --primary: light-dark(#0a0a0a, #f5f5f7);
+  --primary-foreground: light-dark(#ffffff, #0a0a0a);
+  --secondary: light-dark(#e9e9ee, #2c2c2e);
+  --secondary-foreground: light-dark(#0a0a0a, #f5f5f7);
+  --muted: light-dark(#ececf0, #2c2c2e);
+  --muted-foreground: light-dark(#6e6e73, #98989d);
+  --accent: light-dark(#ececf0, #2c2c2e);
+  --accent-foreground: light-dark(#0a0a0a, #f5f5f7);
+  --destructive: light-dark(#e5484d, #ff6369);
+  --border: light-dark(#e2e2e7, #38383a);
+  --input: light-dark(#d9d9de, #48484a);
+  --ring: light-dark(#a1a1a6, #636366);
+  /* "brand" is ink now: the old orange is gone. */
+  --brand: var(--primary);
+  --brand-foreground: var(--primary-foreground);
+  --good: light-dark(#1f9d6b, #5fd3a6);
+  /* The flavours: soft fills for surfaces and Ori, with an ink of each for text on them. */
+  --mint: #a8e6cf;
+  --strawberry: #ffb5c2;
+  --blueberry: #a7c7ff;
+  --lemon: #ffe38a;
+  --lavender: #cdb8ff;
+  --peach: #ffc9a3;
+  --mint-ink: #0f5c42;
+  --strawberry-ink: #8a1f35;
+  --blueberry-ink: #1d4a8f;
+  --lemon-ink: #6b5200;
+  --lavender-ink: #4b2f99;
+  --peach-ink: #8a3d0c;
+  /* Chart series: the flavours a step deeper so thin lines and small bars hold up on white. */
+  --chart-1: light-dark(#7aa9f7, #a7c7ff);
+  --chart-2: light-dark(#5fcf9f, #a8e6cf);
+  --chart-3: light-dark(#f58ea2, #ffb5c2);
+  --chart-4: light-dark(#a98bf5, #cdb8ff);
+  --chart-5: light-dark(#f5c84a, #ffe38a);
+  --radius: 0.875rem;
 }
 :root.light {
   color-scheme: light;
@@ -121,7 +160,7 @@
 
 /* A value whose source line was found on its page. */
 ::highlight(origami) {
-  background: color-mix(in oklch, var(--brand, #f97316) 35%, transparent);
+  background: color-mix(in oklch, var(--lemon, #ffe38a) 70%, transparent);
 }
 
 @layer base {
@@ -134,7 +173,7 @@
     transition: transform 150ms var(--ease-out-soft), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
   }
   [data-press]:active {
-    transform: scale(0.98);
+    transform: scale(0.97);
     transition-duration: 80ms;
   }
 }
@@ -200,6 +239,58 @@
   .surface,
   .surface-inset {
     box-shadow: 0 0 0 1px var(--foreground);
+  }
+}
+
+/* Ori's moods (kit/ori.tsx). Springs with no overshoot; nothing else in Origami loops. */
+.ori .ori-sheet,
+.ori .ori-eyes,
+.ori .ori-flap {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ori-idle .ori-eyes {
+  animation: ori-blink 4.8s infinite;
+}
+.ori-reading .ori-eyes {
+  animation: ori-scan 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.ori-folding .ori-sheet {
+  animation: ori-fold 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.ori-folding .ori-flap {
+  transform-origin: 0% 100%;
+  animation: ori-flap 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.ori-done .ori-sheet {
+  animation: ori-hop 520ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+@keyframes ori-blink {
+  0%, 93%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}
+@keyframes ori-scan {
+  0%, 100% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+}
+@keyframes ori-fold {
+  0%, 100% { transform: rotate(0) scale(1); }
+  45% { transform: rotate(-7deg) scale(0.94, 0.97); }
+}
+@keyframes ori-flap {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.35); }
+}
+@keyframes ori-hop {
+  0% { transform: translateY(0); }
+  40% { transform: translateY(-9%); }
+  100% { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ori .ori-sheet,
+  .ori .ori-eyes,
+  .ori .ori-flap {
+    animation: none !important;
   }
 }
 

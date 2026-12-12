@@ -3,15 +3,17 @@ import { chatJson } from "../sarvam/client";
 import { MODELS } from "../sarvam/models";
 import type { AppData, Idea, TabDoc } from "../types";
 import { buildAppData, type FoundItem, withPictures } from "./appData";
-import { composeApp, type ComposeEvent, type Deps, extractItems } from "./pipeline";
+import { type Allowed } from "../react/check";
+import { type StreamText, type WriteEvent, writeApp } from "../react/write";
+import { type Deps, extractItems } from "./pipeline";
 import { ideasMessages } from "./prompts";
 import { ideasSchema, parseIdeas, toJsonSchema } from "./schemas";
 
 /**
  * Making an app in one go, for the Mac notch: choose the one best app with the fast model,
- * read every source for it at once, then write it, saying what's happening as it goes.
- * Timed on saved pages (scripts/timeIdeas.ts, timeMake.ts): about 1 s to the idea, 1 to 2 s
- * to read the sources, 1 to 2 s to write.
+ * read every source for it at once, then write it as a React app, saying what's happening as it goes.
+ * Timed on saved pages (scripts/timeIdeas.ts, timeMake.ts): about 1 s to the idea and 1 to 2 s
+ * to read the sources; writing the app is the long step.
  */
 
 export type MakeEvent =
@@ -21,13 +23,17 @@ export type MakeEvent =
   /** One source has been read for the idea; `error` if reading it failed, which doesn't stop the rest. */
   | { type: "found"; tabId: string; count: number; error?: string }
   | { type: "data"; data: AppData }
-  | ComposeEvent;
+  | WriteEvent;
 
 export interface MakeOptions {
   goal?: string;
   about?: string;
   signal?: AbortSignal;
   deps?: Deps;
+  /** What a written app may import, and the catalog the model reads: the web app owns both. */
+  allowed?: Allowed;
+  catalog?: string;
+  stream?: StreamText;
 }
 
 /** The single app that would help most, or null if the sources share nothing to build on. */
@@ -72,7 +78,8 @@ export async function* makeApp(docs: TabDoc[], opts: MakeOptions = {}): AsyncGen
     const data = withPictures(buildAppData(idea, docs, found), docs);
     if (data.items.length === 0) return yield { type: "error", message: `Nothing to build "${idea.title}" from: no ${idea.item} was found in what you picked.` };
     yield { type: "data", data };
-    yield* composeApp(data, { about, signal, deps });
+    if (!opts.allowed || !opts.catalog) throw new Error("makeApp needs the component catalog to write an app.");
+    yield* writeApp(data, { allowed: opts.allowed, catalog: opts.catalog, about, signal, stream: opts.stream });
   } catch (err) {
     if (signal?.aborted) return;
     console.error("make failed:", err);
