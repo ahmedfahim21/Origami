@@ -1,11 +1,16 @@
 import { defineComponent } from "@openuidev/react-lang";
-import { ArrowDown, ArrowUp, GripVertical, Minus, Plus } from "lucide-react";
+import { cn } from "cn";
+import { ArrowDown, ArrowUp, Clock, GripVertical, Minus, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { BudgetSpec, ChecklistSpec, ItinerarySpec } from "../openui/specs";
 import { arrange, type DayStops, moveStop, nudge } from "./arrange";
-import { idOf, ItemName, RichText, useApp, useSaved, Value } from "./context";
+import { idOf, ItemName, Part, RichText, useApp, useSaved, Value } from "./context";
 import { withUnit } from "./format";
+import { Button } from "./kit/button";
+import { Checkbox } from "./kit/checkbox";
+import { Progress } from "./kit/progress";
+import { Separator } from "./kit/separator";
 
 export const Itinerary = defineComponent({
   ...ItinerarySpec,
@@ -44,56 +49,76 @@ export const Itinerary = defineComponent({
       },
     });
     return (
-      <div className="b-days">
-        {board.map(({ day, stops: keys }) => (
-          <section key={day} className={over === day ? "b-day b-over" : "b-day"} {...target(day, day, null)}>
-            <h3>
-              <RichText text={days.find((d) => d.key === day)!.label} />
-            </h3>
-            {keys.length === 0 && <p className="b-muted">Nothing yet. Drag something here.</p>}
-            {keys.map((key) => {
-              const stop = stops.get(key)!;
-              const it = item(stop.item);
-              const [up, down] = [nudge(board, key, -1), nudge(board, key, 1)];
-              return (
-                <div
-                  key={key}
-                  className={`b-stop${dragging === key ? " b-dragging" : ""}${over === key ? " b-over" : ""}`}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.effectAllowed = "move";
-                    setDragging(key);
-                  }}
-                  onDragEnd={() => {
-                    setDragging(null);
-                    setOver(null);
-                  }}
-                  {...target(key, day, key)}
-                >
-                  <GripVertical size={16} className="b-grip" aria-hidden />
-                  <div>
-                    <p className="b-row">
-                      <span>{it && <ItemName item={it} />}</span>
-                      <span className="b-muted">{stop.time}</span>
-                    </p>
-                    {stop.note && (
-                      <p className="b-muted">
-                        <RichText text={stop.note} />
-                      </p>
+      <div className="grid gap-4 md:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]">
+        {board.map(({ day, stops: keys }, n) => (
+          <Part
+            key={day}
+            data-day=""
+            title={
+              <span className="flex items-center gap-2">
+                <span className="grid size-6 place-items-center rounded-full bg-brand text-xs text-brand-foreground tabular-nums">{n + 1}</span>
+                <RichText text={days.find((d) => d.key === day)!.label} />
+              </span>
+            }
+            className={cn("p-4 transition-colors", over === day && "border-brand bg-brand/[0.04]")}
+            {...target(day, day, null)}
+          >
+            <div className="space-y-2">
+              {keys.length === 0 && <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">Nothing yet. Drag something here.</p>}
+              {keys.map((key) => {
+                const stop = stops.get(key)!;
+                const it = item(stop.item);
+                const [up, down] = [nudge(board, key, -1), nudge(board, key, 1)];
+                return (
+                  <div
+                    key={key}
+                    data-stop=""
+                    className={cn(
+                      "group flex items-start gap-2 rounded-lg border bg-background p-2.5 transition-[box-shadow,opacity,border-color]",
+                      dragging === key && "opacity-40",
+                      over === key && "border-t-2 border-t-brand",
                     )}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "move";
+                      setDragging(key);
+                    }}
+                    onDragEnd={() => {
+                      setDragging(null);
+                      setOver(null);
+                    }}
+                    {...target(key, day, key)}
+                  >
+                    <GripVertical className="mt-0.5 size-4 shrink-0 cursor-grab text-muted-foreground/60 active:cursor-grabbing" aria-hidden />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="min-w-0 truncate text-sm">{it && <ItemName item={it} />}</span>
+                        {stop.time && (
+                          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                            <Clock className="size-3" aria-hidden />
+                            {stop.time}
+                          </span>
+                        )}
+                      </div>
+                      {stop.note && (
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          <RichText text={stop.note} />
+                        </p>
+                      )}
+                    </div>
+                    <span className="flex flex-col opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                      <Button variant="ghost" size="icon-xs" aria-label="Move earlier" disabled={!up} onClick={() => up && setSaved(up)}>
+                        <ArrowUp />
+                      </Button>
+                      <Button variant="ghost" size="icon-xs" aria-label="Move later" disabled={!down} onClick={() => down && setSaved(down)}>
+                        <ArrowDown />
+                      </Button>
+                    </span>
                   </div>
-                  <span className="b-nudge">
-                    <button type="button" aria-label="Move earlier" disabled={!up} onClick={() => up && setSaved(up)}>
-                      <ArrowUp size={14} />
-                    </button>
-                    <button type="button" aria-label="Move later" disabled={!down} onClick={() => down && setSaved(down)}>
-                      <ArrowDown size={14} />
-                    </button>
-                  </span>
-                </div>
-              );
-            })}
-          </section>
+                );
+              })}
+            </div>
+          </Part>
         ))}
       </div>
     );
@@ -108,27 +133,21 @@ export const Checklist = defineComponent({
     const checks = (props.checks ?? []).map((c, n) => ({ key: idOf(c) ?? String(n), ...c.props }));
     const done = checks.filter((c) => ticked.includes(c.key)).length;
     return (
-      <section>
-        <div className="b-row">
-          <h3>{props.title}</h3>
-          <span className="b-muted">
-            {done} of {checks.length}
-          </span>
-        </div>
-        <ul className="b-checks">
+      <Part title={props.title} aside={`${done} of ${checks.length}`}>
+        <Progress value={checks.length ? (done / checks.length) * 100 : 0} className="mb-3" aria-label="Done" />
+        <ul className="divide-y">
           {checks.map((c) => {
             const it = item(c.item);
             const on = ticked.includes(c.key);
+            const id = `c-${statementId}-${c.key}`;
             return (
-              <li key={c.key} className={on ? "b-done" : undefined}>
-                <label>
-                  <input type="checkbox" checked={on} onChange={() => setTicked(on ? ticked.filter((k) => k !== c.key) : [...ticked, c.key])} />
-                  <span>
-                    <RichText text={c.text} />
-                  </span>
+              <li key={c.key} className="flex items-start gap-3 py-2.5">
+                <Checkbox id={id} checked={on} className="mt-0.5" onCheckedChange={() => setTicked(on ? ticked.filter((k) => k !== c.key) : [...ticked, c.key])} />
+                <label htmlFor={id} className={cn("flex-1 text-sm leading-snug transition-colors", on && "text-muted-foreground line-through decoration-muted-foreground/50")}>
+                  <RichText text={c.text} />
                 </label>
                 {it && (
-                  <span className="b-muted">
+                  <span className="shrink-0 text-xs text-muted-foreground">
                     <ItemName item={it} />
                   </span>
                 )}
@@ -136,7 +155,7 @@ export const Checklist = defineComponent({
             );
           })}
         </ul>
-      </section>
+      </Part>
     );
   },
 });
@@ -157,38 +176,37 @@ export const Budget = defineComponent({
     const totals = new Map<string | null, number>();
     for (const l of lines) totals.set(l.field.unit, (totals.get(l.field.unit) ?? 0) + l.price * l.count);
     return (
-      <section>
-        <h3>{props.title}</h3>
-        <ul className="b-budget">
+      <Part title={props.title}>
+        <ul className="divide-y">
           {lines.map((l) => (
-            <li key={l.key}>
-              <span>
-                <ItemName item={l.item} />
-                <span className="b-muted">
-                  {" "}
+            <li key={l.key} className="grid grid-cols-[minmax(0,1fr)_auto_6rem] items-center gap-3 py-2.5 text-sm">
+              <span className="min-w-0">
+                <ItemName item={l.item} icon />
+                <span className="block text-xs text-muted-foreground">
                   {l.field.label} <Value item={l.item} field={l.field} />
                 </span>
               </span>
-              <span className="b-count">
-                <button type="button" aria-label={`Fewer ${l.item.name}`} disabled={l.count === 0} onClick={() => setCounts({ ...counts, [l.key]: l.count - 1 })}>
-                  <Minus size={14} />
-                </button>
-                <span>{l.count}</span>
-                <button type="button" aria-label={`More ${l.item.name}`} onClick={() => setCounts({ ...counts, [l.key]: l.count + 1 })}>
-                  <Plus size={14} />
-                </button>
+              <span className="flex items-center gap-1">
+                <Button variant="outline" size="icon-xs" aria-label={`Fewer ${l.item.name}`} disabled={l.count === 0} onClick={() => setCounts({ ...counts, [l.key]: l.count - 1 })}>
+                  <Minus />
+                </Button>
+                <span className="w-6 text-center tabular-nums">{l.count}</span>
+                <Button variant="outline" size="icon-xs" aria-label={`More ${l.item.name}`} onClick={() => setCounts({ ...counts, [l.key]: l.count + 1 })}>
+                  <Plus />
+                </Button>
               </span>
-              <span className="b-amount">{withUnit(l.price * l.count, l.field.unit)}</span>
+              <span className="text-right tabular-nums">{withUnit(l.price * l.count, l.field.unit)}</span>
             </li>
           ))}
         </ul>
+        <Separator className="my-2" />
         {[...totals].map(([unit, sum]) => (
-          <p key={unit} className="b-row b-total">
-            <span>Total</span>
-            <span>{withUnit(sum, unit)}</span>
+          <p key={unit} data-total="" className="flex items-baseline justify-between pt-1 text-lg">
+            <span className="text-sm text-muted-foreground">Total</span>
+            <span className="tabular-nums">{withUnit(sum, unit)}</span>
           </p>
         ))}
-      </section>
+      </Part>
     );
   },
 });

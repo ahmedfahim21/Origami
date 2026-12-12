@@ -3,6 +3,7 @@ import type { z } from "zod";
 
 import { APP_GROUPS, APP_SPECS, AppSpec, SectionSpec } from "../openui/specs";
 import { AppContext, type AppHost } from "./context";
+import { TooltipProvider } from "./kit/tooltip";
 import { CompareTable, Ranker, Take } from "./decide";
 import { Flashcards, Quiz, Timeline } from "./learn";
 import { Budget, Checklist, Itinerary } from "./plan";
@@ -10,10 +11,10 @@ import { Budget, Checklist, Itinerary } from "./plan";
 const App = defineComponent({
   ...AppSpec,
   component: ({ props, renderNode }) => (
-    <article className="b-app">
-      <h1>{props.title}</h1>
+    <article className="space-y-5">
+      <h1 className="text-3xl tracking-tight text-balance">{props.title}</h1>
       {(props.parts ?? []).map((part, n) => (
-        <div key={n} className="b-part">
+        <div key={n} className="animate-in fade-in slide-in-from-bottom-1 duration-300">
           {renderNode(part)}
         </div>
       ))}
@@ -24,12 +25,10 @@ const App = defineComponent({
 const Section = defineComponent({
   ...SectionSpec,
   component: ({ props, renderNode }) => (
-    <section className="b-section">
-      <h2>{props.heading}</h2>
+    <section className="space-y-4 pt-2">
+      <h2 className="text-xl tracking-tight">{props.heading}</h2>
       {(props.parts ?? []).map((part, n) => (
-        <div key={n} className="b-part">
-          {renderNode(part)}
-        </div>
+        <div key={n}>{renderNode(part)}</div>
       ))}
     </section>
   ),
@@ -45,14 +44,16 @@ export const appLibrary = createLibrary({ root: "App", components: [...views, ..
 export function AppView({ program, streaming, host }: { program: string; streaming: boolean; host: AppHost }) {
   return (
     <AppContext value={host}>
-      <Renderer
+      <TooltipProvider delayDuration={250}>
+        <Renderer
         response={program}
         library={appLibrary}
         isStreaming={streaming}
         onError={(errors) => {
           if (!streaming && errors.length) console.error("The app has problems:", errors);
         }}
-      />
+        />
+      </TooltipProvider>
     </AppContext>
   );
 }

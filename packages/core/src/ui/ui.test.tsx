@@ -60,7 +60,7 @@ describe("Take", () => {
     show(['root = App("Pick", [t])', 't = Take("Get {i2} at {i2.price}.", ["i2"])']);
     expect(screen.getByRole("heading", { name: "Pick" })).toBeTruthy();
     expect(screen.getByText("The AI's opinion")).toBeTruthy();
-    expect(document.querySelector(".b-take")!.textContent).toContain("Get Zen at ₹84,990 was ₹89,990.");
+    expect(document.querySelector("[data-part=take]")!.textContent).toContain("Get Zen at ₹84,990 was ₹89,990.");
   });
   it("opens the source of a value", () => {
     show(['root = App("Pick", [t])', 't = Take("{i1.price}", ["i1"])']);
@@ -90,7 +90,7 @@ describe("Ranker", () => {
   });
   it("re-ranks when a slider moves, and saves only that", () => {
     show(lines);
-    fireEvent.change(screen.getByRole("slider", { name: /Price/ }), { target: { value: "0" } });
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Price" }), { key: "Home" });
     expect(names()).toEqual(["Air", "Zen"]);
     expect(save).toHaveBeenCalledExactlyOnceWith("Ranker.r", { weights: { price: 0 }, limits: {} });
   });
@@ -121,7 +121,7 @@ describe("CompareTable", () => {
   });
   it("marks the best of each column", () => {
     show(['root = App("Pick", [t])', 't = CompareTable(["i1", "i2"], ["price", "battery", "colour"])']);
-    expect([...document.querySelectorAll(".b-best")].map((c) => c.textContent)).toEqual(["18 hours", "₹84,990 was ₹89,990"]);
+    expect([...document.querySelectorAll("[data-best]")].map((c) => c.textContent)).toEqual(["18 hours", "₹84,990 was ₹89,990"]);
   });
 });
 
@@ -140,8 +140,8 @@ describe("Itinerary", () => {
   it("drags a stop to another day", () => {
     show(lines);
     const dataTransfer = { effectAllowed: "" };
-    fireEvent.dragStart(document.querySelectorAll(".b-stop")[0]!, { dataTransfer });
-    fireEvent.drop(document.querySelectorAll(".b-day")[1]!, { dataTransfer });
+    fireEvent.dragStart(document.querySelectorAll("[data-stop]")[0]!, { dataTransfer });
+    fireEvent.drop(document.querySelectorAll("[data-day]")[1]!, { dataTransfer });
     expect(save).toHaveBeenCalledExactlyOnceWith("Itinerary.p", [{ day: "d1", stops: ["s2"] }, { day: "d2", stops: ["s3", "s1"] }]);
   });
 });
@@ -161,7 +161,7 @@ describe("Checklist", () => {
 describe("Budget", () => {
   it("adds up as quantities change", () => {
     show(['root = App("Trip", [b])', 'b = Budget("Cost", [l1, l2])', 'l1 = BudgetLine("i1", "price", 1)', 'l2 = BudgetLine("i2", "price", 0)']);
-    const total = () => document.querySelector(".b-total")!.textContent;
+    const total = () => document.querySelector("[data-total]")!.textContent;
     expect(total()).toBe("Total₹99,900");
     fireEvent.click(screen.getByRole("button", { name: "More Zen" }));
     expect(total()).toBe("Total₹1,84,890");

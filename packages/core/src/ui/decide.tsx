@@ -1,20 +1,30 @@
 import { defineComponent } from "@openuidev/react-lang";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { cn } from "cn";
+import { ArrowDown, ArrowUp, ArrowUpDown, Sparkles } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { CompareTableSpec, RankerSpec, TakeSpec } from "../openui/specs";
 import type { Field, Item } from "../types";
-import { ItemName, RichText, useApp, useSaved, Value } from "./context";
+import { ItemName, Part, RichText, useApp, useSaved, Value } from "./context";
+import { Badge } from "./kit/badge";
+import { Button } from "./kit/button";
+import { Input } from "./kit/input";
+import { Label } from "./kit/label";
+import { Slider } from "./kit/slider";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./kit/table";
 import { rank } from "./rank";
 
 export const Take = defineComponent({
   ...TakeSpec,
   component: ({ props }) => (
-    <aside className="b-take">
-      <p className="b-label">The AI's opinion</p>
-      <p>
-        <RichText text={props.text} />
-      </p>
+    <aside data-part="take" className="flex gap-3 rounded-xl border border-brand/25 bg-brand/[0.06] p-4">
+      <Sparkles className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
+      <div className="space-y-1">
+        <p className="text-xs tracking-wide text-muted-foreground uppercase">The AI's opinion</p>
+        <p className="leading-relaxed">
+          <RichText text={props.text} />
+        </p>
+      </div>
     </aside>
   ),
 });
@@ -29,7 +39,7 @@ function useSlide() {
       const was = tops.current.get(id);
       const top = row.offsetTop;
       tops.current.set(id, top);
-      if (!still && was !== undefined && was !== top) row.animate([{ transform: `translateY(${was - top}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+      if (!still && was !== undefined && was !== top) row.animate([{ transform: `translateY(${was - top}px)` }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)" });
     }
   });
   return (id: string) => (row: HTMLElement | null) => {
@@ -42,6 +52,8 @@ interface Choices {
   weights: Record<string, number>;
   limits: Record<string, number | null>;
 }
+
+const WEIGHT_WORDS = ["Ignored", "A little", "Some", "Matters", "A lot", "Most"];
 
 export const Ranker = defineComponent({
   ...RankerSpec,
@@ -58,66 +70,87 @@ export const Ranker = defineComponent({
     const ranked = rank(items(props.items), criteria);
     const inPlay = ranked.filter((r) => r.ruledOut.length === 0).length;
     return (
-      <section className="b-ranker">
-        <div className="b-controls">
-          <p className="b-label">What matters to you</p>
-          {criteria.map(({ field: f, weight, limit }) => (
-            <div key={f.key} className="b-criterion">
-              <label>
-                <span className="b-row">
-                  <span>{f.label}</span>
-                  <span className="b-muted">{weight === 0 ? "ignored" : f.better === "lower" ? "lower is better" : "higher is better"}</span>
-                </span>
-                <input type="range" min={0} max={5} step={1} value={weight} onChange={(e) => setChoices({ ...choices, weights: { ...choices.weights, [f.key]: Number(e.target.value) } })} />
-              </label>
-              <label className="b-row b-muted">
-                <span>
-                  Rule out {f.better === "lower" ? "above" : "below"}
-                  {f.unit && ` (${f.unit})`}
-                </span>
-                <input
-                  type="number"
-                  className="b-limit"
-                  value={limit ?? ""}
-                  placeholder="any"
-                  aria-label={`Rule out ${f.label} ${f.better === "lower" ? "above" : "below"}`}
-                  onChange={(e) => setChoices({ ...choices, limits: { ...choices.limits, [f.key]: e.target.value === "" ? null : Number(e.target.value) } })}
-                />
-              </label>
-            </div>
-          ))}
-        </div>
-        <ol className="b-ranking">
-          {ranked.map(({ item, score, missing, ruledOut }, n) => (
-            <li key={item.id} ref={slide(item.id)} className={ruledOut.length ? "b-out" : undefined}>
-              <span className="b-place">{n < inPlay ? n + 1 : "–"}</span>
-              <div>
-                <div className="b-row">
-                  <span className="b-name">
-                    <ItemName item={item} />
-                  </span>
-                  <span className="b-muted">{Math.round(score * 100)} of 100</span>
-                </div>
-                <div className="b-bar">
-                  <span style={{ width: `${score * 100}%` }} />
-                </div>
-                <dl className="b-facts">
-                  {criteria.map(({ field: f }) => (
-                    <div key={f.key}>
-                      <dt>{f.label}</dt>
-                      <dd>
-                        <Value item={item} field={f} />
-                      </dd>
+      <Part title="Ranked for you" aside={`${inPlay} of ${ranked.length} in the running`}>
+        <div className="grid gap-6 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+          <div className="space-y-5 md:border-r md:pr-6">
+            <p className="text-xs tracking-wide text-muted-foreground uppercase">What matters to you</p>
+            {criteria.map(({ field: f, weight, limit }) => {
+              const dir = f.better === "lower" ? "above" : "below";
+              return (
+                <div key={f.key} className="space-y-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <Label asChild>
+                      <span>{f.label}</span>
+                    </Label>
+                    <span className="text-xs text-muted-foreground">{WEIGHT_WORDS[weight]}</span>
+                  </div>
+                  <Slider
+                    thumbLabel={f.label}
+                    min={0}
+                    max={5}
+                    step={1}
+                    value={[weight]}
+                    onValueChange={([v]) => setChoices({ ...choices, weights: { ...choices.weights, [f.key]: v ?? 0 } })}
+                  />
+                  {f.kind === "number" && (
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>
+                        Rule out {dir}
+                        {f.unit && ` (${f.unit})`}
+                      </span>
+                      <Input
+                        type="number"
+                        className="h-7 w-24 text-xs"
+                        value={limit ?? ""}
+                        placeholder="Any"
+                        aria-label={`Rule out ${f.label} ${dir}`}
+                        onChange={(e) => setChoices({ ...choices, limits: { ...choices.limits, [f.key]: e.target.value === "" ? null : Number(e.target.value) } })}
+                      />
                     </div>
-                  ))}
-                </dl>
-                {ruledOut.length > 0 && <p className="b-note">Ruled out on {ruledOut.map((f) => f.label.toLowerCase()).join(" and ")}</p>}
-                {missing.length > 0 && <p className="b-note">No usable number for {missing.map((f) => f.label.toLowerCase()).join(" or ")}, so it counts as average</p>}
-              </div>
-            </li>
-          ))}
-        </ol>
-      </section>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <ol className="relative space-y-2">
+            {ranked.map(({ item, score, missing, ruledOut }, n) => {
+              const out = ruledOut.length > 0;
+              return (
+                <li key={item.id} ref={slide(item.id)} data-out={out ? "" : undefined} className={cn("rounded-lg border p-3 transition-opacity", n === 0 && !out && "border-brand/40 bg-brand/[0.04]", out && "opacity-55")}>
+                  <div className="flex items-start gap-3">
+                    <span className={cn("grid size-7 shrink-0 place-items-center rounded-full border text-sm tabular-nums", n === 0 && !out ? "border-brand bg-brand text-brand-foreground" : "text-muted-foreground")}>{n < inPlay ? n + 1 : "–"}</span>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="truncate">
+                          <ItemName item={item} icon />
+                        </span>
+                        <Badge variant={n === 0 && !out ? "default" : "secondary"} className="tabular-nums">
+                          {Math.round(score * 100)} of 100
+                        </Badge>
+                      </div>
+                      <div className="h-1 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${score * 100}%` }} />
+                      </div>
+                      <dl className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-x-4 gap-y-1 text-sm">
+                        {criteria.map(({ field: f }) => (
+                          <div key={f.key} className="min-w-0">
+                            <dt className="text-xs text-muted-foreground">{f.label}</dt>
+                            <dd className="truncate">
+                              <Value item={item} field={f} />
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                      {out && <p className="text-xs text-destructive">Ruled out on {ruledOut.map((f) => f.label.toLowerCase()).join(" and ")}</p>}
+                      {missing.length > 0 && <p className="text-xs text-muted-foreground">No usable number for {missing.map((f) => f.label.toLowerCase()).join(" or ")}, so it counts as average</p>}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      </Part>
     );
   },
 });
@@ -152,41 +185,44 @@ export const CompareTable = defineComponent({
     const all = items(props.items);
     const header = (key: string, label: string) => {
       const on = sort?.key === key;
+      const Icon = !on ? ArrowUpDown : sort.up ? ArrowUp : ArrowDown;
       return (
-        <th key={key} scope="col" aria-sort={on ? (sort.up ? "ascending" : "descending") : "none"}>
-          <button type="button" onClick={() => setSort(!on ? { key, up: true } : sort.up ? { key, up: false } : null)}>
+        <TableHead key={key} scope="col" aria-sort={on ? (sort.up ? "ascending" : "descending") : "none"}>
+          <Button variant="ghost" size="sm" className="-ml-2.5 font-normal text-muted-foreground data-[on]:text-foreground" data-on={on ? "" : undefined} onClick={() => setSort(!on ? { key, up: true } : sort.up ? { key, up: false } : null)}>
             {label}
-            {on && (sort.up ? <ArrowUp size={14} /> : <ArrowDown size={14} />)}
-          </button>
-        </th>
+            <Icon aria-hidden className={cn(!on && "opacity-40")} />
+          </Button>
+        </TableHead>
       );
     };
     return (
-      <div className="b-scroll">
-        <table className="b-table">
-          <thead>
-            <tr>
+      <Part title="Side by side" className="px-0 pb-1 [&>header]:px-5">
+        <Table className="[&_td:first-child]:pl-5 [&_th:first-child]:pl-5">
+          <TableHeader>
+            <TableRow>
               {header("", data.idea.item.replace(/^./, (c) => c.toUpperCase()))}
               {fields.map((f) => header(f.key, f.unit && !f.label.includes(f.unit) && !/^years?$/i.test(f.unit) ? `${f.label} (${f.unit})` : f.label))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {inOrder(all, fields, sort).map((item) => (
-              <tr key={item.id}>
-                <th scope="row">
-                  <ItemName item={item} />
-                </th>
-                {fields.map((f) => (
-                  <td key={f.key} className={item.facts[f.key]?.num != null && item.facts[f.key]!.num === best(f, all) ? "b-best" : undefined}>
-                    <Value item={item} field={f} />
-                  </td>
-                ))}
-              </tr>
+              <TableRow key={item.id}>
+                <TableHead scope="row" className="font-normal text-foreground">
+                  <ItemName item={item} icon />
+                </TableHead>
+                {fields.map((f) => {
+                  const isBest = item.facts[f.key]?.num != null && item.facts[f.key]!.num === best(f, all);
+                  return (
+                    <TableCell key={f.key} data-best={isBest ? "" : undefined} className={cn(isBest && "text-good")}>
+                      <Value item={item} field={f} />
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+        </Table>
+      </Part>
     );
   },
 });
-
