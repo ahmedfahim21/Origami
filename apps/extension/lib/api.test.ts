@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getAbout } from "./about";
 import { ask, compose, extract, fetchIdeas, findPages, refine } from "./api";
+import { accessToken, SignedOut } from "./session";
 
 vi.mock("./about", () => ({ getAbout: vi.fn(async () => "") }));
+vi.mock("./session", async (real) => ({ ...(await real<typeof import("./session")>()), accessToken: vi.fn(async () => "token-1") }));
 
 const idea: Idea = { kind: "decide", title: "T", pitch: "P", item: "laptop", fields: [] };
 const doc: TabDoc = { id: "t1", url: "https://a.test/", title: "A", blocks: [] };
@@ -23,7 +25,7 @@ describe("the server's API", () => {
     expect(await fetchIdeas([doc], "cheap")).toEqual([idea]);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("http://127.0.0.1:4747/api/ideas");
-    expect(init).toMatchObject({ method: "POST", headers: { "content-type": "application/json" } });
+    expect(init).toMatchObject({ method: "POST", headers: { "content-type": "application/json", authorization: "Bearer token-1" } });
     expect(JSON.parse(String(init!.body))).toEqual({ tabs: [doc], goal: "cheap" });
   });
   it("sends what the person said about themselves with ideas, composing and changing, and nothing when they said nothing", async () => {
@@ -55,7 +57,20 @@ describe("the server's API", () => {
   });
   it("says when the server isn't running", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
-    await expect(fetchIdeas([doc])).rejects.toThrow("Origami's server isn't running. Start it with: pnpm dev");
+    await expect(fetchIdeas([doc])).rejects.toThrow("Can't reach Origami at http://127.0.0.1:4747.");
+  });
+  it("asks the person to connect their account when they aren't signed in, without calling the server", async () => {
+    vi.mocked(accessToken).mockRejectedValueOnce(new SignedOut());
+    await expect(fetchIdeas([doc])).rejects.toThrow("Connect your Origami account to use the extension: http://127.0.0.1:4747/connect");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("asks the person to connect again when the server says they're signed out", async () => {
+    fetchMock.mockResolvedValue(json({ error: "Sign in to Origami to do this." }, 401));
+    await expect(fetchIdeas([doc])).rejects.toBeInstanceOf(SignedOut);
+  });
+  it("passes on the allowance message when today's is used up", async () => {
+    fetchMock.mockResolvedValue(json({ error: "You've used today's 15 app builds. More free tomorrow, or upgrade for more.", kind: "build", limit: 15 }, 429));
+    await expect(fetchIdeas([doc])).rejects.toThrow("You've used today's 15 app builds. More free tomorrow, or upgrade for more.");
   });
   it("reads events however the stream is cut up", async () => {
     const text = '{"type":"delta","text":"₹"}\n{"type":"done","program":"p","repaired":false}\n';

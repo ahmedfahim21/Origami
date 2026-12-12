@@ -28,6 +28,8 @@ import {
 import { ArrowUp, Check, Globe, LoaderCircle, PanelsTopLeft, Sparkles, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+
+import { ConnectBanner } from "../../lib/account";
 import { browser } from "wxt/browser";
 
 import { Thread } from "../../lib/answer";
@@ -521,6 +523,7 @@ function Panel() {
   const showAsk = useCallback(() => setView("ask"), []);
   return (
     <main className="mx-auto max-w-xl space-y-5 p-4">
+      <ConnectBanner className="mb-3" />
       <header className="flex items-center gap-2">
         <OrigamiMark />
         <h1 className="text-lg tracking-tight">Origami</h1>

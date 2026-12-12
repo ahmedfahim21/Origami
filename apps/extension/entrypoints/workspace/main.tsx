@@ -39,6 +39,8 @@ import {
 import { BookOpen, ChevronDown, ExternalLink, LayoutPanelLeft, ListChecks, LoaderCircle, PanelRight, Plus, RotateCw, Scale, Sparkles, Trash2, UserRound, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+
+import { ConnectBanner } from "../../lib/account";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 
@@ -651,6 +653,7 @@ function Workspaces() {
   return (
     <TooltipProvider delayDuration={250}>
       <div className="flex h-screen flex-col bg-background">
+        <ConnectBanner className="m-3 mb-0" />
         <header className="z-30 flex h-12 shrink-0 items-center gap-2 px-3 glass scroll-edge">
           <button type="button" aria-label="Origami home" data-press="" className="rounded-[9px]" onClick={() => pick(null)}>
             <OrigamiMark className="transition-transform duration-500 ease-out hover:rotate-90" />
