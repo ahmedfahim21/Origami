@@ -189,8 +189,14 @@ describe("withPictures", () => {
   });
   const pages = [
     { id: "t1", images: [{ src: "https://a.test/share.jpg", alt: "Guide" }, { src: "https://a.test/castle.jpg", alt: "Osaka Castle Park at dusk" }] },
-    { id: "t2", images: [{ src: "https://b.test/share.jpg", alt: "Kema" }] },
+    { id: "t2", images: [{ src: "https://b.test/share.jpg", alt: "Kema", share: true }] },
   ];
+  it("takes the strongest match and never substitutes the first unrelated inline photo", () => {
+    const before = withItems([{ tabId: "t1", name: "Pink City Jaipur" }]);
+    const pictures = [{ src: "https://a.test/city.jpg", alt: "Pink City" }, { src: "https://a.test/jaipur.jpg", alt: "Pink City Jaipur" }];
+    expect(withPictures(before, [{ id: "t1", images: pictures }]).items).toEqual([{ ...before.items[0], image: pictures[1]!.src }]);
+    expect(withPictures(before, pages).items).toEqual([{ ...before.items[0], image: null }]);
+  });
   it("gives each item the picture its own page names it in, or its page's share image when the page is only about it", () => {
     const before = withItems([{ tabId: "t1", name: "Osaka Castle Park" }, { tabId: "t1", name: "Expo Park" }, { tabId: "t2", name: "Kema Sakuranomiya" }]);
     const out = withPictures(before, pages);

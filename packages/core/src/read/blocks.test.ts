@@ -63,6 +63,20 @@ describe("readPreview", () => {
 });
 
 describe("readImages", () => {
+  it("reads responsive and lazy pictures without dimensions, excluding tracking pixels and unsafe URLs", () => {
+    const { document } = parseHTML('<html><head><base href="https://a.test/"></head><body>' +
+      '<img alt="Hawa Mahal" src="/placeholder.png" data-src="/palace.jpg">' +
+      '<img alt="Amer Fort" srcset="/small.jpg 300w, /fort.jpg 960w, /huge.jpg 3000w">' +
+      '<img alt="Jaipur skyline" data-srcset="one.jpg 1x, two.jpg 2x">' +
+      '<img alt="Jaipur logo" src="logo.png"><img alt="Jaipur map" height="1" src="track">' +
+      '<img alt="Another photo" src="https://user:pass@a.test/secret.jpg"></body></html>');
+    expect(readImages(document as unknown as Document)).toEqual([
+      { src: "https://a.test/palace.jpg", alt: "Hawa Mahal" },
+      { src: "https://a.test/fort.jpg", alt: "Amer Fort" },
+      { src: "https://a.test/two.jpg", alt: "Jaipur skyline" },
+    ]);
+  });
+
   it("keeps the share image first, then photos with alt text, and skips icons, blanks and repeats", () => {
     const { document } = parseHTML(`<html><head><title>Spots</title><base href="https://a.test/g/"><meta property="og:image" content="/share.jpg"></head><body>
       <img src="castle.jpg" alt="Osaka Castle Park in bloom" width="800">
@@ -73,7 +87,7 @@ describe("readImages", () => {
       <img src="javascript:alert(1)" alt="evil picture" width="600">
     </body></html>`);
     expect(readImages(document as unknown as Document)).toEqual([
-      { src: "https://a.test/share.jpg", alt: "Spots" },
+      { src: "https://a.test/share.jpg", alt: "Spots", share: true },
       { src: "https://a.test/g/castle.jpg", alt: "Osaka Castle Park in bloom" },
       { src: "https://cdn.test/kema.jpg", alt: "Kema Sakuranomiya" },
     ]);

@@ -149,6 +149,16 @@ describe("source lifecycle", () => {
     expect(items[0].facts.weight.was).toBe("3 kg");
     expect(merged.items[0].facts.weight).toEqual(weight);
   });
+  it("fills missing photography on refresh without changing the source values", async () => {
+    const image = "https://t1.test/product.webp";
+    const updated = { ...doc("t1"), images: [{ src: image, alt: original.name }] };
+    fetcher.mockResolvedValueOnce(Response.json({ pages: [{ ...page("t1"), doc: updated }] }))
+      .mockResolvedValueOnce(Response.json({ items: [original] }));
+    expect(await refreshApp(before)).toEqual({
+      changed: 0, problems: [], data: { ...before, items: [{ ...before.items[0], image }] },
+    });
+    expect(before).toEqual(buildAppData(idea, [doc("t1")], [original]));
+  });
   it("rejects an entirely failed refresh", async () => {
     fetcher.mockResolvedValueOnce(Response.json({ pages: [{ id: "t1", url: doc("t1").url, error: "Offline" }] }));
     await expect(refreshApp(before)).rejects.toThrow("Offline");

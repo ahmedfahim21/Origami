@@ -14,7 +14,7 @@ export const tabDocSchema = z.object({
   url: sourceUrl,
   title: text(500),
   blocks: z.array(z.object({ id: text(20), text: text(5000) })).max(4000),
-  images: z.array(z.object({ src: url, alt: text(300) })).max(40).optional(),
+  images: z.array(z.object({ src: url, alt: text(300), share: z.boolean().optional() })).max(40).optional(),
 }) satisfies z.ZodType<TabDoc>;
 
 export const ideaSchema = z.object({

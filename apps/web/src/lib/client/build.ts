@@ -139,7 +139,7 @@ export async function refreshApp(data: AppData): Promise<RefreshResult> {
         return null;
       }
       try {
-        return { id: r.id, found: (await json<{ items: FoundItem[] }>("extract", { body: { tab: r.doc, idea: data.idea } })).items };
+        return { id: r.id, doc: r.doc, found: (await json<{ items: FoundItem[] }>("extract", { body: { tab: r.doc, idea: data.idea } })).items };
       } catch (err) {
         if (err instanceof Error && "status" in err && err.status === 429) throw err;
         problems.push(`${siteOf(r.url)}: ${message(err)}`);
@@ -165,7 +165,7 @@ export async function refreshApp(data: AppData): Promise<RefreshResult> {
       continue;
     }
     const { data: merged, missing } = refreshTab(next, tab.id, tab.found);
-    next = merged;
+    next = tab.doc.images?.length ? withPictures(merged, [tab.doc]) : merged;
     for (const id of missing) problems.push(`Couldn't find ${data.items.find((i) => i.id === id)!.name} this time`);
   }
   const changed = next.items.flatMap((i) => Object.values(i.facts)).filter((f) => f.was !== undefined).length;
