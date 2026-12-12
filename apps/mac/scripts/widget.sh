@@ -23,7 +23,11 @@ SDK="$(xcrun --sdk macosx --show-sdk-path)"
 toolchain="$(dirname "$(dirname "$(dirname "$(xcrun -f swiftc)")")")"
 version="$(xcodebuild -version | awk '/Build version/{print $3}')"
 echo '["AppIntent","AppShortcutsProvider","WidgetConfigurationIntent"]' > build/intent-protocols.json
-flags=(-target "$target" -sdk "$SDK" -swift-version 5 -whole-module-optimization
+# The standalone metadata pass needs the same imported modules as the host.
+# Swift Build puts them next to the binary, classic SwiftPM in Modules/.
+modules="$PWD/.build/release"
+if [[ -d "$modules/Modules" ]]; then modules="$modules/Modules"; fi
+flags=(-target "$target" -sdk "$SDK" -swift-version 5 -whole-module-optimization -I "$modules"
        -Xfrontend -const-gather-protocols-file -Xfrontend build/intent-protocols.json)
 # Emit the same metadata for Shortcuts that Xcode places in a target's Resources.
 swiftc -typecheck -module-name OrigamiNotch "${flags[@]}" \
