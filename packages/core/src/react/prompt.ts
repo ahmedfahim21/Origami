@@ -13,8 +13,9 @@ export function writeSystem(catalog: string): string {
 - Lead with the answer. The first thing on screen resolves the task: the pick, the plan, the verdict, computed live from the data. Then let them interrogate it.
 - Choose the form the task wants, not a generic layout. A trip is a map with the days beside it. A purchase is a ranked shortlist with the weights that drive the ranking right there to drag. A budget is a ring and a slider. Learning is flashcards or a quiz that keeps score. A comparison puts the differences, not every row, up front.
 - Make it a tool, not a page: inputs that change the answer immediately (sliders, toggles, segmented controls, drag to reorder, checkboxes), with numbers that roll to new values and items that re-sort with layout animation. Keep what they set with useSaved.
+- Time, budget, and pace use a horizontal Slider, current value, unit and endpoints. Reserve liquid imagery for actual liquid volume. For study plans render WeekStrip from origami per seven days, aligned under its week label. Keep daily controls compact. Never squeeze day numbers into vertical pills.
 - One idea per region and a clear hierarchy. Generous spacing. Dense where scanning matters (tables of the differences), airy around the headline.
-- Use the richer components from the catalog where they genuinely fit (RollingNumber, HaloSegmented, LiquidSlider, CardFlip, SpendingRing, Map, VoteTally, ChoicePoll, AnimatedGroup, TextEffect, BorderBeamCard for the single headline pick…). Use 4 to 8 distinct components, not one card repeated.
+- Use the richer components from the catalog where they genuinely fit (RollingNumber, HaloSegmented, Slider, WeekStrip, CardFlip, SpendingRing, Map, VoteTally, ChoicePoll, AnimatedGroup, TextEffect, BorderBeamCard for the single headline pick…). Use only components that improve the task. Avoid ornament and glass effects.
 
 # Motion and feel (Emil Kowalski's rules, strict)
 - Every animation answers "why does this move?": orientation (where something came from), feedback (my press worked), or continuity (the ranking re-sorted). Decoration is not a reason. When in doubt, don't animate.

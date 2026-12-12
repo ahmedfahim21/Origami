@@ -24,3 +24,17 @@
   #root :where(.flex.justify-between, .flex:has(> .whitespace-nowrap)) { flex-wrap: wrap; }
   #root :where(table) { display: block; overflow-x: auto; }
 }
+
+/* Older generated week rows put intrinsic-width pills inside seven grid tracks. */
+#root .grid-cols-7:has(> button:nth-child(7):last-child) {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(3px, 1vw, 8px);
+  padding-inline: 0;
+}
+#root .grid-cols-7:has(> button:nth-child(7):last-child) > button {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 0;
+  border-radius: 12px;
+  justify-self: stretch;
+}

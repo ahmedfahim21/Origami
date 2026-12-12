@@ -2,7 +2,8 @@ import { existsSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { artFor } from "@/lib/art";
-import { AppVisual, RuntimeContext, type Runtime } from "./origami";
+import LiquidSlider from "@/components/kokonutui/liquid-slider";
+import { AppVisual, WeekStrip, RuntimeContext, type Runtime } from "./origami";
 
 const idea = { kind: "plan", title: "Jaipur", item: "stop", pitch: "Three days", fields: [] } as const;
 function visual(images: string[]) {
@@ -14,6 +15,17 @@ function visual(images: string[]) {
 }
 
 describe("illustrations and source pictures", () => {
+  it("keeps hours on a horizontal control and seven calendar days on one row", () => {
+    const html = renderToStaticMarkup(<LiquidSlider label="Hours per day" unit="h" value={3} min={1} max={8} />);
+    expect(html).toContain('data-slot="slider"');
+    expect(html).toContain("Hours per day");
+    expect(html).not.toContain("<svg");
+    const week = renderToStaticMarkup(<WeekStrip start={8} selected={9} completed={[8]} onSelect={vi.fn()} />);
+    expect(week).toContain("Week 2");
+    expect(week).toContain("Day 8, complete");
+    expect(week.match(/<button/g)).toHaveLength(7);
+    expect(week.match(/aria-pressed="true"/g)).toHaveLength(1);
+  });
   it.each([
     ["Jaipur trip", "jaipur"], ["Bengaluru rent", "bengaluru"], ["Kannada in Bengaluru", "market"],
     ["IIT Madras", "campus"], ["Vegetarian dinner", "food"], ["Laptop finder", "technology"],

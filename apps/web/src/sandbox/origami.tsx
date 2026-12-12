@@ -88,6 +88,28 @@ export function openSource(item: SandboxItem, key?: string) {
   current?.open({ url: fact?.url ?? item.url, quote: fact?.quote ?? null, value: fact?.text ?? null });
 }
 
+/** A calendar row stays aligned across weeks and full-width even with single-digit labels. */
+export function WeekStrip({ start = 1, selected, onSelect, completed = [] }: {
+  start?: number; selected: number; onSelect: (day: number) => void; completed?: number[];
+}) {
+  const label = "Week " + (Math.floor((start - 1) / 7) + 1);
+  return (
+    <div role="group" aria-label={label} className="w-full min-w-0 space-y-2">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <div className="grid grid-cols-7 gap-1 sm:gap-2">
+        {Array.from({ length: 7 }, (_, i) => start + i).map(day => (
+          <button key={day} type="button" aria-pressed={day === selected} disabled={!onSelect}
+            aria-label={"Day " + day + (completed.includes(day) ? ", complete" : "")} onClick={() => onSelect(day)}
+            className="flex min-h-11 w-full flex-col items-center justify-center gap-1 rounded-xl bg-muted text-sm tabular-nums transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+            {day}
+            <span aria-hidden className={cn("h-1 w-3 rounded-full bg-current", !completed.includes(day) && "opacity-15")} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** A source picture opens its page. An illustration is decoration and can never become a citation. */
 export function AppVisual({ className }: { className?: string }) {
   const { idea, items } = useRuntime();
@@ -115,7 +137,7 @@ export function AppVisual({ className }: { className?: string }) {
           </span>
         </button>
       )) : (
-        <img src={art!} alt="" className="size-full object-cover" style={{ objectPosition: art === "/art/study.webp" ? "50% 38%" : "50% 58%" }}
+        <img src={art!} alt="" className="size-full object-cover" style={{ objectPosition: art === "/art/study.webp" ? "50% 15%" : "50% 58%" }}
           onError={() => hide(art!)} />
       )}
     </figure>
