@@ -24,7 +24,12 @@ export async function proxy(req: NextRequest) {
     },
   });
   // getClaims checks the token's signature; it refreshes the session first when it has expired.
-  const { data } = await db.auth.getClaims();
+  const { data, error } = await db.auth.getClaims();
+  // No session is the ordinary signed-out case. Anything else (a bad token, keys that couldn't be
+  // fetched) also sends them to sign in, but is logged so a bounce to /login can be traced.
+  if (error && error.name !== "AuthSessionMissingError") {
+    console.error("proxy: couldn't check the session for", req.nextUrl.pathname, { name: error.name, status: error.status, code: error.code, message: error.message });
+  }
   if (!data?.claims && PRIVATE.test(req.nextUrl.pathname)) {
     const to = req.nextUrl.clone();
     to.pathname = "/login";
