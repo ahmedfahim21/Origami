@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, call, json, whenSignedOut } from "@/lib/client/api";
 import { changeApp, Clarification, makeApp, readPages, saveMade } from "@/lib/client/build";
-import { appendScreen, clipForm, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac } from "@/lib/notch";
+import { appendScreen, clipForm, desktopCard, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac } from "@/lib/notch";
 import type { ApiApp, ApiAppSummary } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 import { browserClient } from "@/lib/supabase/browser";
@@ -252,6 +252,12 @@ export function NotchView() {
     whenSignedOut(() => toMac({ type: "signedOut" }));
     void check();
   }, [make, change]);
+
+  const cardId = shown?.id;
+  const cardData = shown?.data;
+  useEffect(() => {
+    if (cardId && cardData) toMac({ type: "card", appId: cardId, card: desktopCard(cardData.idea.title, cardData) });
+  }, [cardId, cardData]);
 
   const save = useCallback((key: string, value: unknown) => {
     const current = latest.current;

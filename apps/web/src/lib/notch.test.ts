@@ -2,7 +2,7 @@ import { type AppData, windowUrl } from "@origami/core";
 import { describe, expect, it, vi } from "vitest";
 
 import { macCallback } from "./macConnect";
-import { appendScreen, clipForm, partsOf, type ScreenSource, sourceMessage } from "./notch";
+import { appendScreen, clipForm, desktopCard, partsOf, type ScreenSource, sourceMessage } from "./notch";
 
 const sources: ScreenSource[] = [
   { id: "s1", kind: "selection", app: "Preview", text: "Battery: 18 h\nPrice: ₹89,990" },
@@ -150,5 +150,32 @@ describe("appendScreen", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+
+it("sends only confirmed, populated fields to native cards in display order", () => {
+  const field = { kind: "text", unit: null, better: null } as const;
+  const fact = { num: null, quote: "private source", blockIds: ["t1.1"], confirmed: true };
+  const data: AppData = {
+    idea: {
+      title: "Laptops", kind: "decide", item: "Laptop", pitch: "Choose a laptop",
+      fields: ["Price", "Display", "Battery", "Weight", "CPU"].map((label) => ({ ...field, key: label, label })),
+    },
+    tabs: [{ id: "t1", url: "https://private.test", title: "Personal" }],
+    items: [
+      { id: "1", name: "Zen", tabId: "t1", facts: {
+        Battery: { ...fact, text: "18 h" }, Weight: { ...fact, text: " " },
+        Display: { ...fact, text: "4K", confirmed: false }, Price: { ...fact, text: "₹89,990" },
+      } },
+      { id: "2", name: "Aero", tabId: "t1", facts: {} },
+    ],
+  };
+  expect(desktopCard("My picks", data)).toEqual({
+    title: "My picks", kind: "decide",
+    rows: [
+      { name: "Zen", details: [{ label: "Price", value: "₹89,990" }, { label: "Battery", value: "18 h" }] },
+      { name: "Aero", details: [] },
+    ],
   });
 });

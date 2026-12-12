@@ -104,7 +104,23 @@ export async function appendScreen(data: AppData, sources: ScreenSource[], progr
   return next;
 }
 
+/** A desktop card is a snapshot. Only send verified display values, never the program or source text. */
+export function desktopCard(title: string, data: AppData) {
+  return {
+    title,
+    kind: data.idea.kind,
+    rows: data.items.map((item) => ({
+      name: item.name,
+      details: data.idea.fields.flatMap(({ key, label }) => {
+        const fact = item.facts[key];
+        return fact?.confirmed && fact.text.trim() ? [{ label, value: fact.text }] : [];
+      }),
+    })),
+  };
+}
+
 export type MacMessage =
+  | { type: "card"; appId: string; card: ReturnType<typeof desktopCard> }
   | { type: "clarify"; question: string; choices: string[] }
   | { type: "preview"; rows: string[] }
   | { type: "recent"; apps: { id: string; title: string }[] }
