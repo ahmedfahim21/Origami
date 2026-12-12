@@ -377,29 +377,7 @@ private struct AskView: View {
                     .accessibilityLabel("Build in browser")
                     .help(model.included.isEmpty ? "Choose a source first" : "Open in browser (Return)")
                 }.modifier(InputSurface())
-                if model.question == nil {
-                    HStack(spacing: 6) {
-                        if model.readingScreen {
-                            ForEach(0..<3, id: \.self) { _ in Capsule().fill(.white.opacity(0.08)).frame(width: 100, height: 24) }
-                        } else if model.quickActions.isEmpty {
-                            Text(model.included.isEmpty ? "Select sources to get suggestions" :
-                                model.goal.isEmpty ? "Add context to your selection" : "Return to build in your browser")
-                                .font(.callout).foregroundStyle(.secondary)
-                        }
-                        ForEach(model.quickActions, id: \.self) { action in
-                            Button { model.goal = action; model.make() } label: {
-                                Text(action).font(.callout).lineLimit(1)
-                                    .padding(.horizontal, 10).padding(.vertical, 6)
-                                    .background(.white.opacity(0.09), in: Capsule())
-                            }.buttonStyle(PressStyle()).help("Build in browser")
-                        }
-                        Spacer(minLength: 0)
-                        if !model.quickActions.isEmpty {
-                            Label("Browser", systemImage: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(height: 28).padding(.horizontal, 4)
-                }
+                if model.question == nil { suggestions }
                 if !model.choices.isEmpty {
                     Flow {
                         ForEach(model.choices, id: \.self) { choice in
@@ -488,6 +466,43 @@ private struct AskView: View {
         .padding(.horizontal, 14).padding(.bottom, 14)
         .onAppear { focused = !model.adding }
         .onChange(of: model.question) { focused = true }
+    }
+
+    private var suggestions: some View {
+        let match = model.suggested
+        let actions = match.related.isEmpty ? match.actions : Array(match.actions.prefix(2))
+        return HStack(spacing: 6) {
+            if model.readingScreen {
+                ForEach(0..<3, id: \.self) { _ in Capsule().fill(.white.opacity(0.08)).frame(width: 100, height: 24) }
+            } else if actions.isEmpty {
+                Text(model.included.isEmpty ? "Choose sources to get suggestions" :
+                    model.goal.isEmpty ? "Add context to your selection" :
+                        model.reviewing ? "Review the selected sources, then press Return" : "Return to build in your browser")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach(actions, id: \.label) { action in
+                let adding = action == actions.first && !match.related.isEmpty
+                Button { model.choose(action) } label: {
+                    HStack(spacing: 5) {
+                        Text(action.label).lineLimit(1)
+                        if adding {
+                            Text("+\(match.related.count)").foregroundStyle(.white.opacity(0.75)).monospacedDigit()
+                        }
+                    }.font(.callout)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.white.opacity(adding ? 0.17 : 0.09), in: Capsule())
+                }.buttonStyle(PressStyle())
+                    .help(adding ? "Review with " + model.sources.filter { match.related.contains($0.id) }.map(\.title).joined(separator: ", ") : action.request)
+            }
+            Spacer(minLength: 0)
+            if !actions.isEmpty {
+                if match.related.isEmpty {
+                    Label("Browser", systemImage: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Related sources").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }.frame(height: 28).padding(.horizontal, 4)
     }
 
 }

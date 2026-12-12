@@ -190,29 +190,29 @@ final class NotchModel: ObservableObject {
     var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     var included: [Source] { sources.filter(\.included) }
-    /// Suggest from local text only. Never send an unselected window or a capture for suggestions.
-    var quickActions: [String] {
-        guard canMake, !adding, question == nil, goal.isEmpty else { return [] }
-        let context = included.map { source -> String in
-            switch source.kind {
-            case .selection(let text): return String(text.prefix(1500))
-            case .window(let title, let lines): return title + " " + lines.prefix(8).joined(separator: " ")
-            case .shot(let shot): return shot.lines.prefix(8).joined(separator: " ")
-            case .tab(_, let title): return title
-            }
-        }.joined(separator: " ").lowercased()
-        func mentions(_ pattern: String) -> Bool {
-            context.range(of: "\\b(" + pattern + ")\\b", options: .regularExpression) != nil
+    private var declinedSources = Set<String>()
+    var suggested: Suggestions.Match {
+        guard canMake, phase == .asking, !adding, question == nil, goal.isEmpty else {
+            return .init(actions: [], related: [])
         }
-        if mentions("iphone|samsung|galaxy|smartphones?") { return ["Compare phones", "Compare deals", "Check trade-offs"] }
-        if mentions("kannada|phrases|vocabulary") { return ["Quiz me", "Make flashcards", "Practise phrases"] }
-        if mentions("jaipur|hampi|goa") { return ["Plan each day", "Track expenses", "Make a packing list"] }
-        if mentions("iit|nit|bits pilani|colleges?|admissions?") { return ["Compare colleges", "Track deadlines"] }
-        if mentions("flights?|trips?|hotels?|itinerary|train tickets?") { return ["Plan each day", "Track expenses", "Make a packing list"] }
-        if mentions("rent|2bhk|3bhk|flats?|apartments?") { return ["Compare rent and commute", "Estimate move-in costs"] }
-        if mentions("study|interview|graphs?|coding|exam|neet|jee|syllabus") { return ["Make a study plan", "Quiz me", "Make flashcards"] }
-        if fragment != nil { return [] }
-        return included.count > 1 ? ["Compare options", "Plan next steps"] : ["Make a checklist", "Make a timeline", "Quiz me"]
+        return Suggestions.match(sources, excluding: declinedSources, vague: fragment != nil)
+    }
+
+    /// Only a second, explicit submission can send newly chosen sources.
+    func choose(_ action: Suggestions.Idea) {
+        let match = suggested
+        guard match.actions.contains(action) else { return }
+        goal = action.request
+        if action == match.actions.first && !match.related.isEmpty {
+            sources = sources.map { source in
+                var next = source
+                if match.related.contains(next.id) { next.included = true }
+                return next
+            }
+            reviewing = true
+            return
+        }
+        make()
     }
 
     var canMake: Bool {
@@ -293,6 +293,7 @@ final class NotchModel: ObservableObject {
             // The open tab of the front browser stands in for its window when the window had no readable text.
             next.append(Source(id: "b\(i)", app: t.app, kind: .tab(url: t.url, title: t.title), icon: Self.icon(t.bundle), included: focused && t.active && !frontRead && i == 0 && ctx.selection == nil))
         }
+        declinedSources = []
         sources = next
         if makeWhenRead {
             makeWhenRead = false
@@ -315,6 +316,7 @@ final class NotchModel: ObservableObject {
     func toggle(_ id: String) {
         guard phase != .working, !changing, let i = sources.firstIndex(where: { $0.id == id }) else { return }
         sources[i].included.toggle()
+        if sources[i].included { declinedSources.remove(id) } else { declinedSources.insert(id) }
     }
 
     func remove(_ id: String) {
@@ -611,7 +613,7 @@ final class NotchModel: ObservableObject {
         }
     }
 
-    static let maxTabsOffered = 6
+    static let maxTabsOffered = 12
 
     private static func icon(_ bundle: URL?) -> NSImage? {
         bundle.map { NSWorkspace.shared.icon(forFile: $0.path) }

@@ -458,9 +458,9 @@ import Testing
         var ctx = ScreenReader.Context()
         ctx.tabs = [.init(app: "Safari", bundle: nil, url: "https://www.amazon.in/", title: "Apple iPhone 16", active: true)]
         model.screenRead(ctx)
-        #expect(model.quickActions.first == "Compare phones")
+        #expect(model.suggested.actions.map(\.label).first == "Compare phones")
         model.toggle("b0")
-        #expect(model.quickActions.isEmpty)
+        #expect(model.suggested.actions.map(\.label).isEmpty)
     }
 
     @Test func suggestsFromTheSelectionAndHandsOffOnlyAnOpaqueTicket() throws {
@@ -469,9 +469,9 @@ import Testing
         var ctx = context()
         ctx.selection = .init(app: "Notes", bundle: nil, text: "IIT Madras, NIT Trichy and BITS Pilani")
         model.screenRead(ctx)
-        #expect(model.quickActions == ["Compare colleges", "Track deadlines"])
+        #expect(model.suggested.actions.map(\.label) == ["Compare colleges", "Track deadlines"])
         model.goal = "Compare colleges"
-        #expect(model.quickActions.isEmpty)
+        #expect(model.suggested.actions.map(\.label).isEmpty)
         var urls: [URL] = []
         var closes = 0
         model.openURL = { urls.append($0) }
