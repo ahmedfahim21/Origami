@@ -1,14 +1,12 @@
 "use client";
 
 import { flavorOf, Ori } from "@origami/core/kit";
-import { motion, useReducedMotion } from "motion/react";
+import { BookOpen, ChartNoAxesColumn, CookingPot, MapPinned, Search, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { toast } from "sonner";
-
+import { useEffect, useRef, useState } from "react";
 import { Building } from "@/components/origami/building";
-import { Composer } from "@/components/origami/composer";
+import { Maker, PaperStack } from "@/components/origami/maker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { ApiError, json } from "@/lib/client/api";
@@ -17,97 +15,134 @@ import { announce, useApi, useOnChange } from "@/lib/client/useApi";
 import type { ApiAppSummary } from "@/lib/rows";
 import { ago } from "@/lib/time";
 
-const EXAMPLES = ["Which laptop under ₹1 lakh for coding", "Plan 3 days in Hampi", "A week of high-protein vegetarian dinners", "How mRNA vaccines work, as flashcards"];
-const EASE = [0.23, 1, 0.32, 1] as const;
+const examples = [
+  {
+    Icon: ChartNoAxesColumn,
+    label: "Compare options",
+    text: "Compare apartments by rent, deposit and distance to work. Let me set my budget and shortlist favourites.",
+  },
+  { Icon: MapPinned, label: "Plan a trip", text: "Plan three days in Hampi with a map, an adjustable budget and places I can check off." },
+  {
+    Icon: CookingPot,
+    label: "Schedule dinner",
+    text: "Plan a vegetarian dinner for six with a shopping list. Work backwards from a serving time I can change.",
+  },
+  { Icon: BookOpen, label: "Quiz me", text: "Teach me the solar system with flashcards and a quiz. Keep score and let me retry missed questions." },
+];
 
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
-
-/** Your apps, newest first: each one in its own flavour. */
 function Library() {
   const apps = useApi<{ apps: ApiAppSummary[] }>("apps");
   useOnChange(apps.reload);
-  const reduce = useReducedMotion();
-  if (apps.error) return <p className="text-sm text-strawberry-ink">Couldn't load your apps: {apps.error.message}</p>;
-  const list = apps.data?.apps.filter((a) => a.built) ?? null;
-  if (list?.length === 0) return null;
+  const [query, setQuery] = useState("");
+  const [all, setAll] = useState(false);
+  if (apps.error)
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        Couldn't load your apps. {apps.error.message}{" "}
+        <button className="underline" onClick={apps.reload}>
+          Retry
+        </button>
+      </p>
+    );
+  if (!apps.data) return <Skeleton className="h-32 rounded-2xl" />;
+  const built = apps.data.apps.filter((a) => a.built);
+  if (!built.length) return <p className="text-center text-sm text-muted-foreground">Your saved apps will appear here.</p>;
+  const matching = built.filter((a) => [a.title, a.idea.pitch, a.idea.item, a.idea.kind].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <section className="space-y-3" aria-label="Your apps">
-      <h2 className="text-sm text-muted-foreground">Your apps</h2>
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {list === null
-          ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-16 rounded-2xl" />)
-          : list.slice(0, 12).map((a, i) => (
-              <motion.li
-                key={a.id}
-                initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.22, ease: EASE, delay: Math.min(i, 8) * 0.035 }}
-              >
-                <Link
-                  href={`/app/apps/${a.id}`}
-                  data-press
-                  className="flex items-center gap-3 rounded-2xl bg-card p-3 transition-colors duration-150 [@media(hover:hover)]:hover:bg-muted/60"
-                >
-                  <Ori flavor={flavorOf(a.title)} mood="still" className="size-9 shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block truncate">{a.title}</span>
-                    <span className="block text-xs text-muted-foreground">{ago(a.updatedAt)}</span>
-                  </span>
-                </Link>
-              </motion.li>
-            ))}
+    <section aria-label="Your apps">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-xl tracking-tight">
+          Your apps <span className="text-sm text-muted-foreground">{built.length}</span>
+        </h2>
+        <label className="flex max-w-[55%] items-center gap-2 rounded-full border bg-card px-3 py-2 text-sm">
+          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <input
+            type="search"
+            className="min-w-0 outline-none"
+            placeholder="Search apps"
+            aria-label="Search apps"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+      </div>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {matching.slice(0, all ? matching.length : 8).map((a) => (
+          <li key={a.id}>
+            <Link
+              href={`/app/apps/${a.id}`}
+              data-press
+              className="flex h-full gap-3 rounded-2xl border border-transparent bg-card p-4 transition-colors hover:border-border"
+            >
+              <Ori flavor={flavorOf(a.title)} mood="still" className="size-10 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate tracking-tight">{a.title}</p>
+                <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{a.idea.pitch}</p>
+                <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+                  Updated {ago(a.updatedAt)}
+                  {a.shareId && <Share2 className="size-3" aria-label="Shared" />}
+                </p>
+              </div>
+            </Link>
+          </li>
+        ))}
       </ul>
+      {!matching.length && (
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          No matching apps.{" "}
+          <button onClick={() => setQuery("")} className="underline">
+            Clear search
+          </button>
+        </p>
+      )}
+      {matching.length > 8 && (
+        <button className="mt-4 text-sm underline" onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : "Show all " + matching.length}
+        </button>
+      )}
     </section>
   );
 }
 
-/** The web's one box: say what you want, or paste links, and Origami makes the app. */
 export default function Home() {
   const router = useRouter();
   const [progress, setProgress] = useState<StartProgress | null>(null);
-  const [failed, setFailed] = useState<{ text: string; why: string } | null>(null);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState({ text: "", key: 0 });
   const stop = useRef<AbortController | null>(null);
-
+  useEffect(() => () => stop.current?.abort(), []);
+  function fill(text: string) {
+    setDraft((prev) => ({ text, key: prev.key + 1 }));
+    setError("");
+  }
   async function start(text: string) {
     stop.current?.abort();
     const ctl = new AbortController();
     stop.current = ctl;
-    setFailed(null);
+    fill(text);
+    setProgress({ stage: "Starting", sources: [], title: null, lines: 0 });
     try {
       const me = await json<{ about: string | null }>("me", { signal: ctl.signal });
-      const app = await startApp(text, me.about ?? "", setProgress, ctl.signal);
+      const app = await startApp(
+        text,
+        me.about ?? "",
+        (p) => {
+          if (!ctl.signal.aborted) setProgress(p);
+        },
+        ctl.signal,
+      );
+      ctl.signal.throwIfAborted();
       announce();
       router.push(`/app/apps/${app.id}`);
     } catch (err) {
       if (ctl.signal.aborted) return;
       console.error("Making the app failed:", err);
-      if (err instanceof ApiError && err.status === 429) toast.error(err.message, { description: "See your allowance in the sidebar." });
-      setFailed({ text, why: message(err) });
+      setError(
+        (err instanceof Error ? err.message : String(err)) + (err instanceof ApiError && err.status === 429 ? " See your allowance in the sidebar." : ""),
+      );
       setProgress(null);
       announce();
     }
-  }
-
-  if (progress) {
-    return (
-      <div className="flex min-h-dvh flex-col">
-        <header className="flex h-12 items-center px-3">
-          <SidebarTrigger />
-        </header>
-        <main className="flex flex-1 items-center px-6 pb-24">
-          <Building
-            title={progress.title ?? "Your app"}
-            stage={progress.stage}
-            sources={progress.sources}
-            lines={progress.lines || undefined}
-            onStop={() => {
-              stop.current?.abort();
-              setProgress(null);
-            }}
-          />
-        </main>
-      </div>
-    );
   }
 
   return (
@@ -115,41 +150,45 @@ export default function Home() {
       <header className="flex h-12 items-center px-3">
         <SidebarTrigger />
       </header>
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-10 px-6 pt-[14vh] pb-24">
-        <div className="space-y-6">
-          <div className="flex items-center gap-3">
-            <Ori mood={failed ? "stuck" : "idle"} className="size-10" />
-            <h1 className="text-3xl tracking-tight sm:text-4xl">What should Origami make?</h1>
-          </div>
-          <Composer
-            key={failed?.text ?? "new"}
-            initial={failed?.text}
-            placeholder="Say what you want to do, or paste links…"
-            busy={null}
-            onSend={start}
-            autoFocus
-            rows={2}
+      <main className="mx-auto w-full max-w-[820px] px-4 pt-[6vh] pb-24 sm:px-8">
+        {progress ? (
+          <Building
+            {...progress}
+            title={progress.title ?? "Your app"}
+            onStop={() => {
+              stop.current?.abort();
+              setProgress(null);
+              announce();
+            }}
           />
-          {failed && (
-            <p role="alert" className="text-sm text-strawberry-ink">
-              {failed.why}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {EXAMPLES.map((text) => (
-              <button
-                key={text}
-                type="button"
-                data-press
-                onClick={() => start(text)}
-                className="rounded-full bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors duration-150 [@media(hover:hover)]:hover:text-foreground"
-              >
-                {text}
-              </button>
-            ))}
-          </div>
-        </div>
-        <Library />
+        ) : (
+          <>
+            <div className="mb-7 flex flex-col items-center gap-4 text-center">
+              <PaperStack />
+              <h1 className="text-4xl tracking-[-.045em] sm:text-5xl">What should Origami make?</h1>
+            </div>
+            <Maker key={draft.key} initial={draft.text} onBuild={start} onEdit={() => setError("")} />
+            {error && (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <div className="mt-4 mb-16 flex flex-wrap justify-center gap-2">
+              {examples.map(({ Icon, label, text }) => (
+                <button
+                  key={label}
+                  data-press
+                  onClick={() => fill(text)}
+                  className="flex items-center gap-2 rounded-full border px-3 py-2 text-[13px] text-muted-foreground hover:bg-card hover:text-foreground"
+                >
+                  <Icon className="size-4" />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <Library />
+          </>
+        )}
       </main>
     </div>
   );

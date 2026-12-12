@@ -1,6 +1,6 @@
 "use client";
 
-import { type FoundPages, siteOf } from "@origami/core";
+import { type AppData, type FoundPages, siteOf } from "@origami/core";
 
 import type { ApiApp } from "@/lib/rows";
 
@@ -28,7 +28,15 @@ export function linksIn(text: string): { urls: string[]; goal: string } {
     })
     .replace(/\s+/g, " ")
     .trim();
-  return { urls: urls.slice(0, MAX_LINKS), goal };
+  return { urls, goal };
+}
+
+export function inputProblem(text: string) {
+  const { urls, goal } = linksIn(text);
+  if (urls.length > MAX_LINKS) return "Use up to 12 links. Remove " + (urls.length - MAX_LINKS) + " to continue.";
+  if (goal.length > 500) return "Keep the request under 501 characters. Links are counted separately.";
+  if (!urls.length && goal.length < 3) return "Describe what you need or add a link.";
+  return null;
 }
 
 export interface StartSource {
@@ -43,6 +51,7 @@ export interface StartProgress {
   /** The app's title, once Origami has chosen what to make. */
   title: string | null;
   sources: StartSource[];
+  preview?: AppData;
   /** Lines of the app written so far. */
   lines: number;
 }
@@ -55,6 +64,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  */
 export async function startApp(text: string, about: string, onProgress: (p: StartProgress) => void, signal: AbortSignal): Promise<ApiApp> {
   const { urls, goal } = linksIn(text);
+  const issue = inputProblem(text);
+  if (issue) throw new Error(issue);
   const progress: StartProgress = { stage: urls.length ? `Reading ${plural(urls.length, "page")}` : "Finding the pages", title: null, sources: [], lines: 0 };
   const report = () => onProgress({ ...progress, sources: progress.sources.map((s) => ({ ...s })) });
   const source = (id: string) => progress.sources.find((s) => s.id === id);
@@ -70,19 +81,23 @@ export async function startApp(text: string, about: string, onProgress: (p: Star
   progress.stage = `Reading ${plural(pages.length, "page")}`;
   report();
 
-  const read = await readPages(pages.map((p, i) => ({ id: `t${i + 1}`, url: p.url })), signal);
+  const read = await readPages(
+    pages.map((p, i) => ({ id: `t${i + 1}`, url: p.url })),
+    signal,
+  );
   for (const r of read) {
     if (r.doc?.blocks.length) continue;
     Object.assign(source(r.id)!, { state: "failed", note: r.error ?? "Nothing readable on this page" });
   }
   const docs = read.flatMap((r) => (r.doc?.blocks.length ? [r.doc] : []));
   report();
-  if (!docs.length) throw new Error("None of those pages could be read. Pages behind a sign-in can't be read from here; the Mac app can read them on your screen.");
+  if (!docs.length)
+    throw new Error("None of those pages could be read. Pages behind a sign-in can't be read from here; the Mac app can read them on your screen.");
 
   progress.stage = "Choosing what to make";
   report();
   const made = await makeApp(
-    { docs, pictures: [], goal: goal || text, about: about || undefined },
+    { docs, pictures: [], goal: goal || undefined, about: about || undefined },
     {
       idea: (idea) => {
         progress.title = idea.title;
@@ -94,7 +109,8 @@ export async function startApp(text: string, about: string, onProgress: (p: Star
         if (s) Object.assign(s, error || count === 0 ? { state: "failed", note: error ?? "Nothing for this app" } : { state: "done", note: `${count} found` });
         report();
       },
-      data: () => {
+      data: (data) => {
+        progress.preview = data;
         progress.stage = "Writing the app";
         report();
       },

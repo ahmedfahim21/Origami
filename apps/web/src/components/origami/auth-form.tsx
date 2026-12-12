@@ -32,7 +32,7 @@ export function AuthForm({ next, initialError }: { next: string; initialError: s
     <div className="space-y-6">
       <div className="space-y-1.5">
         <h1 className="text-2xl tracking-tight">Sign in to Origami</h1>
-        <p className="text-sm text-muted-foreground">Use your Google account. The first time makes your Origami account, where your tasks and apps are saved.</p>
+        <p className="text-sm text-muted-foreground">Use your Google account. The first time makes your Origami account, where your apps and preferences are saved.</p>
       </div>
       {error && (
         <Alert variant="destructive">

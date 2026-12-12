@@ -67,17 +67,19 @@ export default function App() {
   }, [items, fields, weights]);
 
   const top = ranked[0];
+  const active = fields.some((f) => weights[f.key] > 0);
+  const tied = top.score === ranked[1]?.score;
   return (
-    <div className="grid gap-6 p-6 md:grid-cols-[260px_1fr] md:p-8">
+    <div className="grid gap-6 p-3 md:grid-cols-[240px_minmax(0,1fr)] md:p-8">
       <section className="space-y-5">
-        <p className="text-sm text-muted-foreground">What matters to you</p>
+        <p className="text-sm text-muted-foreground">Adjust your priorities</p>
         {fields.map((f) => (
           <div key={f.key} className="space-y-2">
             <div className="flex justify-between text-sm">
               <span>{f.label}</span>
               <span className="text-muted-foreground tabular-nums">{weights[f.key]}</span>
             </div>
-            <Slider value={[weights[f.key]]} min={0} max={5} step={1} onValueChange={([v]) => setWeights({ ...weights, [f.key]: v })} />
+            <Slider aria-label={f.label} value={[weights[f.key]]} min={0} max={5} step={1} onValueChange={([v]) => setWeights({ ...weights, [f.key]: v })} />
           </div>
         ))}
       </section>
@@ -89,9 +91,9 @@ export default function App() {
           transition={{ duration: 0.22, ease: EASE }}
           className="rounded-2xl bg-blueberry p-5 text-blueberry-ink"
         >
-          <p className="text-sm">Best for your weights</p>
+          <p className="text-sm">{!active ? "No priorities selected" : tied ? "Equal match" : "Best for your priorities"}</p>
           <div className="mt-1 flex items-end justify-between gap-4">
-            <h3 className="text-3xl tracking-tight">{top.item.name}</h3>
+            <h3 className="text-3xl tracking-tight">{!active ? "Move a slider to rank" : tied ? "Top picks tied" : top.item.name}</h3>
             <span className="text-4xl tabular-nums"><RollingNumber value={top.score} /></span>
           </div>
         </motion.div>
@@ -101,12 +103,12 @@ export default function App() {
               layout={!reduce}
               transition={{ type: "spring", duration: 0.3, bounce: 0 }}
               key={item.id}
-              className="flex items-center gap-4 rounded-2xl bg-card p-4"
+              className="flex items-center gap-2 rounded-2xl bg-card p-3 sm:gap-4 sm:p-4"
             >
               <span className="w-5 text-sm text-muted-foreground tabular-nums">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate">{item.name}</p>
-                <p className="flex gap-4 text-xs text-muted-foreground">
+                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   {fields.map((f) => <Fact key={f.key} item={item} field={f.key} />)}
                 </p>
               </div>

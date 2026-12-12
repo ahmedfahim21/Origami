@@ -47,3 +47,8 @@
     @apply bg-transparent! dark:invert;
     }
 }
+@theme {
+  --font-weight-medium: 400;
+  --font-weight-semibold: 400;
+  --font-weight-bold: 400;
+}
