@@ -200,6 +200,7 @@ struct CardView: View {
     @State private var index = 0
     @State private var revealed = false
     @State private var message: String?
+    @State private var showingExport = false
 
     init(card: DesktopCard, checked: Set<Int>? = nil, pinned: Bool = true, setFloating: @escaping (Bool) -> Void, saveProgress: @escaping (Set<Int>) -> Void = { _ in }) {
         self.card = card
@@ -232,6 +233,10 @@ struct CardView: View {
                 }
                 ShareLink(item: card.summary(done)) { Image(systemName: "square.and.arrow.up") }
                     .help("Share a text summary")
+                Button { showingExport = true } label: { Image(systemName: "doc.richtext") }
+                    .help("Preview and export PDF")
+                    .accessibilityLabel("Preview and export PDF")
+                    .sheet(isPresented: $showingExport) { CardExportSheet(card: card, done: done) }
             }.buttonStyle(.borderless).frame(height: 18)
             HStack {
                 Text(card.title).font(.title2).lineLimit(1).help(card.title)

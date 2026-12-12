@@ -57,7 +57,7 @@ You can also start a checklist from Services → Make Checklist in Origami, the 
 
 ## Run it
 
-Use Node 22+, pnpm, macOS 14.4+ and full Xcode. The Mac app uses the web API and hosted Supabase. Point and local widgets work independently of the web server.
+Use Node 22+, pnpm, macOS 14.4+ and Xcode 27 with Swift 6.4 or later. The Mac app uses the web API and hosted Supabase. Point and local widgets work independently of the web server.
 
 1. Run `pnpm install`. Configure `apps/web/.env` from [the example](apps/web/.env.example) with your hosted Supabase URL and publishable key plus server-side [Anthropic](https://console.anthropic.com) and [Sarvam](https://dashboard.sarvam.ai) keys.
 2. Run `pnpm dev`. Open [127.0.0.1:4747](http://127.0.0.1:4747) and sign in with Google.
@@ -82,6 +82,10 @@ The default web origin is `http://127.0.0.1:4747`. To change it, set `ORIGAMI_UR
 - Check cited passages for important decisions. Source photos can contact the original image host. The bundled [paper illustrations](apps/web/public/art) are decorative.
 - Supabase stores accounts and apps. A share link exposes values, source details, quotations and future updates. Personal control settings remain private. Stop sharing before adding sensitive material.
 - Desktop snapshots are stored locally in `~/Library/Application Support/app.origami.notch/widgets.json`. Origami shows account widgets only after the same account signs in. Local widgets are available to anyone using that macOS login.
+
+## Export a PDF
+
+Use the document icon on a floating card to preview it with [OpenUI Apple](https://ahmedfahim21.github.io/OpenUIApple/). Choose comparison rows for a PDF shortlist, edit a checklist copy or save a study guide. The preview runs locally. It preserves supplied labels and units and leaves the original card unchanged.
 
 ## Test it
 
