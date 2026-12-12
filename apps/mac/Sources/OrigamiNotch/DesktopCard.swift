@@ -13,9 +13,12 @@ struct DesktopCard: Codable, Equatable {
     let title: String
     let kind: Kind
     let rows: [Row]
+    var live: LiveContext? = nil
+    var proposedDate: Date? = nil
+    var openActions = false
     // Imported completion belongs to the local card. A page message cannot set it.
     private(set) var initiallyDone: Set<Int> = []
-    private enum CodingKeys: CodingKey { case title, kind, rows }
+    private enum CodingKeys: CodingKey { case title, kind, rows, live }
 
     enum InputError: LocalizedError {
         case empty, tooLong

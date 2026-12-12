@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { signedIn, type Db } from "@/lib/auth";
-import { makeRequest } from "@origami/core/server";
-import { partsOf } from "@/lib/notch";
 import { POST } from "./route";
 
 vi.mock("@/lib/auth", async (real) => ({ ...(await real<typeof import("@/lib/auth")>()), signedIn: vi.fn() }));
@@ -15,39 +13,15 @@ const post = async (body: unknown, userId = "owner") => {
   return { status: res.status, body: await res.json() };
 };
 const build = { kind: "build", goal: "Compare", docs: [], pictures: [], toRead: [{ id: "t1", url: "https://college.test/" }] };
-const widget = { kind: "widget", appId: crypto.randomUUID(), title: "College finder", items: ["i1"] };
+const widget = { kind: "widget", destination: "review", appId: crypto.randomUUID(), title: "College finder", items: ["i1"] };
 
 describe("private Mac transfers", () => {
-  it("hands a Notes selection, Preview document and small capture to the build API without browser tabs", async () => {
-    const { docs, pictures, toRead } = partsOf([
-      { kind: "selection", id: "sel", app: "Notes", text: "Arrays, sorting and graphs" },
-      { kind: "window", id: "w1", app: "Preview", title: "Guide.pdf", lines: ["Trees and tries", "Graph traversal"] },
-      { kind: "shot", id: "x1", app: "Numbers", lines: ["45 min"], png: "iVBORw0KGgo=" },
-    ]);
-    const goal = "Make a two-week study plan";
-    const created = await post({ kind: "build", docs, pictures, toRead, goal });
-    expect(created).toEqual({ status: 201, body: { ticket: expect.any(String) } });
-    const take = { ...created.body, kind: "take", purpose: "build" };
-    const result = await post(take);
-    expect(result).toEqual({ status: 200, body: {
-      kind: "build", goal, toRead: [], pictures: [{ tabId: "t3", app: "Numbers", png: "iVBORw0KGgo=" }],
-      docs: [
-        { id: "t1", title: "Selected in Notes", url: "origami-window://app/Notes/Selected%20text",
-          blocks: [{ id: "t1.1", text: "Arrays, sorting and graphs" }] },
-        { id: "t2", title: "Guide.pdf", url: "origami-window://app/Preview/Guide.pdf",
-          blocks: [{ id: "t2.1", text: "Trees and tries" }, { id: "t2.2", text: "Graph traversal" }] },
-      ],
-    } });
-    expect(makeRequest.parse({ ...result.body, interactive: true })).toEqual({ docs, pictures, goal, interactive: true });
-    expect((await post(take)).status).toBe(404);
-  });
-
-  it.each([build, widget, { ...widget, gallery: true }, ...["review", "checklist", "floating"].map(destination => ({ ...widget, destination }))])("only the owner can redeem a $kind once for its intended purpose", async (data) => {
+  it.each(["review", "checklist", "floating"].map(destination => ({ ...widget, destination })))("only the owner can redeem a $kind once for its intended purpose", async (data) => {
     const created = await post({ ...data, ignored: "never passed along" });
     expect(created).toEqual({ status: 201, body: { ticket: expect.any(String) } });
     const take = { ...created.body, kind: "take", purpose: data.kind };
     expect((await post(take, "another")).status).toBe(404);
-    expect((await post({ ...take, purpose: data.kind === "build" ? "widget" : "build" })).status).toBe(404);
+    expect((await post({ ...take, purpose: "build" })).status).toBe(400);
     expect(await post(take)).toEqual({ status: 200, body: data });
     expect((await post(take)).status).toBe(404);
   });
@@ -77,15 +51,15 @@ describe("private Mac transfers", () => {
   });
 
   it("requires a session, valid input and a fresh ticket", async () => {
-    expect((await post(build, "")).status).toBe(401);
-    expect((await post({ ...build, toRead: [] })).status).toBe(400);
+    expect((await post(widget, "")).status).toBe(401);
+    expect((await post(build)).status).toBe(400);
     expect((await post({ ...widget, items: [] })).status).toBe(400);
     expect((await post({ ...widget, destination: "unknown" })).status).toBe(400);
-    expect((await post({ ...widget, destination: "review", gallery: true })).status).toBe(400);
-    const created = await post(build);
+    expect((await post({ ...widget, destination: undefined })).status).toBe(400);
+    const created = await post(widget);
     const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 301000);
     try {
-      expect((await post({ ...created.body, kind: "take", purpose: "build" })).status).toBe(404);
+      expect((await post({ ...created.body, kind: "take", purpose: "widget" })).status).toBe(404);
     } finally { clock.mockRestore(); }
   });
 });

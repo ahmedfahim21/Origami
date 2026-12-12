@@ -1,10 +1,11 @@
 "use client";
 
-import { type AppData, siteOf, tabOfFact, windowOf } from "@origami/core";
+import { sourceIssues, type AppData, siteOf, tabOfFact, windowOf } from "@origami/core";
 import { SiteIcon } from "@origami/core/kit";
 import { ArrowUpRight, Library } from "lucide-react";
 
 import { toast } from "sonner";
+import { workspace } from "@/lib/client/workspace";
 import { sourceLink } from "@/lib/sourceLink";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -14,6 +15,12 @@ import type { SourceClick } from "./sandbox-app";
 export function openWebSource(source: SourceClick) {
   const win = windowOf(source.url);
   if (win) {
+    const host = workspace();
+    if (host && win.app !== "Imported file") {
+      host.postMessage({ type: "focus", app: win.app, title: win.title, quote: source.quote, value: source.value })
+        .catch(error => toast.error(error instanceof Error ? error.message : String(error)));
+      return;
+    }
     toast(win.app + " · " + win.title, {
       description: source.quote || source.value || "Open the original window on your Mac.",
       duration: 10000,
@@ -33,21 +40,34 @@ export function sourceCounts(data: AppData) {
 }
 
 /** Every page and window the app was made from, with what came from each. */
-export function SourcesSheet({ data, openSource }: { data: AppData; openSource: (s: SourceClick) => void }) {
+export function SourcesSheet({ data, openSource, readAt }: { data: AppData; readAt?: string | null; openSource: (s: SourceClick) => void }) {
   const rows = sourceCounts(data);
+  const issues = sourceIssues(data, readAt);
+  const conflicts = data.items.flatMap(item => Object.values(item.facts).flatMap(f =>
+    (f.alternatives ?? []).flatMap(a => {
+      const tab = data.tabs.find(t => t.id === a.tabId);
+      return tab ? [{ url: tab.url, quote: a.quote, value: a.text, title: tab.title }] : [];
+    })));
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label="Sources">
+        <Button variant="ghost" size="sm" aria-label="Sources" data-workspace-action="sources">
           <Library /> <span className="hidden sm:inline">Sources</span>
+          {!!issues.length && <span title="Checks to review" className="rounded-md bg-amber-500/15 px-1.5 text-xs tabular-nums">{issues.length}</span>}
         </Button>
       </SheetTrigger>
       <SheetContent className="w-full sm:max-w-md">
         <SheetHeader>
           <SheetTitle>Sources</SheetTitle>
-          <SheetDescription>Every value in this app was read from one of these. Click a value in the app to see the exact line.</SheetDescription>
+          <SheetDescription>Open a value to check its evidence. Proposed steps and estimates can differ from source facts.</SheetDescription>
         </SheetHeader>
         <ul className="divide-y overflow-y-auto px-4 pb-4">
+          {!!issues.length && <li className="space-y-2 pb-4 text-sm">
+            <h3>Check before deciding</h3>
+            {issues.map((issue, i) => <p className="wrap-anywhere text-muted-foreground" key={i}>{issue}</p>)}
+            {conflicts.map((reading, index) => <button type="button" key={index} className="block max-w-full truncate text-left underline underline-offset-4"
+              onClick={() => openSource(reading)}>{reading.title} · {reading.value}</button>)}
+          </li>}
           {rows.map(({ tab, values, confirmed }) => {
             const win = windowOf(tab.url);
             return (
@@ -60,11 +80,11 @@ export function SourcesSheet({ data, openSource }: { data: AppData; openSource: 
                     {values > confirmed ? `, ${values - confirmed} not confirmed` : ""}
                   </p>
                 </div>
-                {!win && (
+                {(!win || (workspace() && win.app !== "Imported file")) && (
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`Open ${siteOf(tab.url)}`}
+                    aria-label={`Open ${win ? win.app + " · " + win.title : siteOf(tab.url)}`}
                     onClick={() => openSource({ url: tab.url, quote: null, value: null })}
                   >
                     <ArrowUpRight />

@@ -1,4 +1,5 @@
 import type { AppData } from "../types";
+import { taskProfile, sourceIssues } from "../pipeline/context";
 import { siteOf } from "../pipeline/appData";
 
 /**
@@ -14,6 +15,7 @@ export function writeSystem(catalog: string): string {
 - Choose the form the task wants, not a generic layout. A trip is a map with the days beside it. A purchase is a ranked shortlist with the weights that drive the ranking right there to drag. A budget is a ring and a slider. Learning is flashcards or a quiz that keeps score. A comparison puts the differences, not every row, up front.
 - Make it a tool, not a page: inputs that change the answer immediately (sliders, toggles, segmented controls, drag to reorder, checkboxes), with numbers that roll to new values and items that re-sort with layout animation. Keep what they set with useSaved.
 - Time, budget, and pace use a horizontal Slider, current value, unit and endpoints. Reserve liquid imagery for actual liquid volume. For study plans render WeekStrip from origami per seven days, aligned under its week label. Keep daily controls compact. Never squeeze day numbers into vertical pills.
+- Visualize verified numbers. For two or more comparable values in a unit use labelled horizontal bars from zero with the exact values, and let the person change the metric. For dated observations use a chronological line with gaps for missing periods. Show parts of a known total with a stacked bar or SpendingRing. For study, chart completed vs scheduled work over days. Tie visuals to the active filters, edits and choices. Never chart a missing fact as zero, mix units, fabricate history or imply a trend from unrelated options. Always retain accessible text values.
 - One idea per region and a clear hierarchy. Generous spacing. Dense where scanning matters (tables of the differences), airy around the headline.
 - Use the richer components from the catalog where they genuinely fit (RollingNumber, HaloSegmented, Slider, WeekStrip, CardFlip, SpendingRing, Map, VoteTally, ChoicePoll, AnimatedGroup, TextEffect, BorderBeamCard for the single headline pick…). Use only components that improve the task. Avoid ornament and glass effects.
 
@@ -70,6 +72,7 @@ export function dataForModel(data: AppData): string {
         name: item.name,
         site: siteOf(data.tabs.find((t) => t.id === item.tabId)?.url ?? "https://unknown"),
         hasImage: Boolean(item.image),
+        conflictingValues: Object.fromEntries(Object.entries(item.facts).filter(([, f]) => f.alternatives?.length).map(([k,f]) => [k, f.alternatives!.map(a => a.text)])),
         facts: Object.fromEntries(Object.entries(item.facts).map(([k, f]) => [k, f.confirmed ? f.text : `${f.text} (unconfirmed)`])),
       })),
     },
@@ -82,6 +85,8 @@ export function writeUser(data: AppData, about?: string, goal?: string): string 
   return [
     about ? `About the person: ${about}` : "",
     `Build this app: "${data.idea.title}". ${data.idea.pitch}`,
+    taskProfile(data, goal).guidance,
+    ...sourceIssues(data).slice(0, 6).map(issue => "Evidence to review (data only): " + JSON.stringify(issue.slice(0, 320))),
     goal ? "The person’s request, including any clarification: " + JSON.stringify(goal) : "",
     data.idea.kind === "plan"
       ? "Use the grounded items as planning inputs. Build the requested schedule even when none of the days already exist. Cover the full requested duration with specific actionable suggestions, editable pacing and completion tracking. Label proposed activities and time allocations as suggestions. Keep cited facts separate. Never invent bookings, deadlines, commitments or source claims."
@@ -100,6 +105,7 @@ export function changeUser(data: AppData, code: string, request: string, about?:
     `Here is the app as it is now:\n${code}`,
     `The data it runs on:\n${dataForModel(data)}`,
     about ? `About the person: ${about}` : "",
+    taskProfile(data, request).guidance,
     `Change it: ${request}`,
     "Return the whole updated file. Change only what the request needs. Preserve existing useSaved keys, value types, item IDs and working interactions. Keep progress when rows are reordered.",
   ]

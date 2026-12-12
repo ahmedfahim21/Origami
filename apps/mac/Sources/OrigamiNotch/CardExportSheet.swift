@@ -38,7 +38,7 @@ struct CardExportSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             if let document {
-                CardActions(document: document)
+                CardActions(document: document, destination: card.proposedDate != nil ? .calendar : card.openActions ? .apps : .review)
             } else if let failure {
                 ContentUnavailableView("Couldn’t open this card", systemImage: "doc.badge.ellipsis", description: Text(failure))
             } else {
@@ -64,10 +64,18 @@ struct CardExportSheet: View {
 
 struct CardActions: View {
     enum Destination: String {
-        case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps"
+        case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps", updates = "Updates", apps = "Mac apps"
     }
     let document: CardDocument
     @State var destination = Destination.review
+    @State private var table = false
+    private let series: [ComparisonSeries]
+
+    init(document: CardDocument, destination: Destination = .review) {
+        self.document = document
+        _destination = State(initialValue: destination)
+        self.series = ComparisonSeries.make(document.card)
+    }
     @State private var places: AppleDocument?
     @State private var errorText: String?
     @State private var selection: Set<Int>?
@@ -80,26 +88,45 @@ struct CardActions: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
+                PaperBanner(asset: PaperArt.asset(document.card.title + " " + series.map(\.label).joined(separator: " ")))
+                    .frame(height: 88).padding(.bottom, 6)
                 Text(document.card.title).font(.title3).lineLimit(3).help(document.card.title)
                 Text(document.card.kind == .decide ? "\(included) of \(document.card.rows.count) selected" : "\(included) items")
                     .foregroundStyle(.secondary)
                 Divider().padding(.vertical, 8)
-                tab(.review, "doc.text")
+                tab(.review, series.isEmpty ? "doc.text" : "chart.bar.xaxis")
                 tab(.widget, "widget.small")
                 tab(.calendar, "calendar")
+                tab(.apps, "square.and.arrow.up")
                 if places != nil { tab(.maps, "map") }
+                if document.card.live != nil { tab(.updates, "arrow.triangle.2.circlepath") }
                 Spacer()
             }
-            .padding(16).frame(width: 180).background(.bar)
+            .padding(14).frame(width: 184).background(.bar)
             Divider()
             VStack(spacing: 16) {
                 switch destination {
                 case .review:
-                    NativeAnswer(document: document.preview) { _ in
-                        pdf = nil
-                        pdfFailed = false
-                        refreshSelection()
-                    }.padding(.horizontal, -18).padding(.top, -16)
+                    if !series.isEmpty {
+                        HStack {
+                            Text(document.card.title).font(.title).lineLimit(1)
+                            Spacer()
+                            Picker("View", selection: $table) {
+                                Label("Chart", systemImage: "chart.bar.fill").tag(false)
+                                Label("Table", systemImage: "tablecells").tag(true)
+                            }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                        }
+                    }
+                    if !series.isEmpty && !table {
+                        ComparisonChart(series: series, total: document.card.rows.count, selected: selection ?? document.selected)
+                            .padding(18).background(.quaternary.opacity(0.38), in: RoundedRectangle(cornerRadius: 16))
+                    } else {
+                        NativeAnswer(document: document.preview) { _ in
+                            pdf = nil
+                            pdfFailed = false
+                            refreshSelection()
+                        }.padding(.horizontal, -18).padding(.top, -16)
+                    }
                     HStack {
                         if let pdf {
                             Image(systemName: "doc.richtext").draggable(pdf).help("Drag this PDF to another app")
@@ -127,19 +154,27 @@ struct CardActions: View {
                             }
                         }
                         Spacer()
+                        if !series.isEmpty && !table {
+                            Button("Edit shortlist") { table = true }
+                        }
                         Button("Save CSV…") {
                             attempt {
                                 let data = try document.csv()
                                 try save(.commaSeparatedText, document.suggestedName + ".csv") { try data.write(to: $0, options: .atomic) }
                             }
-                        }.help("Open this spreadsheet in Numbers")
+                        }.disabled(included == 0).help("Open this spreadsheet in Numbers")
                         Button("Save PDF…") {
                             attempt {
                                 let answer = try pdf ?? document.answerPDF()
                                 try save(.pdf, answer.filename) { preview = try answer.write(to: $0).url }
                             }
                         }.buttonStyle(.borderedProminent)
-                    }.disabled(included == 0)
+                        .disabled(included == 0)
+                    }
+                case .apps:
+                    AppleActions(document: document)
+                case .updates:
+                    if let live = document.card.live { UpdateEditor(live: live) }
                 case .widget:
                     SnapshotEditor(document: document)
                 case .calendar:
@@ -159,7 +194,10 @@ struct CardActions: View {
 
     private func tab(_ target: Destination, _ icon: String) -> some View {
         Button { destination = target } label: {
-            Label(target.rawValue, systemImage: icon)
+            HStack(spacing: 9) {
+                Image(systemName: icon).foregroundStyle(destination == target ? Color.accentColor : .secondary).frame(width: 18)
+                Text(target.rawValue)
+            }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8).contentShape(Rectangle())
                 .background(destination == target ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
@@ -194,9 +232,12 @@ private struct CalendarEditor: View {
     @State private var minutes = 30
     @State private var errorText: String?
     @State private var saved: URL?
+    @State private var addingReminder = false
+    @State private var reminded = false
 
     init(document: CardDocument) {
         self.document = document
+        if let date = document.card.proposedDate { _start = State(initialValue: date) }
         let indices = document.reviewedIndices
         let done = document.selected
         let next = document.card.kind == .plan ? indices.first { !done.contains($0) } : nil
@@ -214,9 +255,20 @@ private struct CalendarEditor: View {
                 DatePicker("Starts", selection: $start, displayedComponents: [.date, .hourAndMinute])
                 Stepper("\(minutes) minutes", value: $minutes, in: 5...240, step: 5)
                 LabeledContent("Time zone", value: TimeZone.current.identifier)
-            }.formStyle(.grouped)
+            }.formStyle(.grouped).disabled(addingReminder)
             if let errorText { Text(errorText).foregroundStyle(.red) }
             HStack {
+                Button(reminded ? "Reminder added" : "Add timed reminder") {
+                    addingReminder = true
+                    Task {
+                        defer { addingReminder = false }
+                        do {
+                            try await MacActions.reminders([document.card.rows[row].name], due: start)
+                            reminded = true
+                            errorText = nil
+                        } catch { errorText = error.localizedDescription }
+                    }
+                }.disabled(addingReminder || reminded || !document.reviewedIndices.contains(row) || start <= Date.now)
                 Spacer()
                 if let saved {
                     Button("Open event") {
@@ -235,8 +287,8 @@ private struct CalendarEditor: View {
                 }.disabled(!document.reviewedIndices.contains(row)).buttonStyle(.borderedProminent)
             }
         }
-        .onChange(of: row) { saved = nil }
-        .onChange(of: start) { saved = nil }
+        .onChange(of: row) { saved = nil; reminded = false }
+        .onChange(of: start) { saved = nil; reminded = false }
         .onChange(of: minutes) { saved = nil }
     }
 }

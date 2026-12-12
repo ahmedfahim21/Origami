@@ -26,126 +26,6 @@ import {
 
 import { cn } from "cn"
 
-/* ─── Rim blobs (self-contained; no halo-card import) ─── */
-
-type RimVariant = "default" | "success" | "destructive"
-
-const RIM_BLOB_GRADIENTS: Record<
-  RimVariant,
-  { primaryBg: string; secondaryBg: string; tertiaryBg: string }
-> = {
-  default: {
-    primaryBg: "linear-gradient(90deg, #ff0080, #7928ca, #00d4ff, #0070f3)",
-    secondaryBg: "linear-gradient(90deg, #ff4d4d, #f9cb28, #ff0080)",
-    tertiaryBg: "linear-gradient(90deg, #0070f3, #00d4ff, #7928ca)",
-  },
-  success: {
-    primaryBg:
-      "linear-gradient(90deg, #047857, #059669, #10b981, #14b8a6, #0d9488)",
-    secondaryBg: "linear-gradient(90deg, #34d399, #6ee7b7, #2dd4bf, #5eead4)",
-    tertiaryBg: "linear-gradient(90deg, #065f46, #047857, #0f766e)",
-  },
-  destructive: {
-    primaryBg:
-      "linear-gradient(90deg, #991b1b, #dc2626, #e11d48, #f43f5e, #be123c)",
-    secondaryBg: "linear-gradient(90deg, #fb7185, #fda4af, #f87171, #fecdd3)",
-    tertiaryBg: "linear-gradient(90deg, #7f1d1d, #b91c1c, #dc2626)",
-  },
-}
-
-function composerBorderGlowConfig(
-  translucent: boolean,
-  rimEmphasis: boolean,
-  rimVariant: RimVariant = "default"
-) {
-  let idleOpacity: number
-  if (translucent) {
-    idleOpacity = rimEmphasis ? 0.92 : 0.72
-  } else {
-    idleOpacity = rimEmphasis ? 0.78 : 0.5
-  }
-  const gradients = RIM_BLOB_GRADIENTS[rimVariant]
-  return {
-    opacityIdle: idleOpacity,
-    primaryBg: gradients.primaryBg,
-    secondaryBg: gradients.secondaryBg,
-    tertiaryBg: gradients.tertiaryBg,
-    primaryLeft: ["-5%", "75%", "-5%"],
-    secondaryLeft: ["65%", "10%", "65%"],
-    tertiaryLeft: ["25%", "55%", "25%"],
-    durationMain: 6,
-    durationSec: 5,
-    durationTer: 4,
-  }
-}
-
-type ComposerBorderGlowState = ReturnType<typeof composerBorderGlowConfig>
-
-function ComposerCardRimBlobs({
-  borderGlow,
-  reduceMotion,
-}: {
-  borderGlow: ComposerBorderGlowState
-  reduceMotion: boolean
-}) {
-  return (
-    <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-2xl">
-      <motion.div
-        animate={{
-          opacity: reduceMotion
-            ? borderGlow.opacityIdle * 0.82
-            : borderGlow.opacityIdle,
-        }}
-        className="absolute inset-x-0 bottom-0 h-[58%]"
-        transition={{ duration: 0.25, ease: "easeOut" }}
-      >
-        <motion.div
-          animate={{
-            left: borderGlow.primaryLeft,
-          }}
-          className="-bottom-10 absolute h-32 w-88 blur-2xl"
-          style={{
-            background: borderGlow.primaryBg,
-          }}
-          transition={{
-            duration: reduceMotion ? 0.01 : borderGlow.durationMain,
-            repeat: reduceMotion ? 0 : Number.POSITIVE_INFINITY,
-            ease: "easeInOut",
-          }}
-        />
-        <motion.div
-          animate={{
-            left: borderGlow.secondaryLeft,
-          }}
-          className="-bottom-7 absolute h-24 w-52 blur-2xl"
-          style={{
-            background: borderGlow.secondaryBg,
-          }}
-          transition={{
-            duration: reduceMotion ? 0.01 : borderGlow.durationSec,
-            repeat: reduceMotion ? 0 : Number.POSITIVE_INFINITY,
-            ease: "easeInOut",
-          }}
-        />
-        <motion.div
-          animate={{
-            left: borderGlow.tertiaryLeft,
-          }}
-          className="-bottom-5 absolute h-20 w-44 blur-xl"
-          style={{
-            background: borderGlow.tertiaryBg,
-          }}
-          transition={{
-            duration: reduceMotion ? 0.01 : borderGlow.durationTer,
-            repeat: reduceMotion ? 0 : Number.POSITIVE_INFINITY,
-            ease: "easeInOut",
-          }}
-        />
-      </motion.div>
-    </div>
-  )
-}
-
 /* ─── Shader avatar (inlined; no halo-search import) ─── */
 
 const DEFAULT_WARP: Partial<WarpProps> = {
@@ -241,13 +121,6 @@ export const AiBlobWarpAvatar = forwardRef<
 
 AiBlobWarpAvatar.displayName = "AiBlobWarpAvatar"
 
-/** Placeholder line: snappy stagger (matches search). */
-const PLACEHOLDER_STAGGER_SEC = 0.018
-const PLACEHOLDER_CHAR_DURATION_SEC = 0.16
-
-const DEFAULT_LOADING_STAGGER_SEC = 0.038
-const DEFAULT_LOADING_CHAR_DURATION_SEC = 0.36
-
 const TRAILING_ACTION_DURATION_SEC = 0.2
 
 const trailingMotionTransition = (reduceMotion: boolean) => ({
@@ -308,73 +181,6 @@ function FieldSpinner({
         />
       </svg>
     </span>
-  )
-}
-
-function AnimatedPlaceholder({
-  text,
-  animateKey,
-  reduceMotion,
-  staggerSec = PLACEHOLDER_STAGGER_SEC,
-  charDurationSec = PLACEHOLDER_CHAR_DURATION_SEC,
-  className,
-  alignTop,
-}: {
-  text: string
-  animateKey: number
-  reduceMotion: boolean
-  staggerSec?: number
-  charDurationSec?: number
-  className?: string
-  alignTop?: boolean
-}) {
-  const chars = useMemo(() => {
-    const counts = new Map<string, number>()
-    return Array.from(text, (char) => {
-      const count = counts.get(char) ?? 0
-      counts.set(char, count + 1)
-      return { char, key: `${char}-${count}` }
-    })
-  }, [text])
-
-  return (
-    <motion.span
-      animate="visible"
-      className={cn(
-        "pointer-events-none absolute inset-x-0 text-pretty text-muted-foreground",
-        alignTop
-          ? "top-0 flex flex-wrap content-start gap-x-0"
-          : "inset-y-0 flex items-center",
-        className
-      )}
-      initial="hidden"
-      key={animateKey}
-      variants={{
-        hidden: {},
-        visible: {
-          transition: {
-            staggerChildren: reduceMotion ? 0 : staggerSec,
-          },
-        },
-      }}
-    >
-      {chars.map((glyph) => (
-        <motion.span
-          className="inline-block whitespace-pre-wrap"
-          key={glyph.key}
-          transition={{
-            duration: reduceMotion ? 0 : charDurationSec,
-            ease: "easeOut",
-          }}
-          variants={{
-            hidden: { opacity: reduceMotion ? 1 : 0 },
-            visible: { opacity: 1 },
-          }}
-        >
-          {glyph.char}
-        </motion.span>
-      ))}
-    </motion.span>
   )
 }
 
@@ -441,83 +247,13 @@ function TrailingSendSlot({
   )
 }
 
-/** Large, soft aurora behind the rim — balances the tall textarea without fighting the bottom blobs. */
-function AmbientComposerBackdrop({
-  reduceMotion,
-  emphasis,
-}: {
-  reduceMotion: boolean
-  emphasis: boolean
-}) {
-  const drift = reduceMotion
-    ? { duration: 0 }
-    : {
-        duration: 18,
-        repeat: Number.POSITIVE_INFINITY,
-        ease: "easeInOut" as const,
-      }
-
-  return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
-      <motion.div
-        animate={
-          reduceMotion
-            ? { opacity: emphasis ? 0.11 : 0.07 }
-            : {
-                opacity: emphasis ? [0.08, 0.14, 0.08] : [0.05, 0.1, 0.05],
-                x: ["-4%", "5%", "-4%"],
-                y: ["-2%", "3%", "-2%"],
-              }
-        }
-        className="-top-32 -left-20 absolute size-88 blur-3xl"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 70% at 35% 35%, rgba(255, 0, 128, 0.28) 0%, rgba(121, 40, 202, 0.14) 45%, transparent 72%)",
-        }}
-        transition={drift}
-      />
-      <motion.div
-        animate={
-          reduceMotion
-            ? { opacity: emphasis ? 0.1 : 0.06 }
-            : {
-                opacity: emphasis ? [0.07, 0.12, 0.07] : [0.04, 0.09, 0.04],
-                x: ["5%", "-4%", "5%"],
-                y: ["2%", "-2%", "2%"],
-              }
-        }
-        className="-top-28 -right-16 absolute size-80 blur-3xl"
-        style={{
-          background:
-            "radial-gradient(ellipse 75% 68% at 65% 40%, rgba(0, 212, 255, 0.22) 0%, rgba(0, 112, 243, 0.12) 48%, transparent 70%)",
-        }}
-        transition={{
-          ...drift,
-          duration: reduceMotion ? 0 : 22,
-        }}
-      />
-      <div
-        aria-hidden
-        className="absolute inset-0 bg-[radial-gradient(ellipse_120%_80%_at_50%_100%,transparent_0%,color-mix(in_oklch,var(--background)_88%,transparent)_55%,transparent_100%)] opacity-70"
-      />
-    </div>
-  )
-}
-
 export interface PromptComposerProps
   extends Omit<
     TextareaHTMLAttributes<HTMLTextAreaElement>,
     "onResize" | "children"
   > {
-  /**
-   * Frosted fill so animated gradient blobs read through more clearly.
-   * Also applied automatically while `isLoading`.
-   */
-  blobTranslucent?: boolean
   isLoading?: boolean
   loadingText?: string
-  loadingStaggerSec?: number
-  loadingCharDurationSec?: number
   /** Fires when the user clicks Send or presses ⌘/Ctrl+Enter (unless `disabled` / loading / empty). */
   onSend?: () => void
   /** When set, an attach control is shown (unless `showAttach` is false). */
@@ -541,11 +277,8 @@ export const PromptComposer = forwardRef<
       value,
       onChange,
       placeholder = "Write a prompt…",
-      blobTranslucent = false,
       isLoading = false,
       loadingText = "Sending…",
-      loadingStaggerSec = DEFAULT_LOADING_STAGGER_SEC,
-      loadingCharDurationSec = DEFAULT_LOADING_CHAR_DURATION_SEC,
       disabled,
       readOnly,
       onSend,
@@ -559,26 +292,14 @@ export const PromptComposer = forwardRef<
     },
     forwardedRef
   ) {
-    const showBlobTranslucent = blobTranslucent || isLoading
     const [internalValue, setInternalValue] = useState("")
-    const [isFocused, setIsFocused] = useState(false)
-    const [placeholderAnimKey, setPlaceholderAnimKey] = useState(0)
-    const [loadingAnimKey, setLoadingAnimKey] = useState(0)
     const [isTypingBurst, setIsTypingBurst] = useState(false)
     const textareaRef = useRef<HTMLTextAreaElement>(null)
     const typingIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
       null
     )
-    const wasLoadingRef = useRef(isLoading)
     const reduceMotion = useReducedMotion() ?? false
     const fieldId = useId()
-
-    useEffect(() => {
-      if (isLoading && !wasLoadingRef.current) {
-        setLoadingAnimKey((k) => k + 1)
-      }
-      wasLoadingRef.current = isLoading
-    }, [isLoading])
 
     const setRefs = useCallback(
       (node: HTMLTextAreaElement | null) => {
@@ -593,7 +314,7 @@ export const PromptComposer = forwardRef<
     )
 
     const currentValue = value === undefined ? internalValue : value
-    const hasValue = String(currentValue).trim().length > 0
+    const hasValue = String(currentValue).trim().length >= Math.max(1, props.minLength ?? 1)
     const canSend = hasValue && !isLoading && !disabled && !readOnly
 
     const showAttachControl = (showAttach ?? !!onAttach) && !!onAttach
@@ -622,12 +343,6 @@ export const PromptComposer = forwardRef<
     }, [adjustHeight, currentValue])
 
     const handleChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
-      const prevLen = String(currentValue).length
-      const nextLen = e.target.value.length
-      if (nextLen === 0 && prevLen > 0) {
-        setPlaceholderAnimKey((k) => k + 1)
-      }
-
       if (onChange) {
         onChange(e)
       } else {
@@ -655,7 +370,7 @@ export const PromptComposer = forwardRef<
 
     const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
       onKeyDown?.(e)
-      if (e.defaultPrevented) {
+      if (e.defaultPrevented || e.nativeEvent.isComposing) {
         return
       }
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -663,11 +378,6 @@ export const PromptComposer = forwardRef<
         fireSend()
       }
     }
-
-    const borderGlow = useMemo(
-      () => composerBorderGlowConfig(showBlobTranslucent, isFocused),
-      [showBlobTranslucent, isFocused]
-    )
 
     const { avatarPulseSec, avatarWarpSpeed } = useMemo(() => {
       if (isLoading) {
@@ -680,7 +390,7 @@ export const PromptComposer = forwardRef<
     }, [isLoading, isTypingBurst])
 
     const sendSlot = (
-              <div className="relative size-10 shrink-0">
+      <div className="relative size-10 shrink-0">
         <AnimatePresence initial={false} mode="popLayout">
           {isLoading ? (
             <TrailingLoadingSlot reduceMotion={reduceMotion} />
@@ -697,122 +407,81 @@ export const PromptComposer = forwardRef<
 
     return (
       <div className={cn("relative w-full max-w-2xl", className)}>
-        <div className="relative rounded-2xl p-px">
-          <AmbientComposerBackdrop
-            emphasis={isFocused || showBlobTranslucent}
-            reduceMotion={reduceMotion}
-          />
-          <ComposerCardRimBlobs
-            borderGlow={borderGlow}
-            reduceMotion={reduceMotion}
-          />
+        <div
+          aria-busy={isLoading || undefined}
+          className={cn(
+            "relative flex flex-col gap-2 rounded-2xl border border-border bg-card shadow-sm",
+            "focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25",
+            "motion-safe:transition-shadow motion-safe:duration-150",
+            compact ? "px-3 py-2" : "px-4 py-3"
+          )}
+        >
+          <div className={cn("flex min-h-0 gap-3", compact && "items-center")}>
+            <AiBlobWarpAvatar
+              className="mt-0.5 shrink-0"
+              pulseDurationSec={avatarPulseSec}
+              warpProps={{ speed: avatarWarpSpeed }}
+            />
 
-          <div
-            aria-busy={isLoading || undefined}
-            className={cn(
-              "relative z-10 flex flex-col gap-2 rounded-2xl",
-              compact ? "px-3 py-2" : "px-4 py-3",
-              "border border-border",
-              "shadow-black/5 shadow-sm dark:shadow-black/30",
-              "transition-[background,backdrop-filter,border-color,box-shadow] duration-200",
-              isFocused && "border-ring/70 dark:border-zinc-500/45",
-              showBlobTranslucent && "backdrop-blur-xl backdrop-saturate-150"
-            )}
-            style={{
-              background: showBlobTranslucent
-                ? "linear-gradient(to bottom, color-mix(in oklch, var(--card) 82%, transparent) 0%, color-mix(in oklch, var(--card) 70%, transparent) 100%)"
-                : "linear-gradient(to bottom, var(--card) 0%, color-mix(in oklch, var(--card) 94%, var(--muted)) 100%)",
-            }}
-          >
-            <div className={cn("flex min-h-0 gap-3", compact && "items-center")}>
-              <AiBlobWarpAvatar
-                className="mt-0.5 shrink-0"
-                pulseDurationSec={avatarPulseSec}
-                warpProps={{ speed: avatarWarpSpeed }}
+            <div className={cn("relative min-w-0 flex-1", compact ? "min-h-7" : "min-h-[7.5rem]")}>
+              <textarea
+                {...props}
+                aria-label={props["aria-label"] ?? "Message"}
+                className={cn(
+                  "w-full resize-none bg-transparent text-base text-foreground leading-relaxed antialiased outline-none",
+                  "caret-foreground placeholder:text-muted-foreground",
+                  (isLoading || disabled) &&
+                    "text-transparent caret-transparent"
+                )}
+                disabled={disabled}
+                id={props.id ?? fieldId}
+                onChange={(e) => {
+                  handleChange(e)
+                  queueMicrotask(adjustHeight)
+                }}
+                onKeyDown={handleKeyDown}
+                placeholder={isLoading ? "" : placeholder}
+                readOnly={readOnly || isLoading}
+                ref={setRefs}
+                rows={props.rows ?? (compact ? 1 : 4)}
+                value={currentValue}
               />
-
-              <div className={cn("relative min-w-0 flex-1", compact ? "min-h-7" : "min-h-[7.5rem]")}>
-                <textarea
-                  {...props}
-                  aria-label={props["aria-label"] ?? "Message"}
-                  className={cn(
-                    "w-full resize-none bg-transparent text-base text-foreground leading-relaxed antialiased outline-none",
-                    "caret-foreground placeholder:text-muted-foreground",
-                    (isLoading || disabled) &&
-                      "text-transparent caret-transparent"
-                  )}
-                  disabled={disabled}
-                  id={props.id ?? fieldId}
-                  onBlur={() => setIsFocused(false)}
-                  onChange={(e) => {
-                    handleChange(e)
-                    queueMicrotask(adjustHeight)
-                  }}
-                  onFocus={() => setIsFocused(true)}
-                  onKeyDown={handleKeyDown}
-                  placeholder=""
-                  readOnly={readOnly || isLoading}
-                  ref={setRefs}
-                  rows={props.rows ?? (compact ? 1 : 4)}
-                  value={currentValue}
-                />
-                {isLoading && (
-                  <AnimatedPlaceholder
-                    alignTop
-                    animateKey={loadingAnimKey}
-                    charDurationSec={loadingCharDurationSec}
-                    className="pr-1"
-                    reduceMotion={reduceMotion}
-                    staggerSec={loadingStaggerSec}
-                    text={loadingText}
-                  />
-                )}
-                {!(hasValue || isLoading) && (
-                  <AnimatedPlaceholder
-                    alignTop
-                    animateKey={placeholderAnimKey}
-                    className="pr-1"
-                    reduceMotion={reduceMotion}
-                    text={placeholder}
-                  />
-                )}
-              </div>
-              {compact && sendSlot}
+              {isLoading && (
+                <span role="status" className="pointer-events-none absolute inset-x-0 top-0 truncate text-muted-foreground leading-relaxed">
+                  {loadingText}
+                </span>
+              )}
             </div>
-
-            {!compact && (
-            <div className="flex items-center justify-end gap-2 border-border/50 border-t pt-2">
-              {showAttachControl ? (
-                <button
-                  className={cn(
-                    "flex min-h-10 min-w-10 shrink-0 select-none items-center justify-center rounded-full outline-none",
-                    "bg-muted text-muted-foreground shadow-foreground/10 shadow-sm ring-1 ring-foreground/10",
-                    "transition-[background-color,color,transform] duration-150 ease-out",
-                    "fine-hover:hover:bg-accent fine-hover:hover:text-accent-foreground",
-                    "focus-visible:ring-2 focus-visible:ring-ring/35",
-                    "enabled:active:scale-[0.96] motion-reduce:enabled:active:scale-100",
-                    (disabled || isLoading) && "pointer-events-none opacity-40"
-                  )}
-                  disabled={disabled || isLoading}
-                  onClick={onAttach}
-                  type="button"
-                >
-                  <Paperclip aria-hidden className="size-4 shrink-0" />
-                  <span className="sr-only">Attach file</span>
-                </button>
-              ) : null}
-
-              {sendSlot}
-            </div>
-            )}
+            {compact && sendSlot}
           </div>
+
+          {!compact && (
+          <div className="flex items-center justify-end gap-2 border-border/50 border-t pt-2">
+            {showAttachControl ? (
+              <button
+                className={cn(
+                  "flex min-h-10 min-w-10 shrink-0 select-none items-center justify-center rounded-full outline-none",
+                  "bg-muted text-muted-foreground shadow-foreground/10 shadow-sm ring-1 ring-foreground/10",
+                  "transition-[background-color,color,transform] duration-150 ease-out",
+                  "fine-hover:hover:bg-accent fine-hover:hover:text-accent-foreground",
+                  "focus-visible:ring-2 focus-visible:ring-ring/35",
+                  "enabled:active:scale-[0.96] motion-reduce:enabled:active:scale-100",
+                  (disabled || isLoading) && "pointer-events-none opacity-40"
+                )}
+                disabled={disabled || isLoading}
+                onClick={onAttach}
+                type="button"
+              >
+                <Paperclip aria-hidden className="size-4 shrink-0" />
+                <span className="sr-only">Attach file</span>
+              </button>
+            ) : null}
+
+            {sendSlot}
+          </div>
+          )}
         </div>
       </div>
     )
   }
 )
-
-export type PromptTextareaProps = PromptComposerProps
-
-/** Alias for consumers that think of this surface as a textarea first. */
-export { PromptComposer as PromptTextarea }

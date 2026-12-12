@@ -21,7 +21,6 @@ export type ScreenSource =
 export interface MakeAsk {
   sources: ScreenSource[];
   goal: string;
-  interactive?: boolean;
   question?: string;
 }
 
@@ -117,6 +116,7 @@ export function desktopCard(title: string, data: AppData) {
         // A merged offer may have different sources for its price and storage.
         const tab = data.tabs.find(t => t.id === tabOfFact(fact));
         const win = tab && windowOf(tab.url);
+        if (fact.alternatives?.length) return [{ label, value: [fact.text, ...fact.alternatives.map(a => a.text)].join(" / ") }];
         if (data.idea.kind !== "decide" || win?.app !== "Imported file") return [{ label, value: fact.text }];
         const filename = win.title.split(/[\\/]/).at(-1);
         const location = fact.quote?.match(/^(Page|Row) [1-9]\d* · /)?.[0].slice(0, -3);
@@ -134,8 +134,28 @@ export function desktopCard(title: string, data: AppData) {
   };
 }
 
+export function linkedCard(appId: string, title: string, data: AppData, request?: WidgetRequest) {
+  const card = request ? widgetCard(request, data) : desktopCard(title, data);
+  if (request?.tasks) return card;
+  const itemIds = data.items.filter(i => !request?.items || request.items.includes(i.id)).map(i => i.id);
+  const sources = data.tabs.flatMap(tab => {
+    const win = windowOf(tab.url);
+    if (win && (!win.title || win.title === win.app || win.app === "Imported file" ||
+      /^(Selected text$|Selection in |Picture from )/.test(win.title))) return [];
+    return [{ id: tab.id, title: win?.title ?? tab.title, app: win?.app ?? "", url: tab.url }];
+  });
+  return { ...card, live: { appId, itemIds, sources } };
+}
+
+export type SyncRequest = {
+  since?: string;
+  id: string;
+  owner: string;
+  sources: { id: string; url: string; lines?: string[] }[];
+};
+
 export type MacDestination = "review" | "checklist" | "floating";
-export type WidgetRequest = { destination?: MacDestination; gallery?: boolean; appId: string; title: string } & (
+export type WidgetRequest = { destination?: MacDestination; appId: string; title: string } & (
   | { items: string[]; tasks?: never }
   | { tasks: string[]; items?: never }
 );
@@ -153,7 +173,6 @@ export function widgetCard(request: WidgetRequest, data: AppData) {
 export type MacMessage =
   | { type: "widget"; destination: MacDestination; ticket: string; card: ReturnType<typeof desktopCard> }
   | { type: "widgetFailed"; ticket: string; message: string }
-  | { type: "handoff"; ticket: string }
   | { type: "card"; appId: string; card: ReturnType<typeof desktopCard> }
   | { type: "clarify"; question: string; choices: string[] }
   | { type: "preview"; rows: string[] }
@@ -197,9 +216,9 @@ export function toMac(message: MacMessage) {
 
 /** What the Mac app calls on this page. */
 export interface NotchApi {
+  sync(request: SyncRequest): Promise<unknown>;
   widget(ticket: string): void;
   widgetResult(ticket: string, added: boolean): Promise<void>;
-  make(ask: MakeAsk): void;
   append(sources: ScreenSource[]): void;
   recent(): void;
   resume(id: string): void;

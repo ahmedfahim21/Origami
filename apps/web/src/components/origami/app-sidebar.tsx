@@ -4,7 +4,7 @@ import { flavorOf, OrigamiMark, Ori } from "@origami/core/kit";
 import { ChevronsUpDown, LogOut, Plus, Settings, Share2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -22,9 +22,10 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { ThemeSubmenu } from "@/components/origami/theme";
-import { useApi, useOnChange } from "@/lib/client/useApi";
+import { announce, useApi, useOnChange } from "@/lib/client/useApi";
 import type { ApiAppSummary } from "@/lib/rows";
 
+import { workspace, notifyWorkspace } from "@/lib/client/workspace";
 import { UsageMeter } from "./usage-meter";
 
 
@@ -49,6 +50,18 @@ function Loading() {
 
 export function AppSidebar() {
   const path = usePathname();
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    setDesktop(!!workspace());
+    if (path === "/app" || path === "/app/settings") {
+      notifyWorkspace({ type: "state", title: path === "/app" ? "Library" : "Settings", busy: false, built: false });
+    }
+  }, [path]);
+  useEffect(() => {
+    if (!desktop) return;
+    window.addEventListener("focus", announce);
+    return () => window.removeEventListener("focus", announce);
+  }, [desktop]);
   const apps = useApi<{ apps: ApiAppSummary[] }>("apps");
   const me = useApi<Me>("me");
   useOnChange(
@@ -70,10 +83,12 @@ export function AppSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip="New app" isActive={path === "/app"}>
-              <Link href="/app">
+            <SidebarMenuButton asChild tooltip="New app" isActive={!desktop && path === "/app"}>
+              {desktop ? <button onClick={() => notifyWorkspace({ type: "capture" })}>
+                <Plus /> New from Mac
+              </button> : <Link href="/app">
                 <Plus /> New app
-              </Link>
+              </Link>}
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

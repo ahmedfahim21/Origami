@@ -29,8 +29,9 @@ for intent in ChecklistConfiguration FocusConfiguration SnapshotConfiguration Up
 done
 # A plain executable exits during gallery descriptor discovery on macOS 26.
 nm "$EXT/Contents/MacOS/OrigamiChecklist" | grep ' _NSExtensionMain$' >/dev/null
-for art in study work; do
+for art in study work bengaluru budget campus technology travel food fitness music jaipur market; do
     sips -s format jpeg -s formatOptions 86 -Z 540 "../web/public/art/$art.webp" --out "$EXT/Contents/Resources/$art.jpg" >/dev/null
+    cp "$EXT/Contents/Resources/$art.jpg" "$APP/Contents/Resources/"
 done
 target="$(uname -m)-apple-macosx14.4"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"

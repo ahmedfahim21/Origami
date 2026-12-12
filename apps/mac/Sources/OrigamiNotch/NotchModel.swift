@@ -89,7 +89,59 @@ final class NotchModel: ObservableObject {
     struct Recent: Identifiable {
         let id: String
         let title: String
+        var pending = false
     }
+
+    /// Keep one deliberate, unfinished draft in memory only. Never save the ambient scan.
+    private struct Draft {
+        let sources: [Source]
+        let goal: String
+        let widget: WidgetDraft?
+        let deadline: Date
+    }
+    private var draft: Draft?
+    private var expiry: Task<Void, Never>?
+    var hasDraft: Bool { draft.map { $0.deadline > .now } ?? false }
+
+    func rememberDraft() {
+        guard phase == .asking, !adding, question == nil, !readingScreen, !changing else { return }
+        let widget = widgetDraft.flatMap { !$0.loading && !$0.text.isEmpty ? $0 : nil }
+        guard widget != nil || (account == .signedIn && (!goal.isEmpty || manuallySelected || reviewing) && !included.isEmpty) else { return }
+        draft = Draft(sources: widget == nil ? included : [], goal: widget == nil ? goal : "", widget: widget, deadline: .now.addingTimeInterval(1800))
+        if widget == nil {
+            goal = ""
+            sources = []
+            reviewing = false
+            manuallySelected = false
+        }
+        expiry?.cancel()
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1800)) }
+            catch is CancellationError { return }
+            catch { log("Origami: draft timer failed: \(error)") }
+            self?.discardDraft()
+        }
+    }
+
+    func discardDraft() {
+        expiry?.cancel()
+        expiry = nil
+        draft = nil
+    }
+
+    func continueDraft() {
+        guard let draft, hasDraft, phase == .asking, !readingScreen, !adding, question == nil,
+              draft.widget != nil || account == .signedIn else { return }
+        sources = draft.sources
+        goal = draft.goal
+        widgetDraft = draft.widget
+        reviewing = draft.widget == nil
+        manuallySelected = true
+        declinedSources = []
+        notice = draft.widget == nil ? "Saved selection. Review it before sending." : nil
+        discardDraft()
+    }
+
     @Published var reviewing = false
     @Published var question: String?
     @Published var choices: [String] = []
@@ -283,7 +335,8 @@ final class NotchModel: ObservableObject {
         }
     }
     private var manuallySelected = false
-    var closeForBrowser: () -> Void = {}
+    var presentWorkspace: (WorkspaceDestination) -> Bool = { _ in false }
+    var closeForWorkspace: () -> Void = {}
     var openURL: (URL) -> Bool = { NSWorkspace.shared.open($0) }
 
     var included: [Source] { sources.filter(\.included) }
@@ -324,6 +377,16 @@ final class NotchModel: ObservableObject {
 
     func resume(_ app: Recent) {
         guard phase == .asking, !adding, account == .signedIn, !readingScreen else { return }
+        guard let id = UUID(uuidString: app.id), presentWorkspace(.saved(id)) else {
+            notice = "Couldn’t open this workspace. Check your account and try again."
+            return
+        }
+        rememberDraft()
+        closeForWorkspace()
+    }
+
+    func previewInNotch(_ app: Recent) {
+        guard !app.pending, phase == .asking, !adding, account == .signedIn, !readingScreen else { return }
         phase = .working
         restoring = true
         clearQuestion()
@@ -397,6 +460,24 @@ final class NotchModel: ObservableObject {
             makeWhenRead = false
             make()
         }
+    }
+
+    func prepare(_ hint: Suggestions.Hint) {
+        let allowed = Set(hint.titles)
+        var matched = Set<Suggestions.Title>()
+        for index in sources.indices {
+            let item = sources[index]
+            let key = Suggestions.Title(app: item.app, name: item.title)
+            switch item.kind {
+            case .window, .tab:
+                sources[index].included = allowed.contains(key) && matched.insert(key).inserted
+            default: sources[index].included = false
+            }
+        }
+        manuallySelected = true
+        reviewing = true
+        goal = hint.action.request
+        if matched.count < hint.titles.count { notice = "Some windows changed. Check the sources before continuing." }
     }
 
     func add(shot: Shot) {
@@ -495,11 +576,18 @@ final class NotchModel: ObservableObject {
         preview = []
         for i in sources.indices { sources[i].reading = .waiting; sources[i].note = nil }
         phase = .working
-        stage = "Opening in your browser"
+        stage = "Opening workspace"
         ideaTitle = nil
         appId = nil
         notice = nil
-        callPage("window.origami.make(ask)", ["ask": ["sources": included.map(\.payload), "goal": goal, "interactive": true, "question": context]])
+        let ask: [String: Any] = ["sources": included.map(\.payload), "goal": goal, "question": context]
+        guard presentWorkspace(.build(ask)) else {
+            phase = .failed("Couldn’t open the workspace. Your selection is still here.")
+            return
+        }
+        closeForWorkspace()
+        clearRequest()
+        sources = []
     }
 
     func stop() {
@@ -513,9 +601,13 @@ final class NotchModel: ObservableObject {
     /// Back to asking, keeping what's on screen, for another app.
     func startOver() {
         guard !changing else { return }
+        callPage("window.origami.reset()", [:])
+        clearRequest()
+    }
+
+    private func clearRequest() {
         clearQuestion()
         reviewing = false
-        callPage("window.origami.reset()", [:])
         adding = false
         canUndo = false
         preview = []
@@ -542,8 +634,30 @@ final class NotchModel: ObservableObject {
     }
 
     func openInOrigami() {
-        guard let appId else { return }
-        _ = openURL(Config.origin.appendingPathComponent("app/apps/\(appId)"))
+        guard let appId, let id = UUID(uuidString: appId), presentWorkspace(.saved(id)) else {
+            notice = "Couldn’t open the workspace."
+            return
+        }
+        closeForWorkspace()
+        startOver()
+    }
+
+    static func decodeCard(_ body: [String: Any]) throws -> DesktopCard {
+        guard let payload = body["card"] as? [String: Any], JSONSerialization.isValidJSONObject(payload) else {
+            throw CocoaError(.coderReadCorrupt)
+        }
+        let snapshot = try JSONDecoder().decode(DesktopCard.self, from: JSONSerialization.data(withJSONObject: payload))
+        guard (1...96).contains(snapshot.rows.count) else { throw CocoaError(.coderReadCorrupt) }
+        return snapshot
+    }
+
+    func deliver(_ snapshot: DesktopCard, to destination: String?) throws -> Bool {
+        switch destination {
+        case "checklist": return confirmWidgetCopy(snapshot.remaining(snapshot.initiallyDone))
+        case "review": return reviewCard(snapshot, true)
+        case "floating": return showCard(snapshot)
+        default: throw CocoaError(.coderReadCorrupt)
+        }
     }
 
     // MARK: From the page
@@ -558,6 +672,7 @@ final class NotchModel: ObservableObject {
             account = (body["signedIn"] as? Bool) == true ? .signedIn : .signedOut
             if account == .signedOut { handle(["type": "signedOut"]) }
         case "signedOut":
+            discardDraft()
             if account == .signedIn { widgetDraft = nil }
             clearQuestion()
             restoring = false
@@ -576,19 +691,6 @@ final class NotchModel: ObservableObject {
             appId = nil
             sources = []
             phase = .asking
-        case "handoff":
-            guard phase == .working, !restoring, account == .signedIn,
-                  let ticket = body["ticket"] as? String, UUID(uuidString: ticket) != nil else { return }
-            let url = Config.origin.appendingPathComponent("app/from-mac")
-                .appending(queryItems: [URLQueryItem(name: "ticket", value: ticket)])
-            guard openURL(url) else {
-                log("Origami: the default browser rejected a build handoff")
-                phase = .failed("Couldn’t open your browser. Check your default browser and try again. Your selection is still here.")
-                return
-            }
-            closeForBrowser()
-            startOver()
-            sources = []
         case "widgetFailed":
             guard let ticket = body["ticket"] as? String, widgetTickets.remove(ticket) != nil else { return }
             widgetError(body["message"] as? String ?? "Sign in with the same account and try again.")
@@ -600,22 +702,9 @@ final class NotchModel: ObservableObject {
                 guard let id = body["appId"] as? String, id == appId, account == .signedIn else { return }
             }
             do {
-                guard let payload = body["card"] as? [String: Any], JSONSerialization.isValidJSONObject(payload) else {
-                    throw CocoaError(.coderReadCorrupt)
-                }
-                let json = try JSONSerialization.data(withJSONObject: payload)
-                let snapshot = try JSONDecoder().decode(DesktopCard.self, from: json)
-                guard (1...96).contains(snapshot.rows.count) else { throw CocoaError(.coderReadCorrupt) }
+                let snapshot = try Self.decodeCard(body)
                 if let ticket, type == "widget" {
-                    let delivered: Bool
-                    switch body["destination"] as? String {
-                    case "checklist": delivered = confirmWidgetCopy(snapshot.remaining(snapshot.initiallyDone))
-                    case "review": delivered = reviewCard(snapshot, true)
-                    case "floating": delivered = showCard(snapshot)
-                    case nil: // A web view opened before the update may still post the original flag.
-                        delivered = body["gallery"] as? Bool == true ? confirmWidgetCopy(snapshot.remaining(snapshot.initiallyDone)) : showCard(snapshot)
-                    default: throw CocoaError(.coderReadCorrupt)
-                    }
+                    let delivered = try deliver(snapshot, to: body["destination"] as? String)
                     callPage("await window.origami.widgetResult(ticket, added)", ["ticket": ticket, "added": delivered])
                 } else { card = snapshot }
             } catch {
@@ -632,7 +721,7 @@ final class NotchModel: ObservableObject {
         case "recent":
             recent = (body["apps"] as? [[String: String]] ?? []).compactMap { row in
                 guard let id = row["id"], let title = row["title"] else { return nil }
-                return Recent(id: id, title: title)
+                return Recent(id: id, title: title, pending: row["pending"] == "yes")
             }
         case "clarify":
             guard phase == .working, let prompt = body["question"] as? String else { return }

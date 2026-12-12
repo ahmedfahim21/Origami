@@ -17,15 +17,15 @@ const questions = [
   ],
   [
     "Where does my app go?",
-    "Select a suggestion in the notch. Origami opens your browser to build the tool. Sign in with the same account on your Mac and in the browser. Reopen a finished tool from the clock in the notch.",
+    "Select a suggestion in the notch. Your tool opens in a resizable Mac workspace as it builds. Return through the clock in the notch or Open Workspace in the menu bar. Share a link to let others use the tool on the web.",
   ],
   [
     "How do I make a widget?",
-    "Right-click your Mac desktop, choose Edit Widgets and search for Origami. Add Focus, Checklist or Snapshot. Choose Widget → Use on Mac → Widget to preview a snapshot and copy its values. Click Import on the Snapshot widget. For your own tasks, select text and press ⌃⌥W or choose Widget in a saved app. Use Copy for Widget, then click Import list on the checklist. Floating cards open separately.",
+    "Right-click your Mac desktop, choose Edit Widgets and search for Origami. Add Focus, Checklist or Snapshot. Choose Widget → Use on Mac → Widget. Pick the values and choose Link widget for a saved row or Publish for a fixed snapshot. In Edit Widget, match the slot. For your own tasks, select text and press ⌃⌥W or choose Widget in a saved app. Use Copy for Widget, then click Import list on the checklist. Floating cards open separately.",
   ],
   [
     "How does Origami choose sources?",
-    "When you open the notch, Origami looks for connections between your selection and the titles of open items. A +1 means one related source is available. You can review or deselect it before sending anything. Choose up to 12 sources.",
+    "Enable Suggest from Open Titles in the menu bar for local suggestions. When you open the notch, Origami looks for connections between your selection and the titles of open items. A +1 means one related source is available. You can review or deselect it before sending anything. Choose up to 12 sources.",
   ],
   ["Can I change an app later?", "Your apps are saved in your library. Ask for a new layout, add a page or refresh the original sources to check for changes."],
   [

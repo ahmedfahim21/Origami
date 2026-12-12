@@ -1,0 +1,255 @@
+import AppKit
+import SwiftUI
+import WidgetKit
+import OpenUIAppleWidgets
+
+struct LiveContext: Codable, Equatable {
+    struct Source: Codable, Equatable, Identifiable {
+        let id: String
+        let title: String
+        let app: String
+        let url: String
+        var bundle: String?
+
+        // Never follow an empty title, a capture, a selection or a browser window.
+        func approved() -> Self? {
+            guard let scheme = URL(string: url)?.scheme else { return nil }
+            if app.isEmpty { return ["http","https"].contains(scheme) ? self : nil }
+            guard scheme == "origami-window", title != app, !title.isEmpty, title != "Selected text",
+                  !title.hasPrefix("Selection in "), !title.hasPrefix("Picture from "), app != FileSource.label else { return nil }
+            let apps = NSWorkspace.shared.runningApplications.filter { $0.localizedName == app }
+            guard apps.count == 1, let id = apps.first?.bundleIdentifier, ScreenReader.browsers[id] == nil else { return nil }
+            var result = self
+            result.bundle = id
+            return result
+        }
+    }
+
+    let appId: String
+    let itemIds: [String]
+    let sources: [Source]
+}
+
+struct WidgetLink: Codable, Equatable {
+    let appId: String
+    let rowId: String
+    let title: String
+    let primary: String
+    let secondary: String?
+
+    @MainActor func resolve(_ card: DesktopCard) throws -> AnswerEntry {
+        guard let live = card.live, live.appId == appId,
+              let index = live.itemIds.firstIndex(of: rowId), card.rows.indices.contains(index),
+              card.rows[index].name == title else {
+            throw CardDocument.DocumentError(message: "The linked row changed. Choose the widget values again.")
+        }
+        let doc = try CardDocument(card, done: [])
+        return try doc.snapshot(row: index).entry(primary: primary, secondary: secondary)
+    }
+}
+
+@MainActor final class LiveUpdates: ObservableObject {
+    static let shared = LiveUpdates()
+    struct Settings: Codable, Equatable {
+        var watches: [String: [LiveContext.Source]] = [:]
+        var widgets: [Int: WidgetLink] = [:]
+        var apps: Set<String> { Set(watches.keys).union(widgets.values.map(\.appId)) }
+    }
+    struct Reply: Decodable {
+        let error: String?
+        let warnings: [String]?
+        let card: DesktopCard?
+        let unchanged: Bool?
+        let revision: String?
+    }
+
+    @Published private(set) var settings = Settings()
+    @Published private(set) var status: [String: String] = [:]
+    @Published private(set) var working = Set<String>()
+    @Published private(set) var problem: String?
+    private(set) var owner: String?
+    private var timer: Timer?
+    private var configured = false
+    private var revisions: [String: String] = [:]
+    private var lastRead: [String: Date] = [:]
+    private var session = UUID()
+    var run: (([String: Any]) async throws -> Reply)?
+    private let reader = ScreenReader()
+
+    func setAccount(_ next: String?) {
+        guard !configured || next != owner || problem != nil else { return }
+        configured = true
+        timer?.invalidate()
+        session = UUID()
+        working.removeAll()
+        lastRead.removeAll()
+        revisions.removeAll()
+        status.removeAll()
+        settings = Settings()
+        owner = next
+        problem = nil
+        do {
+            let folder = try SnapshotFiles.folder()
+            if let slots = UserDefaults.standard.array(forKey: "accountSnapshotSlots") as? [Int], !slots.isEmpty {
+                for slot in slots { try SnapshotFiles.publish(nil, slot: slot, in: folder) }
+                UserDefaults.standard.removeObject(forKey: "accountSnapshotSlots")
+                WidgetCenter.shared.reloadTimelines(ofKind: "OrigamiSnapshot")
+            }
+            guard let next else { return }
+            if let data = UserDefaults.standard.data(forKey: "updates." + next) {
+                settings = try JSONDecoder().decode(Settings.self, from: data)
+            }
+            timer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            tick()
+        } catch { report(error) }
+    }
+
+    private func report(_ error: Error) {
+        problem = error.localizedDescription
+        log("Origami: updating Mac settings failed: \(error)")
+    }
+
+    private func save(_ next: Settings) throws {
+        guard let owner, problem == nil else { throw URLError(.userAuthenticationRequired) }
+        UserDefaults.standard.set(try JSONEncoder().encode(next), forKey: "updates." + owner)
+        settings = next
+    }
+
+    func watch(_ appId: String, _ sources: [LiveContext.Source]) {
+        do {
+            var next = settings
+            next.watches[appId] = sources.isEmpty ? nil : sources
+            try save(next)
+            status[appId] = sources.isEmpty ? "Automatic source refresh is off." : "Checking sources…"
+            lastRead[appId] = nil
+            if !sources.isEmpty { refresh(appId, force: true) }
+        } catch { report(error) }
+    }
+
+    func stop(_ id: String) {
+        do {
+            for (slot, link) in settings.widgets where link.appId == id { try publish(nil, slot: slot, link: nil) }
+            watch(id, [])
+        } catch { report(error) }
+    }
+
+    func publish(_ entry: AnswerEntry?, slot: Int, link: WidgetLink?) throws {
+        var next = settings
+        if let old = next.widgets[slot] { revisions[old.appId] = nil }
+        if let link { revisions[link.appId] = nil }
+        next.widgets[slot] = link
+        if link != nil && (owner == nil || problem != nil) { throw URLError(.userAuthenticationRequired) }
+        try SnapshotFiles.publish(entry, slot: slot, in: SnapshotFiles.folder())
+        if owner != nil { try save(next) }
+        UserDefaults.standard.set(Array(next.widgets.keys), forKey: "accountSnapshotSlots")
+        WidgetCenter.shared.reloadTimelines(ofKind: "OrigamiSnapshot")
+    }
+
+    private func tick() {
+        for id in settings.apps {
+            if settings.widgets.values.contains(where: { $0.appId == id }) || due(id) { refresh(id) }
+        }
+    }
+
+    private func due(_ id: String) -> Bool {
+        Date.now.timeIntervalSince(lastRead[id] ?? .distantPast) >= 15 * 60
+    }
+
+    func refresh(_ id: String, force: Bool = false) {
+        guard let owner, let run, settings.apps.contains(id), working.insert(id).inserted else { return }
+        let generation = session
+        let old = settings
+        let sources = (force || due(id)) ? settings.watches[id, default: []] : []
+        if !sources.isEmpty { lastRead[id] = .now }
+        Task {
+            defer { if generation == session { working.remove(id) } }
+            do {
+                let lines = await reader.approvedLines(sources)
+                guard generation == session, old.watches[id] == settings.watches[id] else { return }
+                let input = sources.map { source -> [String: Any] in
+                    var ref: [String: Any] = ["id": source.id, "url": source.url]
+                    if let text = lines[source.id] { ref["lines"] = text }
+                    return ref
+                }
+                var request: [String: Any] = ["owner": owner, "id": id, "sources": input]
+                if !force && sources.isEmpty, let revision = revisions[id] { request["since"] = revision }
+                let reply = try await run(request)
+                guard generation == session, old.watches[id] == settings.watches[id] else { return }
+                if reply.unchanged == true, request["since"] != nil { return }
+                guard let card = reply.card, card.live?.appId == id, let warnings = reply.warnings else {
+                    throw CardDocument.DocumentError(message: reply.error ?? "Invalid update response.")
+                }
+                var issues = warnings
+                for (slot, link) in old.widgets.sorted(by: { $0.key < $1.key }) where link.appId == id && link == settings.widgets[slot] {
+                    do {
+                        let updated = try link.resolve(card)
+                        let previous = try SnapshotFiles.read(slot, in: SnapshotFiles.folder())
+                        if previous?.title != updated.title || previous?.primary != updated.primary || previous?.secondary != updated.secondary {
+                            try publish(updated, slot: slot, link: link)
+                        }
+                    } catch {
+                        log("Origami: widget slot \(slot) refresh failed: \(error)")
+                        issues.append("Slot \(slot): \(error.localizedDescription)")
+                    }
+                }
+                if old.widgets == settings.widgets {
+                    revisions[id] = issues.isEmpty ? reply.revision : nil
+                }
+                if !issues.isEmpty || !sources.isEmpty || settings.watches[id] == nil {
+                    status[id] = issues.isEmpty ? "Checked " + Date.now.formatted(date: .omitted, time: .shortened) : issues.joined(separator: " · ")
+                }
+            } catch {
+                guard generation == session else { return }
+                log("Origami: refresh failed: \(error)")
+                status[id] = error.localizedDescription
+            }
+        }
+    }
+}
+
+struct UpdateEditor: View {
+    let live: LiveContext
+    @ObservedObject var updates = LiveUpdates.shared
+    @State private var selected = Set<String>()
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Keep this app up to date").font(.title2)
+            Text("About every 15 minutes while Origami runs, send the selected pages or matching open window text for extraction. Changed content uses your allowance. Sharing pauses updates.")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(live.sources) { source in
+                        let available = source.approved() != nil
+                        Toggle(isOn: Binding(get: { selected.contains(source.id) }, set: { value in
+                            if value { selected.insert(source.id) } else { selected.remove(source.id) }
+                        })) {
+                            VStack(alignment: .leading) {
+                                Text(source.title).lineLimit(1)
+                                Text(source.app.isEmpty ? source.url : source.app + (available ? " · Exact window title" : " · Unavailable"))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            }
+                        }.disabled(!available && !selected.contains(source.id))
+                    }
+                    if live.sources.isEmpty { Text("Selections, screenshots and imported files are one-time captures.") }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let message = updates.problem ?? updates.status[live.appId] { Text(message).font(.callout).textSelection(.enabled) }
+            HStack {
+                if updates.working.contains(live.appId) { ProgressView().controlSize(.small) }
+                if updates.settings.apps.contains(live.appId) {
+                    Button("Check now") { updates.refresh(live.appId, force: true) }
+                    Button("Stop all updates") { updates.stop(live.appId); selected.removeAll() }
+                }
+                Spacer()
+                Button(selected.isEmpty && updates.settings.watches[live.appId] != nil ? "Stop reading sources" : "Save and refresh") {
+                    updates.watch(live.appId, live.sources.filter { selected.contains($0.id) }.compactMap { $0.approved() })
+                }.buttonStyle(.borderedProminent)
+                    .disabled((selected.isEmpty && updates.settings.watches[live.appId] == nil) ||
+                              live.sources.contains { selected.contains($0.id) && $0.approved() == nil })
+            }.disabled(updates.working.contains(live.appId))
+        }
+        .onAppear { selected = Set(updates.settings.watches[live.appId, default: []].map(\.id)) }
+    }
+}

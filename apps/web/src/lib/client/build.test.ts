@@ -1,6 +1,7 @@
 import type { AppData, Idea, MakeEvent, TabDoc } from "@origami/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { syncApp } from "./sync";
 import { makeApp } from "./build";
 
 const idea = { kind: "decide", title: "Which laptop", pitch: "Pick one", item: "laptop", fields: [], suggestions: ["Rank by price"] } as unknown as Idea;
@@ -163,4 +164,88 @@ describe("source lifecycle", () => {
     fetcher.mockResolvedValueOnce(Response.json({ pages: [{ id: "t1", url: doc("t1").url, error: "Offline" }] }));
     await expect(refreshApp(before)).rejects.toThrow("Offline");
   });
+});
+
+describe("live sources", () => {
+  const title = "Jaipur train";
+  const tab = { id: "t4", title, url: "origami-window://app/Notes/Jaipur%20train" };
+  const source = { ...tab, lines: ["Jaipur train at 8 am"] };
+  const fact = { text: "7 am", quote: "7 am", blockIds: ["t4.1"], confirmed: true, num: null };
+  const item = { tabId: tab.id, name: title, facts: { time: fact } };
+  const data = buildAppData(idea, [tab], [item]);
+  const app = { id: "app", updatedAt: "2026-12-12T10:00:00Z", title, data, program: "App", shareId: null };
+  const request = { id: app.id, owner: "owner", sources: [source] };
+  const fresh = { ...item, facts: { time: { ...fact, text: "8 am", quote: source.lines[0]! } } };
+  function respond(...bodies: unknown[]) { for (const body of bodies) fetcher.mockResolvedValueOnce(Response.json(body)); }
+  it("polls only the widget revision and never skips a scheduled source check", async () => {
+    respond({ id: "owner" });
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const poll = { ...request, since: app.updatedAt, sources: [] };
+    expect(await syncApp(poll)).toBeNull();
+    respond({ id: "owner" }, app);
+    expect(await syncApp(poll)).toEqual({ app, warnings: [], card: {
+      kind: "decide", title, rows: [{ name: title, details: [] }],
+      live: { appId: app.id, itemIds: ["i1"], sources: [{ ...tab, app: "Notes" }] },
+    } });
+    respond({ id: "owner" }, { ...app, shareId: "published" });
+    await expect(syncApp({ ...request, since: app.updatedAt })).rejects.toThrow("private");
+    const check = "/api/apps/app?since=" + encodeURIComponent(app.updatedAt);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/me", check, "/api/me", check, "/api/me", "/api/apps/app"]);
+  });
+  it("retries a conflicted write, then skips extraction for unchanged window text", async () => {
+    const who = { id: "owner" };
+    const updated = { ...app, data: buildAppData(idea, [tab], [fresh]) };
+    respond(who, app, { items: [fresh] });
+    fetcher.mockResolvedValueOnce(Response.json({ error: "Version changed" }, { status: 409 }));
+    await expect(syncApp(request)).rejects.toThrow("Version changed");
+    respond(who, app, { items: [fresh] }, updated, who, updated);
+    const result = await syncApp(request);
+    expect(result).toEqual({ app: updated, warnings: [], card: {
+      kind: "decide", title, rows: [{ name: title, details: [] }],
+      live: { appId: app.id, itemIds: ["i1"], sources: [{ ...tab, app: "Notes" }] },
+    } });
+    expect(await syncApp(request)).toEqual(result);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      "/api/me","/api/apps/app","/api/extract","/api/apps/app",
+      "/api/me","/api/apps/app","/api/extract","/api/apps/app","/api/me","/api/apps/app",
+    ]);
+    expect(JSON.parse(String(fetcher.mock.calls[2]![1]?.body))).toEqual({
+      tab: { ...tab, blocks: [{ id: "t4.1", text: source.lines[0] }] }, idea,
+    });
+    expect(JSON.parse(String(fetcher.mock.calls[3]![1]?.body))).toEqual({
+      requirePrivate: true, expectedUpdatedAt: app.updatedAt, readAt: expect.any(String),
+      data: { ...data, items: [{ ...fresh, id: "i1", facts: { time: { ...fresh.facts.time, was: "7 am" } } }] },
+    });
+    expect(data.items[0]!.facts.time).toEqual(fact);
+  });
+  it("refuses mismatched accounts, shared apps and substituted sources before extraction", async () => {
+    respond({ id: "other" }, { id: "owner" }, { ...app, shareId: "shared" }, { id: "owner" }, app);
+    await expect(syncApp(request)).rejects.toThrow("original account");
+    await expect(syncApp(request)).rejects.toThrow("private");
+    await expect(syncApp({ ...request, sources: [{ ...source, url: "https://example.org" }] })).rejects.toThrow("changed");
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/me","/api/me","/api/apps/app","/api/me","/api/apps/app"]);
+  });
+});
+
+it("stores bounded fingerprints without raw content and expires across reloads, owners and data edits", async () => {
+  const { fingerprint, Fingerprints } = await import("./fingerprints");
+  let stored = "";
+  const storage = { getItem: () => stored, setItem: (_: string, value: string) => { stored = value; } };
+  const cache = new Fingerprints(storage);
+  const hash = await fingerprint("Private note");
+  for (let i = 0; i < 33; i++) {
+    const item = await cache.open("owner", "app" + i, data);
+    item.hashes.set("t1", hash);
+    await item.commit(data);
+  }
+  expect(JSON.parse(stored)).toHaveLength(32);
+  expect(stored).not.toMatch(/Private note|owner|app32|laptop/);
+  const loaded = new Fingerprints(storage);
+  expect((await loaded.open("owner", "app0", data)).hashes.size).toBe(0);
+  expect((await loaded.open("owner", "app32", data)).hashes.get("t1")).toBe(hash);
+  expect((await loaded.open("other", "app32", data)).hashes.size).toBe(0);
+  expect((await loaded.open("owner", "app32", { ...data, idea: { ...idea, title: "Edited" } })).hashes.size).toBe(0);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 86_400_001);
+  try { expect((await loaded.open("owner", "app32", data)).hashes.size).toBe(0); }
+  finally { clock.mockRestore(); }
 });

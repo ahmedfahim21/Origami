@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LiveWorkspace } from "@/components/origami/workspace";
 import { Building } from "@/components/origami/building";
 import { Button } from "@/components/ui/button";
@@ -9,11 +9,13 @@ import { Input } from "@/components/ui/input";
 import { json } from "@/lib/client/api";
 import { Clarification } from "@/lib/client/build";
 import { buildFromSources, type MacBuild, type StartProgress } from "@/lib/client/start";
+import { notifyWorkspace, workspaceInput } from "@/lib/client/workspace";
 import { announce } from "@/lib/client/useApi";
 
-function FromMac({ ticket }: { ticket: string }) {
+export default function WorkspaceBuild() {
   const router = useRouter();
   const input = useRef<MacBuild | null>(null);
+  const owner = useRef<string | null>(null);
   const stop = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<StartProgress | null>(null);
   const [problem, setProblem] = useState("");
@@ -30,18 +32,23 @@ function FromMac({ ticket }: { ticket: string }) {
     setQuestion(null);
     setAnswer("");
     try {
+      const me = await json<{ id: string; about: string | null }>("me", { signal });
+      signal.throwIfAborted();
+      if (owner.current && owner.current !== me.id) throw new Error("Account changed. Choose your sources again on your Mac.");
+      owner.current = me.id;
       if (!input.current) {
-        input.current = await json<MacBuild>("transfer", { body: { kind: "take", purpose: "build", ticket }, signal });
+        input.current = await workspaceInput(me.id);
       }
+      signal.throwIfAborted();
       const request = input.current;
       if (reply) {
         request.goal = [request.goal, reply.trim()].filter(Boolean).join("\n");
         request.question = prompt;
       }
-      const me = await json<{ about: string | null }>("me", { signal });
       const app = await buildFromSources(request, me.about ?? "", setProgress, signal);
       signal.throwIfAborted();
       announce();
+      notifyWorkspace({ type: "saved", id: app.id });
       router.replace("/app/apps/" + app.id);
     } catch (err) {
       if (signal.aborted) return;
@@ -52,13 +59,18 @@ function FromMac({ ticket }: { ticket: string }) {
       console.error("Mac build failed", err);
       setProblem(err instanceof Error ? err.message : String(err));
     }
-  }, [ticket, router]);
+  }, [router]);
 
   useEffect(() => {
     // Only redeem after mounting, including React's development remount.
     const timer = setTimeout(() => void run(), 0);
     return () => { clearTimeout(timer); stop.current?.abort(); };
   }, [run]);
+
+  useEffect(() => {
+    notifyWorkspace({ type: "state", title: question ? "One more detail" : problem ? "Build paused" : progress?.title || "Making your app",
+      busy: !question && !problem, built: false });
+  }, [progress?.title, question, problem]);
 
   const remaining = 500 - (input.current?.goal.length || 0) - (input.current?.goal ? 1 : 0);
   return (
@@ -78,7 +90,7 @@ function FromMac({ ticket }: { ticket: string }) {
             </>
           )}
           {problem && (progress?.preview || progress?.partial) && <LiveWorkspace data={(progress.preview ?? progress.partial)!} />}
-          {problem && input.current && <Button onClick={() => run()}>Try again</Button>}
+          {problem && <Button onClick={() => run()}>Try again</Button>}
           <p className="text-sm text-muted-foreground">Press ⌃⌥Space to choose different sources on your Mac.</p>
         </section>
       ) : <Building sources={progress?.sources ?? []} lines={progress?.lines} preview={progress?.preview} partial={progress?.partial}
@@ -86,13 +98,4 @@ function FromMac({ ticket }: { ticket: string }) {
         onStop={() => { stop.current?.abort(); setProblem("Build stopped."); }} />}
     </main>
   );
-}
-
-function Transfer() {
-  const ticket = useSearchParams().get("ticket") || "";
-  return <FromMac ticket={ticket} key={ticket} />;
-}
-
-export default function Page() {
-  return <Suspense fallback={<Building sources={[]} title="From your Mac" stage="Opening your selection" />}><Transfer /></Suspense>;
 }

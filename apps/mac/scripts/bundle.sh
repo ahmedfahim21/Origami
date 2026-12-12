@@ -55,7 +55,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSSendTypes</key><array><string>public.utf8-plain-text</string><string>NSStringPboardType</string></array>
   </dict></array>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>Origami reads the tabs in your browser's front window when you ask it to make an app.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Origami reads browser tabs when requested, checks titles when suggestions are enabled, and creates a note when you choose Create note.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Origami adds the titles you confirm to your default Reminders list.</string>
   <key>NSMicrophoneUsageDescription</key><string>Origami listens while you hold Control and Option, so you can say what to make.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>OrigamiURL</key><string></string>

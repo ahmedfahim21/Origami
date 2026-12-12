@@ -82,45 +82,64 @@ struct ListView: View {
     var body: some View {
         let list = entry.list
         let limit = family == .systemLarge ? 7 : family == .systemSmall ? 2 : 3
-        VStack(alignment: .leading, spacing: 7) {
-            if family == .systemLarge { PaperBanner(asset: "work").frame(height: 70) }
-            HStack {
-                if importable {
-                    Button(intent: ImportOrigamiList()) { Image(systemName: "square.and.arrow.down").widgetAccentable() }
-                        .buttonStyle(.plain).accessibilityLabel("Import the checklist copied from Origami")
-                } else { Image(systemName: "checklist").widgetAccentable() }
-                Text(list.title).font(.body).lineLimit(1).privacySensitive()
-                Spacer(minLength: 2)
-                if list.items.count > limit {
-                    Button(intent: NextPage(key: list.key)) {
-                        Image(systemName: "chevron.right.circle")
-                    }.buttonStyle(.plain).accessibilityLabel("Next checklist page")
-                }
-                if !list.items.isEmpty {
-                    Text("\(entry.done.count)/\(list.items.count)").font(.caption2).monospacedDigit().foregroundStyle(.secondary)
-                }
+        HStack(spacing: 12) {
+            if family == .systemMedium && !list.items.isEmpty {
+                PaperBanner(asset: PaperArt.asset(list.title))
+                    .frame(width: 94)
+                    .overlay(alignment: .bottomLeading) {
+                        ZStack {
+                            Circle().stroke(.white.opacity(0.26), lineWidth: 3)
+                            Circle().trim(from: 0, to: CGFloat(entry.done.count) / CGFloat(list.items.count))
+                                .stroke(.mint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                            Text("\(entry.done.count)/\(list.items.count)").foregroundStyle(.white)
+                                .font(.caption.monospacedDigit()).minimumScaleFactor(0.68).lineLimit(1)
+                        }.frame(width: 39, height: 39).padding(4)
+                            .background(.black.opacity(0.8), in: Circle()).padding(7)
+                            .accessibilityLabel("\(entry.done.count) of \(list.items.count) completed")
+                    }
             }
-            if list.items.isEmpty {
-                if family != .systemSmall { PaperBanner(asset: "work").frame(height: 42) }
-                Text(UserDefaults.standard.string(forKey: "importProblem") ?? "Copy a list in Origami, then import it here.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Button(intent: ImportOrigamiList()) { Label("Import list", systemImage: "square.and.arrow.down") }
-                    .font(.caption)
-            } else {
-                ProgressView(value: Double(entry.done.count), total: Double(list.items.count))
-                ForEach(list.visible(done: entry.done, limit: limit, page: entry.page), id: \.self) { i in
-                    let checked = entry.done.contains(i)
-                    Button(intent: ToggleTask(key: list.key, index: i)) {
-                        HStack(spacing: 6) {
-                            Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(checked ? Color.blue : Color.secondary)
-                            Text(list.items[i]).font(.callout).lineLimit(1).strikethrough(checked).privacySensitive()
-                            Spacer(minLength: 0)
-                        }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 7) {
+                if family == .systemLarge { PaperBanner(asset: PaperArt.asset(list.title)).frame(height: 70) }
+                HStack {
+                    if importable {
+                        Button(intent: ImportOrigamiList()) { Image(systemName: "square.and.arrow.down").widgetAccentable() }
+                            .buttonStyle(.plain).accessibilityLabel("Import the checklist copied from Origami")
+                    } else { Image(systemName: "checklist").widgetAccentable() }
+                    Text(list.title).font(.body).lineLimit(1).privacySensitive()
+                    Spacer(minLength: 2)
+                    if list.items.count > limit {
+                        Button(intent: NextPage(key: list.key)) {
+                            Image(systemName: "chevron.right.circle")
+                        }.buttonStyle(.plain).accessibilityLabel("Next checklist page")
+                    }
+                    if !list.items.isEmpty && family != .systemMedium {
+                        Text("\(entry.done.count)/\(list.items.count)").font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+                    }
                 }
+                if list.items.isEmpty {
+                    if family != .systemSmall { PaperBanner(asset: "work").frame(height: 42) }
+                    Text(UserDefaults.standard.string(forKey: "importProblem") ?? "Copy a list in Origami, then import it here.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button(intent: ImportOrigamiList()) { Label("Import list", systemImage: "square.and.arrow.down") }
+                        .font(.caption)
+                } else {
+                    if family == .systemMedium { Divider() }
+                    else { ProgressView(value: Double(entry.done.count), total: Double(list.items.count)) }
+                    ForEach(list.visible(done: entry.done, limit: limit, page: entry.page), id: \.self) { i in
+                        let checked = entry.done.contains(i)
+                        Button(intent: ToggleTask(key: list.key, index: i)) {
+                            HStack(spacing: 6) {
+                                Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(checked ? Color.blue : Color.secondary)
+                                Text(list.items[i]).font(.callout).lineLimit(1).strikethrough(checked).privacySensitive()
+                                Spacer(minLength: 0)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
         }
         .containerBackground(for: .widget) {
             LinearGradient(colors: [.mint.opacity(0.18), .cyan.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -160,18 +179,6 @@ struct ImportOrigamiList: AppIntent {
     }
     struct ImportProblem: LocalizedError {
         var errorDescription: String? { "Copy for Widget in Origami, or use Edit Widget → List." }
-    }
-}
-
-struct PaperBanner: View {
-    let asset: String
-    var body: some View {
-        if let url = Bundle.main.url(forResource: asset, withExtension: "jpg"),
-           let picture = NSImage(contentsOf: url) {
-            Color.clear.overlay { Image(nsImage: picture).resizable().scaledToFill() }
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .accessibilityHidden(true)
-        }
     }
 }
 
@@ -313,10 +320,18 @@ struct SnapshotItem: TimelineEntry {
     let slot: Int
     let value: AnswerEntry?
     let failed: Bool
+    var published = false
 
     static func key(_ slot: Int) -> String { "origami.snapshot.\(slot)" }
 
     static func load(_ slot: Int) -> Self {
+        do {
+            if let value = try SnapshotFiles.read(slot, in: SnapshotFiles.folder()) {
+                return Self(slot: slot, value: value, failed: false, published: true)
+            }
+        } catch {
+            NSLog("Origami: cannot read published widget %@", error.localizedDescription)
+        }
         let key = key(slot)
         let defaults = UserDefaults.standard
         let failed = defaults.bool(forKey: key + ".failed")
@@ -335,7 +350,7 @@ struct SnapshotProvider: AppIntentTimelineProvider {
         context.isPreview ? placeholder(in: context) : .load(configuration.slot)
     }
     func timeline(for configuration: SnapshotConfiguration, in context: Context) async -> Timeline<SnapshotItem> {
-        Timeline(entries: [.load(configuration.slot)], policy: .never)
+        Timeline(entries: [.load(configuration.slot)], policy: .after(Date().addingTimeInterval(1800)))
     }
 }
 
@@ -351,24 +366,29 @@ struct SnapshotWidget: Widget {
                         Text(value.date, style: .time).foregroundStyle(.secondary)
                     } else { Text("Snapshot") }
                     Spacer(minLength: 2)
-                    if item.value != nil {
+                    if item.published {
+                        Image(systemName: "link").accessibilityLabel("Managed in Origami")
+                    } else if item.value != nil {
                         Button(intent: UpdateSnapshot(item.slot, clear: true)) { Image(systemName: "xmark.circle") }
                             .accessibilityLabel("Clear snapshot")
                     }
-                    Button(intent: UpdateSnapshot(item.slot)) { Image(systemName: "square.and.arrow.down") }
-                        .accessibilityLabel("Import copied snapshot")
+                    if !item.published {
+                        Button(intent: UpdateSnapshot(item.slot)) { Image(systemName: "square.and.arrow.down") }
+                            .accessibilityLabel("Import copied snapshot")
+                    }
                 }.font(.caption).buttonStyle(.plain)
                 if let value = item.value {
                     AnswerWidgetView(value)
                 } else {
-                    Text("Choose Copy Snapshot in Origami.").font(.caption).foregroundStyle(.secondary)
+                    Text("Publish to slot \(item.slot) in Origami.").font(.caption).foregroundStyle(.secondary)
                     Button(intent: UpdateSnapshot(item.slot)) { Text("Import") }.font(.caption)
                 }
             }
-            .containerBackground(for: .widget) { SnapshotBackground() }
+            .foregroundStyle(.white)
+            .containerBackground(for: .widget) { SnapshotBackground(entry: item.value) }
         }
         .configurationDisplayName("Origami Snapshot")
-        .description("Import selected values. Choose a separate slot in Edit Widget for each snapshot.")
+        .description("Publish a value or link a saved row from Origami. Match the slot in Edit Widget.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

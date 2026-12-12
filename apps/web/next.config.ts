@@ -25,6 +25,23 @@ const config: NextConfig = {
   transpilePackages: ["@origami/core"],
   // Tailwind's compiler (used to style each generated app) has native parts; load it from node_modules.
   serverExternalPackages: ["@tailwindcss/node", "@tailwindcss/oxide", "lightningcss"],
+  // The sandbox compiler resolves CSS imports at request time, outside the JS module graph.
+  outputFileTracingRoot: join(import.meta.dirname, "../.."),
+  outputFileTracingIncludes: {
+    "/api/sandbox": [
+      "./src/app/globals.css",
+      "./node_modules/@origami/core/{package.json,src/ui/ui.css,src/ui/kit/shadcn.css}",
+      "./node_modules/@fontsource-variable/geist/{package.json,index.css}",
+      "./node_modules/tailwindcss/{package.json,*.css}",
+      "./node_modules/tw-animate-css/{package.json,dist/tw-animate.css}",
+      "./node_modules/maplibre-gl/{package.json,dist/maplibre-gl.css}",
+      // pnpm may preserve the workspace symlink or copy the package into node_modules.
+      "../../packages/core/src/ui/{ui.css,kit/shadcn.css}",
+      "../../packages/core/node_modules/tailwindcss/{package.json,*.css}",
+      "../../packages/core/node_modules/tw-animate-css/{package.json,dist/tw-animate.css}",
+      "../../packages/core/node_modules/maplibre-gl/{package.json,dist/maplibre-gl.css}",
+    ],
+  },
   turbopack: { root: join(import.meta.dirname, "../..") },
   async headers() {
     return [

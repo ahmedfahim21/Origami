@@ -63,6 +63,8 @@ export interface Fact {
   confirmed: boolean;
   /** What it said before the last refresh, when that changed it. */
   was?: string;
+  /** Competing, independently confirmed readings. Never averaged into the cited value. */
+  alternatives?: { tabId: string; text: string; quote: string | null }[];
 }
 
 export interface Item {

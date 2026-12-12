@@ -18,6 +18,7 @@ import {
 
 import type { ApiApp } from "@/lib/rows";
 
+import { fingerprint } from "./fingerprints";
 import { call, json, lines } from "./api";
 
 /** Making an app from pages and bringing one up to date, through this site's API. */
@@ -127,11 +128,24 @@ export interface RefreshResult {
 }
 
 /** Read every page again and update the app's values. Pages that fail keep what they had. */
-export async function refreshApp(data: AppData): Promise<RefreshResult> {
+interface RefreshScope {
+  ids: Set<string>;
+  windows: TabDoc[];
+  fingerprints: Map<string, string>;
+}
+
+export async function refreshApp(data: AppData, scope?: RefreshScope): Promise<RefreshResult> {
   const problems: string[] = [];
-  const pages = data.tabs.filter((t) => !windowOf(t.url));
-  if (!pages.length) throw new Error("This app only uses Mac windows. Capture them again on your Mac.");
+  const pages = data.tabs.filter((t) => !windowOf(t.url) && (!scope || scope.ids.has(t.id)));
+  if (!pages.length && !scope) throw new Error("This app only uses Mac windows. Capture them again on your Mac.");
   const read = await readPages(pages.map(({ id, url }) => ({ id, url })));
+  if (scope) {
+    for (const tab of data.tabs.filter(t => scope.ids.has(t.id) && windowOf(t.url))) {
+      const doc = scope.windows.find(d => d.id === tab.id && d.url === tab.url);
+      read.push({ id: tab.id, url: tab.url, doc, error: "Reopen the original window to refresh it." });
+    }
+  }
+  let skipped = 0;
   const fresh = await Promise.all(
     read.map(async (r) => {
       if (!r.doc?.blocks.length) {
@@ -139,7 +153,13 @@ export async function refreshApp(data: AppData): Promise<RefreshResult> {
         return null;
       }
       try {
-        return { id: r.id, doc: r.doc, found: (await json<{ items: FoundItem[] }>("extract", { body: { tab: r.doc, idea: data.idea } })).items };
+        let digest: string | undefined;
+        if (scope) {
+          digest = await fingerprint([r.doc, data.idea.fields]);
+          if (scope.fingerprints.get(r.id) === digest) { skipped++; return null; }
+        }
+        const found = (await json<{ items: FoundItem[] }>("extract", { body: { tab: r.doc, idea: data.idea } })).items;
+        return { id: r.id, doc: r.doc, found, digest };
       } catch (err) {
         if (err instanceof Error && "status" in err && err.status === 429) throw err;
         problems.push(`${siteOf(r.url)}: ${message(err)}`);
@@ -148,10 +168,11 @@ export async function refreshApp(data: AppData): Promise<RefreshResult> {
     }),
   );
   if (!fresh.some((tab) => tab?.found.length)) {
+    if (skipped) return { data, changed: 0, problems };
     throw new Error("No sources could be updated. " + problems.join(" · "));
   }
   // A failed page keeps its last known values, but its previous changes are not new.
-  let next: AppData = {
+  let next: AppData = scope ? data : {
     ...data,
     items: data.items.map((item) => ({
       ...item,
@@ -165,6 +186,7 @@ export async function refreshApp(data: AppData): Promise<RefreshResult> {
       continue;
     }
     const { data: merged, missing } = refreshTab(next, tab.id, tab.found);
+    if (scope && tab.digest && missing.length === 0) scope.fingerprints.set(tab.id, tab.digest);
     next = tab.doc.images?.length ? withPictures(merged, [tab.doc]) : merged;
     for (const id of missing) problems.push(`Couldn't find ${data.items.find((i) => i.id === id)!.name} this time`);
   }

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Darwin
 import CryptoKit
 import OpenUIAppleWidgets
 
@@ -90,8 +91,88 @@ enum MetricTransfer {
     }
 }
 
-struct SnapshotBackground: View {
+enum PaperArt {
+    static func asset(_ text: String) -> String {
+        let words = text.lowercased()
+        if words.contains(#/\b(bengaluru|bangalore|indiranagar|metro|apartment[s]?|rent|flats?|commute)\b/#) { return "bengaluru" }
+        if words.contains("jaipur") { return "jaipur" }
+        if words.contains(#/\b(phones?|iphone|samsung|galaxy|pixel|laptops?|macbook|storage|battery)\b/#) { return "technology" }
+        if words.contains(#/\b(colleges?|iit|nit|bits|campus|tuition|admission)\b/#) { return "campus" }
+        if words.contains(#/\b(study|exams?|prep|interview|revision|lessons?|quiz|flashcards?|learn)\b/#) { return "study" }
+        if words.contains(#/\b(flights?|trains?|hotels?|trips?|travel|packing|weekend|itinerary|departure)\b/#) { return "travel" }
+        if words.contains(#/\b(expenses?|budget|savings|total|balance|cost|bills?|price|invoices?)\b/#) { return "budget" }
+        if words.contains(#/\b(meals?|recipes?|food|cooking|dinner|lunch)\b/#) { return "food" }
+        if words.contains(#/\b(gym|workouts?|fitness|runs?|steps|reps)\b/#) { return "fitness" }
+        if words.contains(#/\b(music|playlist|songs?|guitar|piano)\b/#) { return "music" }
+        if words.contains(#/\b(kannada|market|groceries)\b/#) { return "market" }
+        return "work"
+    }
+
+    static func image(_ asset: String) -> NSImage? {
+        if let url = Bundle.main.url(forResource: asset, withExtension: "jpg") { return NSImage(byReferencing: url) }
+        #if DEBUG
+        // SwiftPM previews run without the packaged artwork.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        return NSImage(contentsOf: root.appending(path: "../../../web/public/art/" + asset + ".webp").standardizedFileURL)
+        #else
+        return nil
+        #endif
+    }
+}
+
+struct PaperBanner: View {
+    let asset: String
     var body: some View {
-        LinearGradient(colors: [.teal.opacity(0.22), .indigo.opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        if let picture = PaperArt.image(asset) {
+            Color.clear.overlay { Image(nsImage: picture).resizable().scaledToFill() }
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+struct SnapshotBackground: View {
+    let entry: AnswerEntry?
+    var body: some View {
+        let asset = PaperArt.asset([entry?.title, entry?.primary.label, entry?.secondary?.label].compactMap { $0 }.joined(separator: " "))
+        Color(red: 0.1, green: 0.12, blue: 0.18).overlay {
+            if let art = PaperArt.image(asset) {
+                Image(nsImage: art).resizable().scaledToFill()
+                    .overlay(LinearGradient(colors: [.black.opacity(0.56), .clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
+                    .overlay(LinearGradient(colors: [.black.opacity(0.54), .clear], startPoint: .leading, endPoint: .trailing))
+            }
+        }.clipped().accessibilityHidden(true)
+    }
+}
+
+/// The extension is granted read-only access to this directory, never to the
+/// host's saved apps, source bindings or web session.
+enum SnapshotFiles {
+    static func folder() throws -> URL {
+        guard let path = getpwuid(getuid())?.pointee.pw_dir else { throw CocoaError(.fileNoSuchFile) }
+        return URL(fileURLWithPath: String(cString: path), isDirectory: true)
+            .appending(path: "Library/Application Support/app.origami.notch/Published/")
+    }
+
+    static func file(_ slot: Int, in folder: URL) throws -> URL {
+        guard (1...4).contains(slot) else { throw MetricTransfer.Invalid() }
+        return folder.appending(path: "slot-\(slot).json")
+    }
+
+    static func read(_ slot: Int, in folder: URL) throws -> AnswerEntry? {
+        let url = try file(slot, in: folder)
+        do { return try MetricTransfer.decode(Data(contentsOf: url)) }
+        catch CocoaError.fileReadNoSuchFile { return nil }
+    }
+
+    static func publish(_ entry: AnswerEntry?, slot: Int, in folder: URL) throws {
+        let file = try file(slot, in: folder)
+        if let entry {
+            let data = try MetricTransfer.encode(entry)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try data.write(to: file, options: .atomic)
+        } else if FileManager.default.fileExists(atPath: file.path) {
+            try FileManager.default.removeItem(at: file)
+        }
     }
 }

@@ -1,12 +1,14 @@
 "use client";
 
+import { taskProfile } from "@origami/core";
 import { Check, Circle, ClipboardList, LoaderCircle, PanelsTopLeft, Pin, SquareArrowOutUpRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { json } from "@/lib/client/api";
-import { widgetCard, type MacDestination, type WidgetRequest } from "@/lib/notch";
+import { workspace } from "@/lib/client/workspace";
+import { linkedCard, widgetCard, type MacDestination, type WidgetRequest } from "@/lib/notch";
 import type { ApiApp } from "@/lib/rows";
 
 type Delivery = "idle" | "sending" | "waiting" | "opening" | "added";
@@ -19,11 +21,11 @@ const destinations = {
 export function DesktopWidget({ app, disabled }: { app: ApiApp; disabled: boolean }) {
   const [open, setOpen] = useState(false);
   const [mac, setMac] = useState(false);
-  useEffect(() => setMac(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2), []);
+  useEffect(() => setMac(!!workspace() || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2), []);
   const data = app.data;
   if (!mac || !data?.items.length) return null;
   return <>
-    <Button variant="outline" size="sm" disabled={disabled} aria-label="Prepare a Mac widget or floating card" onClick={() => setOpen(true)}>
+    <Button variant="outline" size="sm" disabled={disabled} aria-label="Prepare a Mac widget or floating card" data-workspace-action="widget" onClick={() => setOpen(true)}>
       <PanelsTopLeft /> <span className="hidden sm:inline">Widget</span>
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
@@ -52,6 +54,7 @@ function WidgetSetup({ id, name, data, close }: {
   const preview = (custom ? tasks?.length : items.length) ? widgetCard(request, data) : null;
   const kind = data.idea.kind === "plan" ? "Checklist" : data.idea.kind === "learn" ? "Study deck" : "Comparison";
   const titleValid = !!title.trim();
+  const recommendation = custom ? "Checklist" : taskProfile(data).widget;
   const busy = state !== "idle";
   async function add(destination: MacDestination) {
     setTarget(destination);
@@ -61,6 +64,13 @@ function WidgetSetup({ id, name, data, close }: {
     setState("sending");
     setProblem("");
     try {
+      const host = workspace();
+      if (host) {
+        const result = await host.postMessage({ type: "card", destination, card: linkedCard(id, name, data, request) });
+        if (result !== true) throw new Error("Origami couldn’t open this destination.");
+        setState("added");
+        return;
+      }
       const { ticket } = await json<{ ticket: string }>("transfer", { body: { kind: "widget", ...request, destination }, signal });
       signal.throwIfAborted();
       window.location.assign("origami-widget://add/" + ticket);
@@ -144,7 +154,14 @@ function WidgetSetup({ id, name, data, close }: {
             {preview.kind === "learn" ? "Card 1 of " + preview.rows.length : preview.rows.length === 1 ? "1 item" : preview.rows.length + " items"}
           </p>}
         </div>
-        <span className="mt-4 text-center text-xs text-muted-foreground">Selected items</span>
+        <div className="mt-4 space-y-1 text-sm">
+          <p>Suggested widget · {recommendation}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {recommendation === "Checklist" ? "Copy for Widget sends the selected tasks to your desktop checklist." :
+             recommendation === "Focus" ? "In Edit Widgets choose Origami Focus for a study timer. Use on Mac opens your study material." :
+             "Use on Mac → Widget to link a price, deadline or another value. It follows changes to the saved row."}
+          </p>
+        </div>
       </div>
     </div>
     <div role="status" className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">

@@ -9,7 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 
 export const metadata: Metadata = {
   title: { default: "Origami for Mac", template: "%s · Origami" },
-  description: "Select text, windows and screenshots in the Mac notch. Make a desktop widget or build an interactive tool in your browser.",
+  description: "Select text, windows and screenshots in the Mac notch. Make a desktop widget or build an interactive tool in a Mac workspace.",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
