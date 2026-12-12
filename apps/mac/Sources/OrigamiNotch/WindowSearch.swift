@@ -22,14 +22,36 @@ struct WindowSearch {
         loading = false
     }
 
+    // Keep short words intact at the edges of the snippet, and bound work on
+    // long strings without spaces (for example URLs and OCR output).
+    private static func context(before text: Substring) -> String {
+        var start = text.suffix(26).startIndex
+        for _ in 0..<10 {
+            guard start > text.startIndex else { break }
+            let previous = text.index(before: start)
+            if text[previous].isWhitespace { break }
+            start = previous
+        }
+        return (start > text.startIndex ? "…" : "") + text[start...]
+    }
+
+    private static func context(after text: Substring) -> String {
+        var end = text.prefix(55).endIndex
+        for _ in 0..<10 {
+            guard end < text.endIndex, !text[end].isWhitespace else { break }
+            end = text.index(after: end)
+        }
+        return text[..<end] + (end < text.endIndex ? "…" : "")
+    }
+
     var matches: [Match] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard needle.count >= 2 else { return [] }
         return windows.enumerated().compactMap { index, window in
             for line in window.lines {
                 guard let range = TextMatch.range(in: line, needles: [needle]) else { continue }
-                return Match(id: index, window: window, before: String(line[..<range.lowerBound].suffix(26)),
-                             hit: String(line[range]), after: String(line[range.upperBound...].prefix(55)))
+                return Match(id: index, window: window, before: Self.context(before: line[..<range.lowerBound]),
+                             hit: String(line[range]), after: Self.context(after: line[range.upperBound...]))
             }
             return nil
         }

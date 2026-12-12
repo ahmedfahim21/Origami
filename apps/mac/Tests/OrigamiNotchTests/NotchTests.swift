@@ -350,6 +350,24 @@ import Testing
         #expect(model.phase == .asking && model.sources.isEmpty)
     }
 
+    @Test func pointKeepsWordsAroundTheMatchAndMarksLongExcerpts() throws {
+        var search = WindowSearch(query: "graphs")
+        let prefix = "Shortest paths in weighted "
+        let suffix = " " + String(repeating: "a", count: 52) + " example"
+        let text = prefix + "Graphs" + suffix
+        search.windows = [
+            .init(app: "Notes", bundle: nil, title: "Study", lines: [text], front: true),
+            .init(app: "Preview", bundle: nil, title: "Book", lines: ["Chapter 2 " + text + " today"], front: false),
+            .init(app: "Safari", bundle: nil, title: "URL", lines: [String(repeating: "x", count: 200) + "graphs" + String(repeating: "y", count: 200)], front: false),
+        ]
+        let matches = search.matches
+        try #require(matches.count == 3)
+        #expect(matches[0].before == prefix && matches[0].hit == "Graphs" && matches[0].after == suffix)
+        #expect(matches[1].before == "…" + prefix && matches[1].after == suffix + "…")
+        #expect(matches[2].before == "…" + String(repeating: "x", count: 36))
+        #expect(matches[2].after == String(repeating: "y", count: 65) + "…")
+    }
+
     @Test func compactNotchFitsWithSeveralSources() throws {
         let model = NotchModel()
         model.account = .signedIn
