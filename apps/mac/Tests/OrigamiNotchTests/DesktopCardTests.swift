@@ -36,6 +36,27 @@ import Testing
         model.requestWidget(ticket)
         model.handle(body)
         #expect(delivered == [true, false])
+        var copies: [WidgetList] = []
+        model.confirmWidgetCopy = { copies.append($0); return true }
+        model.showCard = { _ in Issue.record("Gallery transfer opened a window"); return false }
+        var gallery = body
+        gallery["gallery"] = true
+        model.handle(gallery)
+        #expect(copies.isEmpty)
+        model.requestWidget(ticket)
+        model.handle(gallery)
+        model.handle(gallery)
+        #expect(copies == [WidgetList(title: "Prep", items: ["Study graphs"])])
+        #expect(delivered == [true, false, true])
+    }
+
+    @Test func widgetImportIsExplicitAndNumbersRowsCannotInjectFormulas() throws {
+        let list = WidgetList(title: "Today", items: ["Study", "Read"])
+        #expect(WidgetList.imported(list.text) == list)
+        #expect(WidgetList.imported("") == nil)
+        #expect(WidgetList.imported(String(repeating: "A|", count: 97)) == nil)
+        let card = try WidgetDraft(text: "Item|Price\nChai|₹20\n=1+2|@a").card()
+        #expect(card.spreadsheet == "Item\tPrice\nChai\t₹20\n'=1+2\t'@a")
     }
 
     @Test func selectedTextMakesAnOfflineChecklist() throws {

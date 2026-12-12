@@ -27,6 +27,7 @@ final class NotchModel: ObservableObject {
             case selection(text: String)
             case tab(url: String, title: String)
             case shot(Shot)
+            case file(FileSource)
         }
 
         let id: String
@@ -42,6 +43,7 @@ final class NotchModel: ObservableObject {
             case .window(let title, _): return title.isEmpty ? app : title
             case .selection(let text): return "“\(text.prefix(40))\(text.count > 40 ? "…" : "")”"
             case .tab(let url, let title): return title.isEmpty ? url : title
+            case .file(let file): return file.name
             case .shot(let shot): return shot.title
             }
         }
@@ -56,6 +58,7 @@ final class NotchModel: ObservableObject {
             case .window: return "macwindow"
             case .selection: return "text.cursor"
             case .tab: return "globe"
+            case .file: return "doc.text"
             case .shot: return "viewfinder"
             }
         }
@@ -66,6 +69,8 @@ final class NotchModel: ObservableObject {
             case .window(let title, let lines): return ["id": id, "kind": "window", "app": app, "title": title, "lines": lines]
             case .selection(let text): return ["id": id, "kind": "selection", "app": app, "text": text]
             case .tab(let url, let title): return ["id": id, "kind": "tab", "app": app, "url": url, "title": title]
+            case .file(let file):
+                return ["id": id, "kind": "window", "app": FileSource.label, "title": file.name, "lines": file.lines]
             case .shot(let shot):
                 // Keep the pixels in native memory when the text is enough.
                 if !shot.needsPicture {
@@ -93,7 +98,7 @@ final class NotchModel: ObservableObject {
     private var restoring = false
     @Published var point: WindowSearch?
     var pointing: Bool { point != nil }
-    var canPoint: Bool { widgetDraft == nil && !adding && phase != .working && !changing && talk == .idle }
+    var canPoint: Bool { !readingFile && widgetDraft == nil && !adding && phase != .working && !changing && talk == .idle }
 
     /// A tiny selection often leaves out the subject. Ask locally before spending a build.
     var fragment: String? {
@@ -151,6 +156,17 @@ final class NotchModel: ObservableObject {
         alert.runModal()
     }
 
+    var confirmWidgetCopy: (WidgetList) -> Bool = { list in
+        // A custom URL alone must never replace the clipboard.
+        let alert = NSAlert()
+        alert.messageText = "Copy for Widget?"
+        alert.informativeText = "\(list.title) · \(list.items.count) items\nThis replaces your clipboard. Click Import list on Origami Checklist to use it."
+        alert.addButton(withTitle: "Copy for Widget")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        return WidgetExport.copy(list)
+    }
     var showCard: (DesktopCard) -> Bool = { CardWindows.shared.show($0, fromAccount: true) }
 
     @Published var widgetDraft: WidgetDraft?
@@ -158,7 +174,7 @@ final class NotchModel: ObservableObject {
     var addLocalWidget: (DesktopCard) -> Bool = { CardWindows.shared.show($0) }
 
     var canStartWidget: Bool {
-        widgetDraft == nil && !pointing && !changing && !adding && talk == .idle && phase != .working
+        !readingFile && widgetDraft == nil && !pointing && !changing && !adding && talk == .idle && phase != .working
     }
 
     /// Only selected lines, local OCR and explicit file or reminder lists are safe to add directly.
@@ -185,7 +201,11 @@ final class NotchModel: ObservableObject {
 
     func beginWidget() {
         guard canStartWidget else { return }
-        if let selected = selectedWidget {
+        if included.count == 1, case .file(let file) = included[0].kind {
+            var draft = WidgetDraft(text: file.table ?? file.lines.joined(separator: "\n"), title: file.name)
+            if file.table != nil { draft.format = .table }
+            widgetDraft = draft
+        } else if let selected = selectedWidget {
             widgetDraft = selected
         } else if !readingScreen, included.count == 1, case .window(let title, let lines) = included[0].kind {
             widgetDraft = WidgetDraft(text: lines.joined(separator: "\n"), title: title)
@@ -195,6 +215,7 @@ final class NotchModel: ObservableObject {
                 case .tab(let url, let title):
                     // Don't turn query strings or private deep links into persistent desktop text.
                     return title.isEmpty || title == url ? URL(string: url)?.host : title
+                case .file(let file): return file.name
                 case .selection(let text): return text
                 case .window(let title, _): return title.isEmpty ? source.app : title
                 case .shot(let shot): return shot.lines.joined(separator: "\n")
@@ -232,6 +253,37 @@ final class NotchModel: ObservableObject {
 
     /// Wired by the controller.
     var callPage: (_ js: String, _ args: [String: Any]) -> Void = { _, _ in }
+    var chooseFile: () -> Void = {}
+    @Published var readingFile = false
+    func receiveFile(_ result: Result<FileSource, Error>) {
+        readingFile = false
+        guard account == .signedIn, phase == .asking, !changing else { return }
+        switch result {
+        case .success(let file):
+            guard included.count < 12 else { notice = "Deselect a source before adding a file."; return }
+            guard !sources.contains(where: { source in
+                if case .file(let existing) = source.kind { return existing.name == file.name && existing.lines == file.lines }
+                return false
+            }) else { notice = "This file is already in Sources."; return }
+            // On the first import, replace automatic foreground content. Keep explicit choices.
+            if !manuallySelected && question == nil {
+                for index in sources.indices {
+                    switch sources[index].kind {
+                    case .file, .shot: continue
+                    default: sources[index].included = false
+                    }
+                }
+            }
+            sources.insert(Source(id: "f" + String(UUID().uuidString.prefix(8)), app: FileSource.label,
+                                  kind: .file(file), icon: nil, included: true), at: 0)
+            reviewing = true
+            notice = nil
+        case .failure(let error):
+            log("Origami: file read failed (\((error as NSError).domain), \((error as NSError).code))")
+            notice = (error as? FileSource.Problem)?.errorDescription ?? "Couldn’t read the file. Check access and try again."
+        }
+    }
+    private var manuallySelected = false
     var closeForBrowser: () -> Void = {}
     var openURL: (URL) -> Bool = { NSWorkspace.shared.open($0) }
 
@@ -262,7 +314,7 @@ final class NotchModel: ObservableObject {
     }
 
     var canMake: Bool {
-        widgetDraft == nil && !pointing && talk == .idle && account == .signedIn && !changing && !readingScreen && !included.isEmpty && included.count <= 12
+        widgetDraft == nil && !pointing && talk == .idle && account == .signedIn && !changing && !readingScreen && !readingFile && !included.isEmpty && included.count <= 12
             && included.filter { if case .shot = $0.kind { return true }; return false }.count <= 4
             && phase != .working && phase != .showing
     }
@@ -339,6 +391,7 @@ final class NotchModel: ObservableObject {
             // The open tab of the front browser stands in for its window when the window had no readable text.
             next.append(Source(id: "b\(i)", app: t.app, kind: .tab(url: t.url, title: t.title), icon: Self.icon(t.bundle), included: focused && t.active && !frontRead && i == 0 && ctx.selection == nil))
         }
+        manuallySelected = false
         declinedSources = []
         sources = next
         if makeWhenRead {
@@ -361,6 +414,7 @@ final class NotchModel: ObservableObject {
 
     func toggle(_ id: String) {
         guard phase != .working, !changing, let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        manuallySelected = true
         sources[i].included.toggle()
         if sources[i].included { declinedSources.remove(id) } else { declinedSources.insert(id) }
     }
@@ -554,7 +608,10 @@ final class NotchModel: ObservableObject {
                 let snapshot = try JSONDecoder().decode(DesktopCard.self, from: json)
                 guard (1...96).contains(snapshot.rows.count) else { throw CocoaError(.coderReadCorrupt) }
                 if let ticket, type == "widget" {
-                    callPage("await window.origami.widgetResult(ticket, added)", ["ticket": ticket, "added": showCard(snapshot)])
+                    let delivered = body["gallery"] as? Bool == true
+                        ? confirmWidgetCopy(snapshot.remaining(snapshot.initiallyDone))
+                        : showCard(snapshot)
+                    callPage("await window.origami.widgetResult(ticket, added)", ["ticket": ticket, "added": delivered])
                 } else { card = snapshot }
             } catch {
                 if let ticket, type == "widget" {
@@ -659,6 +716,11 @@ final class NotchModel: ObservableObject {
         case "focus":
             guard let app = body["app"] as? String else { return }
             let needles = [body["value"] as? String, body["quote"] as? String].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
+            if app == FileSource.label {
+                let title = body["title"] as? String ?? FileSource.label
+                notice = ([title] + needles.suffix(1)).joined(separator: " · ")
+                return
+            }
             Pointing.point(app: app, title: body["title"] as? String, needles: needles, flavor: ideaTitle.map(Flavor.of)) { [weak self] why in
                 self?.notice = why
             }

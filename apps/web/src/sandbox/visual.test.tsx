@@ -29,14 +29,19 @@ describe("illustrations and source pictures", () => {
   it.each([
     ["Jaipur trip", "jaipur"], ["Bengaluru rent", "bengaluru"], ["Kannada in Bengaluru", "market"],
     ["IIT Madras", "campus"], ["Vegetarian dinner", "food"], ["Laptop finder", "technology"],
-    ["Interview prep", "study"], ["Hampi trip", "travel"],
+    ["Apple Music playlist", "music"], ["Bengaluru 10K training", "fitness"], ["Mail follow-ups", "work"],
+    ["Monthly savings", "budget"], ["Galaxy S25", "technology"], ["Interview prep", "study"], ["Hampi trip", "travel"],
   ])("selects existing artwork for %s", (title, expected) => {
     const src = artFor({ ...idea, title });
     expect(src).toBe("/art/" + expected + ".webp");
     expect(existsSync("public" + src)).toBe(true);
   });
+  it("uses the actual subject ahead of incidental goals in the pitch", () => {
+    expect(artFor({ kind: "decide", title: "iPhone 16 vs Galaxy S25", item: "phone offer", pitch: "See your savings" }))
+      .toBe("/art/technology.webp");
+  });
   it("leaves unrelated tools alone", () => {
-    expect(artFor({ ...idea, title: "Monthly savings" })).toBeNull();
+    expect(artFor({ ...idea, title: "Pet names" })).toBeNull();
   });
   it("keeps decorative artwork out of the source controls", () => {
     const html = visual(["http://a.test/insecure"]);

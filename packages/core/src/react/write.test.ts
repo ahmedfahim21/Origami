@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppData } from "../types";
 import type { Allowed } from "./check";
-import { type StreamText, type Turn, type WriteEvent, writeApp } from "./write";
+import { type StreamText, type Turn, type WriteEvent, draftProfile, writeApp } from "./write";
 
 const allowed: Allowed = { react: { names: new Set(["useState"]), defaultName: "React" }, origami: { names: new Set(["useApp", "Fact"]) } };
 const data: AppData = {
@@ -32,6 +32,18 @@ beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
 
 describe("writeApp", () => {
+  it("uses the fast writer only for compact comparisons with verified prices", () => {
+    const compact = structuredClone(data);
+    compact.items.push({ ...structuredClone(compact.items[0]!), id: "i2", name: "Phone B" });
+    const standard = { model: "claude-opus-5-5", effort: "medium", maxTokens: 32000 };
+    expect(draftProfile(compact, false)).toEqual({ model: "claude-haiku-5-5", effort: "low", maxTokens: 16000 });
+    expect(draftProfile(compact, true)).toEqual(standard);
+    expect(draftProfile(data, false)).toEqual(standard);
+    expect(draftProfile({ ...compact, items: Array(5).fill(compact.items[0]) }, false)).toEqual(standard);
+    expect(draftProfile({ ...compact, idea: { ...compact.idea, kind: "plan" } }, false)).toEqual(standard);
+    compact.items[1]!.facts.price!.confirmed = false;
+    expect(draftProfile(compact, false)).toEqual(standard);
+  });
   it("streams the code and finishes with the checked app", async () => {
     const { turns, stream } = scripted(GOOD);
     const events = await run(writeApp(data, { allowed, catalog: "CATALOG", about: "I game a lot", stream }));
@@ -61,6 +73,20 @@ describe("writeApp", () => {
     expect(turns[1]!.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
     expect(turns[1]!.messages[1]!.content).toBe(BAD);
     expect(turns[1]!.messages[2]!.content).toContain("left-pad");
+  });
+
+  it("repairs unknown literal field references but accepts computed fields", async () => {
+    const wrong = GOOD.replace('field="price"', 'field={"offerPrice"}');
+    const { stream } = scripted(wrong, GOOD);
+    expect(await run(writeApp(data, { allowed, catalog: "", stream }))).toEqual([
+      { type: "delta", text: wrong },
+      { type: "repairing", problems: ["Unknown Fact fields offerPrice. Available keys are price."] },
+      { type: "delta", text: GOOD },
+      { type: "done", program: GOOD, repaired: true },
+    ]);
+    const computed = GOOD.replace('field="price"', 'field={Object.keys(i.facts)[0]}');
+    expect((await run(writeApp(data, { allowed, catalog: "", stream: scripted(computed).stream }))).at(-1))
+      .toEqual({ type: "done", program: computed, repaired: false });
   });
 
   it("fails loudly when the fix still doesn't pass", async () => {

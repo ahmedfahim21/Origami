@@ -1,0 +1,35 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  A10000000000000000000001 = {isa = PBXProject; buildConfigurationList = A10000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = A10000000000000000000003; productRefGroup = A10000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000005); };
+  A10000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000006); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A10000000000000000000003 = {isa = PBXGroup; children = (A10000000000000000000007,A10000000000000000000008,A10000000000000000000004); sourceTree = "<group>"; };
+  A10000000000000000000004 = {isa = PBXGroup; name = Products; children = (A10000000000000000000009); sourceTree = "<group>"; };
+  A10000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = A1000000000000000000000A; buildPhases = (A1000000000000000000000B,A1000000000000000000000C); buildRules = (); dependencies = (); name = OrigamiChecklist; productName = OrigamiChecklist; productReference = A10000000000000000000009; productType = "com.apple.product-type.app-extension"; };
+  A10000000000000000000006 = {isa = XCBuildConfiguration; name = Release; buildSettings = { SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 14.4; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; };
+  A10000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Checklist.swift; sourceTree = "<group>"; };
+  A10000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Sources/OrigamiNotch/WidgetList.swift; sourceTree = "<group>"; };
+  A10000000000000000000009 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = OrigamiChecklist.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+  A1000000000000000000000A = {isa = XCConfigurationList; buildConfigurations = (A1000000000000000000000D); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A1000000000000000000000B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A1000000000000000000000E,A1000000000000000000000F); runOnlyForDeploymentPostprocessing = 0; };
+  A1000000000000000000000C = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  A1000000000000000000000D = {isa = XCBuildConfiguration; name = Release; buildSettings = {
+    APPLICATION_EXTENSION_API_ONLY = YES;
+    ALWAYS_SEARCH_USER_PATHS = NO;
+    CODE_SIGN_ENTITLEMENTS = Widget.entitlements;
+    ENABLE_APP_SANDBOX = YES;
+    GENERATE_INFOPLIST_FILE = NO;
+    INFOPLIST_FILE = Info.plist;
+    LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks");
+    PRODUCT_BUNDLE_IDENTIFIER = app.origami.notch.checklist;
+    PRODUCT_NAME = OrigamiChecklist;
+    SKIP_INSTALL = YES;
+  }; };
+  A1000000000000000000000E = {isa = PBXBuildFile; fileRef = A10000000000000000000007; };
+  A1000000000000000000000F = {isa = PBXBuildFile; fileRef = A10000000000000000000008; };
+ };
+ rootObject = A10000000000000000000001;
+}

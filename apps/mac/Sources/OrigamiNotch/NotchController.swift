@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 import WebKit
+import UniformTypeIdentifiers
 
 /// A borderless panel that can take the keyboard without making Origami the active app,
 /// so the app the person was in stays where it was.
@@ -187,6 +188,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             self?.close(why: "desktop card")
             return true
         }
+        model.chooseFile = { [weak self] in self?.chooseFile() }
         model.closeForBrowser = { [weak self] in self?.close(why: "continuing in browser") }
         model.callPage = { [weak self] js, args in self?.callPage(js, args) }
         watching = model.objectWillChange.sink { [weak self] _ in
@@ -294,6 +296,9 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         guard isOpen else { return }
         log("Origami: closing (\(why))")
         isOpen = false
+        fileRead?.cancel()
+        fileRead = nil
+        model.readingFile = false
         stopWatchingClicks()
         panel.ignoresMouseEvents = true
         let style = Motion.style(byKeyboard: byKeyboard, reduceMotion: Motion.reduceMotion)
@@ -351,8 +356,36 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         }
     }
 
+    private func chooseFile() {
+        guard isOpen, !picking, !model.readingScreen, !model.readingFile, model.phase == .asking else { return }
+        let picker = NSOpenPanel()
+        picker.allowedContentTypes = FileSource.extensions.compactMap { UTType(filenameExtension: $0) }
+        picker.canChooseDirectories = false
+        picker.allowsMultipleSelection = false
+        picker.message = "Review extracted text before sending. PDF, text, Markdown, CSV or TSV."
+        picker.prompt = "Review"
+        picking = true
+        NSApp.activate(ignoringOtherApps: true)
+        picker.begin { [weak self] response in
+            guard let self else { return }
+            self.picking = false
+            guard self.isOpen else { return }
+            self.panel.makeKey()
+            guard response == .OK, let url = picker.url else { return }
+            self.model.readingFile = true
+            self.fileRead = Task {
+                let job = Task.detached(priority: .userInitiated) { try FileSource.read(url) }
+                let result = await withTaskCancellationHandler(operation: { await job.result }, onCancel: { job.cancel() })
+                guard !Task.isCancelled else { return }
+                self.fileRead = nil
+                self.model.receiveFile(result)
+            }
+        }
+    }
+    private var fileRead: Task<Void, Never>?
+
     private func readWindows() {
-        let search = WindowSearch(query: model.point?.query ?? "")
+        let search = WindowSearch(query: model.point?.query ?? "", filter: model.point?.filter ?? .text, collected: model.point?.collected ?? [])
         model.point = search
         reader.read(front: NSWorkspace.shared.frontmostApplication, windowsOnly: true) { [weak self] context in
             guard let self, self.model.point?.id == search.id else { return }
@@ -362,7 +395,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     private func find(_ match: WindowSearch.Match) {
         close(byKeyboard: true, why: "point")
-        Pointing.point(app: match.window.app, title: match.window.title, needles: [match.hit], flavor: .mint) { [weak self] why in
+        Pointing.point(app: match.window.app, title: match.window.title, needles: [match.hit], flavor: .mint, anchor: match.line) { [weak self] why in
             self?.alert("Couldn’t point to the text", why)
         }
     }

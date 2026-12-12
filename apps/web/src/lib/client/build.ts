@@ -198,13 +198,15 @@ export interface MakeBody {
 }
 
 export class Clarification extends Error {
-  constructor(readonly question: string, readonly choices: string[]) {
+  constructor(readonly question: string, readonly choices: string[], readonly docs: TabDoc[] = [], readonly goal = "") {
     super(question);
   }
 }
 
 export interface MakeHandlers {
   idea(idea: Idea): void;
+  rows?(tabId: string, items: FoundItem[], docs: TabDoc[]): void;
+  repairing?(): void;
   found(tabId: string, count: number, error?: string, names?: string[]): void;
   /** The facts are in; the app is about to be written. */
   data(data: AppData): void;
@@ -221,12 +223,15 @@ export async function makeApp(body: MakeBody, on: MakeHandlers, signal: AbortSig
   let repairing = false;
   const res = await call("make", { body, signal });
   for await (const e of lines<MakeEvent>(res)) {
-    if (e.type === "clarify") throw new Clarification(e.question, e.choices);
+    if (e.type === "clarify") throw new Clarification(e.question, e.choices, docs, body.goal);
     if (e.type === "pictures") docs.push(...e.docs);
     else if (e.type === "idea") on.idea((idea = e.idea));
-    else if (e.type === "found") on.found(e.tabId, e.count, e.error, e.names);
+    else if (e.type === "found") {
+      if (e.rows?.length) on.rows?.(e.tabId, e.rows, docs);
+      on.found(e.tabId, e.count, e.error, e.names);
+    }
     else if (e.type === "data") on.data((data = e.data));
-    else if (e.type === "repairing") repairing = true;
+    else if (e.type === "repairing") { repairing = true; on.repairing?.(); }
     else if (e.type === "delta") {
       if (repairing) continue;
       text += e.text;

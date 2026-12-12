@@ -23,37 +23,59 @@ These views use sample inputs. College scores are personal preferences. Enter cu
 
 Try the [interactive examples](http://127.0.0.1:4747/#examples) after starting the web app. Compare an iPhone 16 with a Galaxy S25, rank three engineering offers, rearrange a day in Jaipur, practise Kannada or check off a packing list.
 
+## Import a file
+
+<p align="center"><img width="540" src="apps/web/public/guide/files.webp" alt="The notch reviews Jaipur expense rows, including the payer and the currency, and offers to split costs"></p>
+
+In Make, choose File and review the extracted lines. The Mac reads the file locally. Building sends the filename and extracted text, excluding the local path and original file. Check the other selected sources before continuing. To use a CSV or TSV as a local table, choose Card instead.
+
+- PDFKit reads up to 100 pages of selectable text in a PDF up to 20 MiB. Page labels stay with the text. For a scanned page, open it in Preview and use ⌃⌥X.
+- Text, Markdown, CSV and TSV must be UTF-8 and at most 1 MiB. Delimited files need unique, nonempty headings and matching column counts. Origami keeps quoted prices together and labels each cell with its heading.
+- The preview accepts up to 3,000 lines and 46,000 UTF-16 units including labels. A labelled table row can contain up to 500 units. Shorten a file that exceeds these limits before importing.
+
+## From the notch to OpenUI
+
+Origami starts with a selection. It suggests a task and related windows locally. Pick the sources to send. When “the dates” could mean either deadlines or travel, the browser asks a focused question and keeps the sources for the answer.
+
+The first interactive screen arrives while the remaining sources are being read. The decision model chooses a constrained [OpenUI Lang](https://www.openui.com/docs/openui-lang/overview) view such as `root = Workspace("compare", "budget")`. The [React renderer](apps/web/src/components/origami/workspace.tsx) binds it to verified facts. Sort a shortlist, reveal a study answer or select rows and copy them into Numbers. Long pages are sampled by relevance with original block IDs so evidence in the middle can still surface.
+
+The full tool is a separate generated React view checked against the component catalog. Use Review & copy results to get back to the sources, or Undo edit to restore the previous layout in the current session. If generation fails after extraction, you can still use the verified rows.
+
 ## Desktop widgets
 
-<p align="center"><img width="540" src="apps/web/public/guide/compose.webp" alt="Offline widget editor in the notch with a packing list from Notes"></p>
+| Origami Checklist | Origami Focus |
+| --- | --- |
+| <img src="apps/web/public/guide/widget.webp" width="344" alt="WidgetKit checklist with three interview tasks and a progress bar"> | <img src="apps/web/public/guide/focus.webp" width="344" alt="WidgetKit 25 minute focus timer with an illustrated paper crane"> |
+
+These are previews of the native views with sample data. macOS provides the background and controls placement.
+
+1. Launch the bundled Origami.app once. Right-click the desktop, choose [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) and search for Origami. Add Checklist or Focus. Running the Swift executable alone skips the extension.
+2. For a checklist, select lines in Notes and press ⌃⌥W. Choose Copy for Widget. From a saved web app on Mac, choose Widget, select the names or use Edit as list, choose Copy for Widget and confirm in the Mac app.
+3. Click Import list on the empty widget or the import arrow on an existing list. Widgets with a blank List follow the most recent import. To keep a different list, right-click the widget → Edit Widget → List and enter `Packing :: Tickets | Adapter | Keys`. Identical lists share progress.
+4. For Focus, use Edit Widget to set the subject and a duration from 1 to 120 minutes. Start and stop it on the desktop. The timer has no alarm.
+
+<p align="center"><img width="540" src="apps/web/public/guide/compose.webp" alt="Offline editor with separate Open floating card and Copy for Widget actions"></p>
+
+### Floating cards
+
+Choose Open floating card for a resizable window with more room for answers or detailed comparisons. Pin a card above other windows, or use Show Floating Cards in the menu bar. Closing a card removes its local snapshot. Progress is independent of the original app and WidgetKit.
 
 | Checklist | Study cards | Comparison |
 | --- | --- | --- |
 | <img src="apps/web/public/guide/checklist.webp" width="290" alt="Interview prep with two completed tasks"> | <img src="apps/web/public/guide/studydeck.webp" width="290" alt="Kannada study deck with Reveal and Next controls"> | <img src="apps/web/public/guide/shortlist.webp" width="290" alt="Rent, commute and deposit for two Bengaluru flats"> |
 | One task per line. Existing checkmarks carry over. | One pair per line, such as `ನೀರು :: water`. | Select a header and rows in Numbers. Tabs or pipes separate columns. |
 
-- From a Mac app, press ⌃⌥W to review the selection, choose a format and click Add to desktop. If the source app doesn’t expose selected text, enter the items in the editor. Use Add widget in the source list for a direct snapshot.
-- From a saved web app, choose Widget on a Mac. Pick source items or use Edit as list to write your own tasks. Preview the result and click Add to Mac desktop. Allow the browser to open Origami when prompted. The browser confirms when the Mac has saved the widget.
-- Pin a widget above other windows or unpin it to let windows cover it. Use Show Desktop Widgets in the menu bar to bring them back. Origami restores widgets, positions and checkmarks when it reopens. Closing a widget removes its saved copy.
-- Widgets are independent snapshots. A generated schedule can contain more days than its source topics. Use Edit as list to choose the exact tasks. Checking them off changes only the local widget.
-
-### Apple’s widget gallery
-
-<img src="apps/web/public/guide/widget.webp" width="344" alt="Origami Checklist in the Apple widget gallery with completed and remaining tasks">
-
-For a separate WidgetKit checklist, use the desktop widget’s … menu to copy remaining tasks. In [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac), add Origami Checklist, then edit its List. You can also enter `Packing :: Tickets | Adapter | Keys`. Identical lists share their progress in the extension. Give a list a different title to track it independently. The direct Add to desktop flow above uses an Origami window and skips this setup.
-
 ## Shortcuts
 
 | Press | Action |
 | --- | --- |
 | ⌃⌥Space | Open Make. Pick a suggestion, type a goal or let Origami infer one. Review shows the selected sources. |
-| ⌃⌥W | Make a local widget from selected text, even when signed out. |
-| ⌃⌥F | Point searches visible windows locally. Type two characters, then choose a match to bring it forward. Highlighting depends on the app exposing text positions. |
+| ⌃⌥W | Prepare a checklist for WidgetKit or open a floating card, even when signed out. |
+| ⌃⌥F | Point searches visible windows locally. Search for text or filter by amounts, dates or links. Click a result to bring it forward, copy its value or collect lines with + and choose Make list. Highlighting depends on the app exposing text positions. |
 | ⌃⌥X | Drag over a region. Repeat for more captures. In a reopened app, confirm Add to extend its data. |
 | Hold ⌃⌥ | Speak a request or edit. Releasing the keys sends the recording for transcription and submits the request. |
 
-You can also start a checklist from Services → Make Checklist in Origami, the menu bar clipboard action or Make Desktop Checklist in Shortcuts.
+You can also start a floating checklist from Services → Make Checklist in Origami, the menu bar clipboard action or Make Desktop Checklist in Shortcuts.
 
 ## Run it
 
@@ -81,7 +103,7 @@ The default web origin is `http://127.0.0.1:4747`. To change it, set `ORIGAMI_UR
 - A handoff URL carries a single-use, account-bound ticket. The Next.js server holds the pending content in memory. Sarvam Token Factory chooses a tool or asks for context and extracts facts. Claude interprets pictures and writes the interactive app. Each submitted build, including a model follow-up, counts against the build allowance.
 - Check cited passages for important decisions. Source photos can contact the original image host. The bundled [paper illustrations](apps/web/public/art) are decorative.
 - Supabase stores accounts and apps. A share link exposes values, source details, quotations and future updates. Personal control settings remain private. Stop sharing before adding sensitive material.
-- Desktop snapshots are stored locally in `~/Library/Application Support/app.origami.notch/widgets.json`. Origami shows account widgets only after the same account signs in. Local widgets are available to anyone using that macOS login.
+- Desktop snapshots are stored locally in `~/Library/Application Support/app.origami.notch/widgets.json`. Account cards require the same account to reopen. Local cards and imported widget lists are visible to anyone using that Mac login. Copy for Widget replaces the clipboard. The extension reads the Origami clipboard format on import and stores the imported list locally.
 
 ## Export a PDF
 
@@ -99,4 +121,8 @@ codesign --verify --deep --strict apps/mac/build/Origami.app
 
 The default suites exercise API routes with mocked accounts, the sandbox, extraction and native behaviour. Keep optional database fixtures away from the hosted project.
 
-For a manual check, select two lines in Notes, press ⌃⌥W, add a checklist and check an item. Relaunch Origami and verify the checkmark survives. Then open a related PDF, select a topic in Notes and press ⌃⌥Space. Review the suggested sources, build in the browser, reopen from Recents and add a widget from the saved app.
+For a manual check, select two lines in Notes, press ⌃⌥W and import a checklist. Check a task, then verify it survives a relaunch. Open a related PDF, select a topic in Notes and press ⌃⌥Space. Build in the browser, copy a verified row while the controls are being written and reopen the saved app from Recents.
+
+### Mac preview archive
+
+Run `apps/mac/scripts/package.sh`. It builds the host and extension, unpacks the archive for signature and version checks, then writes a ZIP and SHA-256 checksum in `apps/mac/build`. The CI configuration runs the web and Mac checks on pull requests and main. A version tag such as `v0.2.0` runs both jobs before creating a draft prerelease for review. CI previews use ad hoc signing for Apple silicon, require the matching local web server for generation and have no Apple notarization.

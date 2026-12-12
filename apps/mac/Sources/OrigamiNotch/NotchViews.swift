@@ -115,9 +115,9 @@ struct NotchRoot: View {
                 }
                 if expanded && model.appId != nil {
                     if let card = model.card {
-                        HeaderButton(symbol: "macwindow.on.rectangle", label: sideWidth >= 265 ? "Widget" : nil) {
+                        HeaderButton(symbol: "macwindow.on.rectangle", label: sideWidth >= 265 ? "Float" : nil) {
                             _ = model.showCard(card)
-                        }.help("Add a widget to your desktop").accessibilityLabel("Add desktop widget")
+                        }.help("Add a card to your desktop").accessibilityLabel("Open floating card")
                         .disabled(model.changing)
                     }
                     HeaderButton(symbol: "plus.rectangle.on.rectangle", label: nil, action: actions.addFromScreen)
@@ -279,6 +279,7 @@ private struct PointView: View {
     @ObservedObject var model: NotchModel
     let search: WindowSearch
     let actions: NotchActions
+    @State private var copied: String?
     @FocusState private var focused: Bool
     private let tint = Color(nsColor: .systemBlue)
 
@@ -287,7 +288,7 @@ private struct PointView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 11) {
                 Image(systemName: "magnifyingglass").font(.system(size: 19)).foregroundStyle(.secondary)
-                TextField("Find on screen", text: Binding(get: { model.point?.query ?? "" }, set: { model.point?.query = $0 }))
+                TextField(search.filter == .text ? "Find on screen" : "Filter by surrounding text", text: Binding(get: { model.point?.query ?? "" }, set: { model.point?.query = $0 }))
                     .textFieldStyle(.plain).font(.system(size: 20)).focused($focused)
                     .onSubmit { if let first = matches.first { actions.find(first) } }
                 if search.loading {
@@ -298,40 +299,83 @@ private struct PointView: View {
                     }.buttonStyle(.borderless).help("Read windows again")
                 }
             }.modifier(InputSurface())
+            Picker("Look for", selection: Binding(get: { search.filter }, set: { model.point?.filter = $0 })) {
+                ForEach(WindowSearch.Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented).labelsHidden()
             if let problem = search.problem {
                 Text(problem).fixedSize(horizontal: false, vertical: true)
             } else if search.loading {
                 Text("Reading visible windows…").foregroundStyle(.secondary)
             } else if search.windows.isEmpty {
                 Text("No readable windows. Open a document and refresh.")
-            } else if search.query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 {
+            } else if search.filter == .text && search.query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 {
                 Text("Search " + search.windows.map(\.app).joined(separator: ", ") + "  ·  Type at least two characters").lineLimit(2)
             } else if matches.isEmpty {
                 Text("No match. Try a shorter phrase or refresh after switching windows.")
             }
-            ForEach(matches) { match in
-                Button { actions.find(match) } label: {
-                    HStack(spacing: 12) {
-                        if let bundle = match.window.bundle {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: bundle.path)).resizable().frame(width: 28, height: 28)
-                        } else {
-                            Image(systemName: "macwindow").frame(width: 28)
-                        }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(match.window.app + "  ·  " + match.window.title).font(.system(size: 11)).foregroundStyle(.secondary)
-                            (Text(match.before) + Text(match.hit).foregroundColor(tint) + Text(match.after)).font(.system(size: 14))
-                        }.lineLimit(1)
-                        Spacer()
-                        Image(systemName: match.id == matches.first?.id ? "return" : "arrow.up.right").foregroundStyle(tint)
-                    }.padding(.horizontal, 13).frame(height: 50)
-                        .background(.white.opacity(match.id == matches.first?.id ? 0.10 : 0.045), in: RoundedRectangle(cornerRadius: 12))
-                }.buttonStyle(PressStyle()).help("Bring forward and highlight")
+            if !matches.isEmpty {
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(matches) { match in result(match, first: match.id == matches.first?.id) }
+                    }
+                }.frame(height: CGFloat(min(matches.count, 4)) * 54)
             }
             Divider()
-            Label("On this Mac only", systemImage: "lock").font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Label(copied ?? "On this Mac only", systemImage: copied == nil ? "lock" : "checkmark")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if !search.collected.isEmpty {
+                    Button("Clear") { model.point?.collected.removeAll() }.buttonStyle(.borderless)
+                    Button("Make list (\(search.collected.count))") {
+                        var draft = WidgetDraft(text: search.collected.joined(separator: "\n"), title: "From my Mac")
+                        draft.format = .checklist
+                        model.widgetDraft = draft
+                    }.buttonStyle(.borderedProminent)
+                }
+            }
         }
         .font(.system(size: 12)).padding(.horizontal, 14).padding(.bottom, 14)
         .onAppear { focused = true }
+        .task(id: copied) {
+            guard copied != nil else { return }
+            do { try await Task.sleep(for: .seconds(2)); copied = nil }
+            catch is CancellationError { return }
+            catch { log("Origami: point status: \(error)") }
+        }
+    }
+
+    private func result(_ match: WindowSearch.Match, first: Bool) -> some View {
+        let selected = search.collected.contains(match.line)
+        return HStack(spacing: 6) {
+            Button { actions.find(match) } label: {
+                HStack(spacing: 12) {
+                    if let bundle = match.window.bundle {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: bundle.path)).resizable().frame(width: 28, height: 28)
+                    } else {
+                        Image(systemName: "macwindow").frame(width: 28)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(match.window.app + "  ·  " + match.window.title).font(.system(size: 11)).foregroundStyle(.secondary)
+                        (Text(match.before) + Text(match.hit).foregroundColor(tint) + Text(match.after)).font(.system(size: 14))
+                    }.lineLimit(1)
+                    Spacer()
+                    Image(systemName: first ? "return" : "arrow.up.right").foregroundStyle(tint)
+                }.padding(.horizontal, 13).frame(height: 50)
+                    .background(.white.opacity(first ? 0.10 : 0.045), in: RoundedRectangle(cornerRadius: 12))
+            }.buttonStyle(PressStyle()).help("Bring forward and highlight")
+            Button {
+                NSPasteboard.general.clearContents()
+                copied = NSPasteboard.general.setString(match.hit, forType: .string) ? "Copied" : "Couldn’t copy"
+            } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 32) }
+                .buttonStyle(.borderless).help("Copy matching value").accessibilityLabel("Copy \(match.hit)")
+            Button { model.point?.toggle(match.line) } label: {
+                Image(systemName: selected ? "checkmark.circle.fill" : "plus.circle")
+                    .foregroundStyle(selected ? tint : Color.secondary).frame(width: 24, height: 32)
+            }.buttonStyle(.borderless).disabled(!selected && search.collected.count >= 96)
+                .help(selected ? "Remove line" : "Collect this line for a checklist")
+                .accessibilityLabel(selected ? "Remove line" : "Collect line")
+        }
     }
 }
 
@@ -411,7 +455,10 @@ private struct AskView: View {
                     }.padding(.horizontal, 10)
                 }
             } else {
-                SourceList(model: model, selectOnScreen: selectOnScreen).disabled(model.changing)
+                if model.readingFile {
+                    HStack { ProgressView().controlSize(.small); Text("Reading file on this Mac…") }
+                }
+                SourceList(model: model, selectOnScreen: selectOnScreen).disabled(model.changing || model.readingFile)
                 if !model.included.isEmpty {
                     if model.reviewing {
                         ScrollView {
@@ -420,6 +467,9 @@ private struct AskView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Label(source.app, systemImage: source.symbol).foregroundStyle(.secondary)
                                         switch source.kind {
+                                        case .file(let file):
+                                            Text(file.name).foregroundStyle(.secondary)
+                                            Text(file.lines.joined(separator: "\n"))
                                         case .selection(let text): Text(text)
                                         case .tab(let url, _): Text(url)
                                         case .window(_, let lines): Text(lines.joined(separator: "\n"))
@@ -436,7 +486,7 @@ private struct AskView: View {
                             }.font(.system(size: 12)).textSelection(.enabled).padding(10)
                         }.frame(height: 140).background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.06)))
                     }
-                    if !model.canMake && !model.changing && model.talk == .idle {
+                    if !model.canMake && !model.readingFile && !model.changing && model.talk == .idle {
                         Text("Use up to 12 sources and 4 screen regions.").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
@@ -525,10 +575,10 @@ private struct SourceList: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 if let draft = model.selectedWidget {
-                    Button { model.addWidget(draft) } label: { Label("Add widget", systemImage: "square.grid.2x2") }
-                        .help("Add a local " + draft.format.rawValue.lowercased() + " widget to your desktop")
+                    Button { model.addWidget(draft) } label: { Label("Float card", systemImage: "square.grid.2x2") }
+                        .help("Add a local " + draft.format.rawValue.lowercased() + " card to your desktop")
                 } else if model.canStartWidget && !model.included.isEmpty {
-                    Button(action: model.beginWidget) { Label("Widget", systemImage: "square.grid.2x2") }
+                    Button(action: model.beginWidget) { Label("Card", systemImage: "square.grid.2x2") }
                         .help("Choose what to add to a desktop widget")
                 }
                 if !model.included.isEmpty {
@@ -536,6 +586,9 @@ private struct SourceList: View {
                         Label(model.reviewing ? "Hide Preview" : "Review", systemImage: "eye")
                     }.help("Review what will be sent")
                 }
+                Button(action: model.chooseFile) { Label("File", systemImage: "paperclip") }
+                    .help("Review a PDF, text file or spreadsheet export")
+                    .disabled(model.included.count >= 12 || model.talk != .idle)
                 Button(action: selectOnScreen) {
                     Label("Capture  \(Config.selectShortcutLabel)", systemImage: "viewfinder")
                 }.help("Drag around part of the screen")

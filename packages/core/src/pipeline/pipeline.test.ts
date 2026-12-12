@@ -8,7 +8,7 @@ import { MODELS } from "../sarvam/models";
 import type { AppData, Idea, TabDoc } from "../types";
 import { addTab, buildAppData, type FoundItem, nextTabId, refreshTab, withPictures } from "./appData";
 import { type Deps, extractItems } from "./pipeline";
-import { parseIdeas, toKey } from "./schemas";
+import { ideasSchema, parseIdeas, toJsonSchema, toKey } from "./schemas";
 
 const idea: Idea = {
   kind: "decide", title: "Which laptop", pitch: "Pick one", item: "laptop",
@@ -129,6 +129,10 @@ describe("buildAppData with the same thing on two pages", () => {
 });
 
 describe("refreshTab", () => {
+  it("never overwrites the only item with a different variant", () => {
+    const next = refreshTab(data, "t1", [{ tabId: "t1", name: "Air Pro 256GB", facts: price("₹1", 1) }]);
+    expect(next).toEqual({ data, missing: [data.items[0]!.id] });
+  });
   const price = (text: string, num: number) => ({ price: fact(text, num, "t1.1") });
   it("updates a changed value, remembers the old one, and touches nothing else", () => {
     const { data: next, missing } = refreshTab(data, "t1", [{ tabId: "t1", name: "air", facts: price("₹89,900", 89900) }]);
@@ -214,4 +218,15 @@ describe("withPictures", () => {
     expect(out.items[0]).toBe(before.items[0]);
     expect(out.items[1]!.image).toBe("https://b.test/share.jpg");
   });
+});
+
+it("requires a surface on the wire and preserves only usable OpenUI instructions", () => {
+  const schema = JSON.stringify(toJsonSchema(ideasSchema));
+  expect(schema).toMatch(/"required":\[[^\]]*"suggestions","surface"\]/);
+  const surface = 'root = Workspace("compare", "price")';
+  for (const value of [surface, 'Workspace("compare", "price")', 'root=Workspace("compare","price")']) {
+    expect(parseIdeas({ ideas: [{ ...idea, surface: value }] })).toEqual([{ ...idea, surface }]);
+  }
+  expect(parseIdeas({ ideas: [{ ...idea, surface: surface + "\ncall = Run()" }] })).toEqual([idea]);
+  expect(parseIdeas({ ideas: [{ ...idea, surface: 'root = Workspace("compare", "unknown")' }] })).toEqual([idea]);
 });

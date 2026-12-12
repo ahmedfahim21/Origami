@@ -1,8 +1,15 @@
 import Foundation
 import CryptoKit
 
-/// The only data handed to WidgetKit is text the person chooses to paste in Edit Widget.
+/// A checklist explicitly exported to WidgetKit or entered in Edit Widget.
 struct WidgetList: Equatable {
+    static let pasteboardType = "app.origami.checklist"
+    static func imported(_ raw: String) -> WidgetList? {
+        guard raw.utf16.count <= 32_000 else { return nil }
+        let list = WidgetList(text: raw)
+        return (1...96).contains(list.items.count) ? list : nil
+    }
+
     let title: String
     let items: [String]
 

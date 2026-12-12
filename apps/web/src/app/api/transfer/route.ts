@@ -16,7 +16,7 @@ const build = z.object({
   return ids.length > 0 && ids.length <= 12 && new Set(ids).size === ids.length;
 }, "Choose between one and twelve distinct sources.");
 const widget = z.object({
-  kind: z.literal("widget"), appId: z.uuid(), title: z.string().trim().min(1).max(100),
+  kind: z.literal("widget"), gallery: z.boolean().optional(), appId: z.uuid(), title: z.string().trim().min(1).max(100),
   items: z.array(z.string().min(1).max(10)).min(1).max(96).optional(),
   tasks: z.array(z.string().trim().min(1).max(320)).min(1).max(96).optional(),
 }).refine(({ items, tasks }) => !!items !== !!tasks, "Choose source items or a custom checklist.");

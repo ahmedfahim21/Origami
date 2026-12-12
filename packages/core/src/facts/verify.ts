@@ -9,7 +9,27 @@ import type { Block, Fact } from "../types";
 const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, m: 1e6, mn: 1e6, million: 1e6, cr: 1e7, crore: 1e7, crores: 1e7, bn: 1e9, billion: 1e9 };
 
 /** Unit changes a model may make when turning text into the field's unit. */
-const CONVERSIONS = [1, 1000, 1024, 60, 24, 12, 100, 2.54, 10];
+const units = [
+  { pattern: /(?:\d|\s)(?:hours?|hrs?|h)\b/i, family: "time", factor: 60 },
+  { pattern: /(?:\d|\s)(?:minutes?|mins?)\b/i, family: "time", factor: 1 },
+  { pattern: /(?:\d|\s)(?:seconds?|secs?)\b/i, family: "time", factor: 1 / 60 },
+  { pattern: /(?:\d|\s)(?:days?)\b/i, family: "time", factor: 1440 },
+  { pattern: /(?:\d|\s)tb\b/i, family: "storage", factor: 1024 },
+  { pattern: /(?:\d|\s)gb\b/i, family: "storage", factor: 1 },
+  { pattern: /(?:\d|\s)mb\b/i, family: "storage", factor: 1 / 1024 },
+  { pattern: /(?:\d|\s)(?:kg|kilograms?)\b/i, family: "mass", factor: 1000 },
+  { pattern: /(?:\d|\s)(?:g|grams?)\b/i, family: "mass", factor: 1 },
+  { pattern: /(?:\d|\s)km\b/i, family: "length", factor: 100000 },
+  { pattern: /(?:\d|\s)cm\b/i, family: "length", factor: 1 },
+  { pattern: /(?:\d|\s)mm\b/i, family: "length", factor: 0.1 },
+  { pattern: /(?:\d|\s)(?:inches|inch|in)\b/i, family: "length", factor: 2.54 },
+];
+function currency(s: string) {
+  if (/₹|\b(?:rs|inr)\b/i.test(s)) return "INR";
+  if (/\$|\busd\b/i.test(s)) return "USD";
+  if (/€|\beur\b/i.test(s)) return "EUR";
+  if (/£|\bgbp\b/i.test(s)) return "GBP";
+}
 
 export function normalise(s: string): string {
   return s
@@ -52,6 +72,7 @@ export function says(source: string, text: string): boolean {
   if (!claim) return false;
   const from = normalise(source);
   if (contains(from, claim)) return true;
+  if (currency(text) && currency(source) !== currency(text)) return false;
   const available = numbersIn(source);
   const numbers = numbersIn(text);
   if (!numbers.every((n) => available.some((a) => Math.abs(a - n) <= Number.EPSILON * Math.max(1, n)))) return false;
@@ -62,9 +83,18 @@ export function says(source: string, text: string): boolean {
 }
 
 /** Whether `num` is a fair reading of `text`: one of its numbers, a unit conversion of one, or inside a stated range. */
-export function numberFits(num: number, text: string): boolean {
+export function numberFits(num: number, text: string, unit?: string | null): boolean {
   const found = numbersIn(text);
-  if (found.some((n) => CONVERSIONS.some((c) => close(num, n * c) || close(num, n / c)))) return true;
+  const target = unit ? units.find(u => u.pattern.test(" " + unit)) : undefined;
+  const source = units.find(u => u.pattern.test(text));
+  if (currency(text) || (unit && currency(unit))) {
+    if (unit && currency(text) && currency(unit) !== currency(text)) return false;
+    return found.some(n => Math.abs(n - num) < 1e-6);
+  }
+  if (source && target && source.family !== target.family) return false;
+  if (found.length === 1 && source && target) return close(num, found[0]! * source.factor / target.factor);
+  if (found.some(n => Math.abs(num - n) < 1e-6)) return true;
+  if (!unit && source && units.some(u => u.family === source.family && found.some(n => close(num, n * source.factor / u.factor)))) return true;
   return [...normalise(text).matchAll(/(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)/g)].some(([, low, high]) => num >= Number(low) && num <= Number(high));
 }
 
@@ -75,7 +105,7 @@ export interface Claim {
 }
 
 /** A claim checked against the tab's blocks. A wrong citation is repaired when another block says it. */
-export function verifyClaim(claim: Claim, blocks: Block[]): Fact {
+export function verifyClaim(claim: Claim, blocks: Block[], unit?: string | null): Fact {
   const byId = new Map(blocks.map((b) => [b.id, b]));
   const cited = [...new Set(claim.blocks)].map((id) => byId.get(id)).filter((b): b is Block => b !== undefined);
   let source: Block[] | null = cited.length > 0 && says(cited.map((b) => b.text).join(" "), claim.text) ? cited : null;
@@ -87,7 +117,7 @@ export function verifyClaim(claim: Claim, blocks: Block[]): Fact {
   const confirmed = source !== null;
   return {
     text: claim.text,
-    num: confirmed && claim.num !== null && numberFits(claim.num, claim.text) ? claim.num : null,
+    num: confirmed && claim.num !== null && numberFits(claim.num, claim.text, unit) ? claim.num : null,
     blockIds: source ? source.map((b) => b.id) : [],
     quote: source ? source.map((block) => block.text).join(" ").slice(0, 5000) : null,
     confirmed,

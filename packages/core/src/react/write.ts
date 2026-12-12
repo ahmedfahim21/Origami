@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { CLAUDE_MODEL } from "../claude/client";
+import { CLAUDE_MODEL, FAST_MODEL } from "../claude/client";
 import { explain } from "../explain";
 import type { AppData } from "../types";
 import { type Allowed, checkAppCode, cleanCode } from "./check";
@@ -26,31 +26,45 @@ export type StreamText = (turn: Turn, signal?: AbortSignal) => AsyncIterable<str
 
 export const WRITE_MODEL = CLAUDE_MODEL;
 
-export const streamClaude: StreamText = async function* (turn, signal) {
-  if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new Error("ANTHROPIC_API_KEY is not set. Add it to apps/web/.env.");
-  const startedAt = Date.now();
-  const stream = new Anthropic({ maxRetries: 2 }).messages.stream(
-    {
-      model: WRITE_MODEL,
-      max_tokens: 32000,
-      system: turn.system,
-      messages: turn.messages,
-      output_config: { effort: "medium" },
-    },
-    { signal },
-  );
-  let first = 0;
-  for await (const event of stream) {
-    if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-      first ||= Date.now();
-      yield event.delta.text;
+// Compact, well-grounded comparisons can take a faster first pass. Edits and
+// repairs keep the full writer's context and output budget.
+export function draftProfile({ idea, items }: AppData, revising: boolean) {
+  const comparable = idea.fields.some(f =>
+    f.kind === "number" && /^(price|cost|amount|offerPrice|listedPrice)$/i.test(f.key) &&
+    items.every(row => row.facts[f.key]?.confirmed && row.facts[f.key]!.num != null));
+  if (!revising && idea.kind === "decide" && items.length >= 2 && items.length <= 4 && idea.fields.length <= 5 && comparable)
+    return { model: FAST_MODEL, effort: "low", maxTokens: 16000 } as const;
+  return { model: WRITE_MODEL, effort: "medium", maxTokens: 32000 } as const;
+}
+
+function claudeWriter(data: AppData, editing: boolean): StreamText {
+  return async function* (turn, signal) {
+    const profile = draftProfile(data, editing || turn.messages.length > 1);
+    if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new Error("ANTHROPIC_API_KEY is not set. Add it to apps/web/.env.");
+    const startedAt = Date.now();
+    const stream = new Anthropic({ maxRetries: 2 }).messages.stream(
+      {
+        model: profile.model,
+        max_tokens: profile.maxTokens,
+        system: turn.system,
+        messages: turn.messages,
+        output_config: { effort: profile.effort },
+      },
+      { signal },
+    );
+    let first = 0;
+    for await (const event of stream) {
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        first ||= Date.now();
+        yield event.delta.text;
+      }
     }
-  }
-  const message = await stream.finalMessage();
-  console.info("claude", JSON.stringify({ tag: "write app", model: message.model, firstTextMs: first ? first - startedAt : null, ms: Date.now() - startedAt, in: message.usage.input_tokens, out: message.usage.output_tokens, stop: message.stop_reason }));
-  if (message.stop_reason === "refusal") throw new Error("Claude declined to write this app.");
-  if (message.stop_reason === "max_tokens") throw new Error("The app was too long to finish writing.");
-};
+    const message = await stream.finalMessage();
+    console.info("claude", JSON.stringify({ tag: "write app", model: message.model, firstTextMs: first ? first - startedAt : null, ms: Date.now() - startedAt, in: message.usage.input_tokens, out: message.usage.output_tokens, stop: message.stop_reason }));
+    if (message.stop_reason === "refusal") throw new Error("Claude declined to write this app.");
+    if (message.stop_reason === "max_tokens") throw new Error("The app was too long to finish writing.");
+  };
+}
 
 export interface WriteOptions {
   allowed: Allowed;
@@ -63,8 +77,22 @@ export interface WriteOptions {
   stream?: StreamText;
 }
 
+/** Catch a mistyped field before the user gets a beautifully empty view.
+ * Keep old saved code loadable. Only new and revised output enters repair. */
+function checkDraft(code: string, allowed: Allowed, data: AppData) {
+  const checked = checkAppCode(code, allowed, data);
+  if (!checked.ok) return checked;
+  const keys = new Set(data.idea.fields.map(f => f.key));
+  const unknown = new Set<string>();
+  for (const match of code.matchAll(/<Fact\b[^<>]*?\sfield\s*=\s*\{?\s*["']([\w-]+)["']/g)) {
+    if (!keys.has(match[1]!)) unknown.add(match[1]!);
+  }
+  if (!unknown.size) return checked;
+  return { ok: false, errors: ['Unknown Fact fields ' + [...unknown].join(", ") + '. Available keys are ' + [...keys].join(", ") + '.'] };
+}
+
 export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerator<WriteEvent> {
-  const stream = opts.stream ?? streamClaude;
+  const stream = opts.stream ?? claudeWriter(data, !!opts.change);
   const system = writeSystem(opts.catalog);
   const first = opts.change ? changeUser(data, opts.change.code, opts.change.request, opts.about) : writeUser(data, opts.about, opts.goal);
   try {
@@ -73,7 +101,7 @@ export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerat
       code += text;
       yield { type: "delta", text };
     }
-    let checked = checkAppCode(code, opts.allowed, data);
+    let checked = checkDraft(code, opts.allowed, data);
     if (checked.ok) return yield { type: "done", program: cleanCode(code), repaired: false };
 
     console.warn("write app: repairing", JSON.stringify(checked.errors));
@@ -89,7 +117,7 @@ export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerat
       code += text;
       yield { type: "delta", text };
     }
-    checked = checkAppCode(code, opts.allowed, data);
+    checked = checkDraft(code, opts.allowed, data);
     if (checked.ok) return yield { type: "done", program: cleanCode(code), repaired: true };
     console.error("write app: still failing after repair", JSON.stringify(checked.errors));
     yield { type: "error", message: `Origami couldn't write a working app: ${checked.errors[0]}` };

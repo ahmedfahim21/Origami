@@ -4,12 +4,13 @@ import { ArrowUpRight, PanelsTopLeft, Check, ChevronRight, Clock3, GraduationCap
 import Image from "next/image";
 import { useState } from "react";
 import { DEMO_CODE, DEMO_DATA, offerInPaise } from "@/lib/demo";
+import { LiveWorkspace } from "../workspace";
 import { SandboxApp, type SourceClick } from "../sandbox-app";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const samples = [
-  { name: "Widget", icon: PanelsTopLeft, shot: "compose", title: "A checklist from Notes", context: "Select a packing list in Notes and press ⌃⌥W. The Mac keeps checked items and lets you edit the list before adding it.", action: "Add to desktop" },
+  { name: "Widget", icon: PanelsTopLeft, shot: "compose", title: "A checklist from Notes", context: "Select a packing list in Notes and press ⌃⌥W. Edit the list, choose Copy for Widget, then click Import list on Origami Checklist.", action: "Copy for Widget" },
   { name: "Phones", icon: Smartphone, shot: "phones", title: "Which phone fits my budget?", context: "Apple India and Samsung India specs, plus two Amazon.in offers.", action: "Compare phones" },
   { name: "Colleges", icon: GraduationCap, shot: "colleges", title: "Which branch would I choose?", context: "IIT Madras, NIT Trichy, BITS Pilani and JoSAA tabs.", action: "Compare colleges" },
   { name: "Jaipur", icon: MapPin, shot: "trip", title: "Three days in Jaipur", context: "Tourism pages, a bazaar guide and train tickets.", action: "Plan each day" },
@@ -184,6 +185,10 @@ function Ranker() {
   return (
     <>
       <SandboxApp code={DEMO_CODE} data={DEMO_DATA} saved={saved} save={(k, v) => setSaved((s) => ({ ...s, [k]: v }))} openSource={setSource} />
+      <details className="mt-3 text-sm">
+        <summary className="cursor-pointer py-3 text-muted-foreground">Sort and copy the original ratings</summary>
+        <LiveWorkspace data={DEMO_DATA} />
+      </details>
       <Dialog
         open={!!source}
         onOpenChange={(open) => {
@@ -327,7 +332,7 @@ export function Playground() {
         <div className="mt-6 grid gap-6 sm:grid-cols-2">
           {[
             { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the finished schedule in the browser. Open it again from the clock in the notch." },
-            { shot: "checklist", title: "Add a desktop widget", text: "In the browser, choose Widget, pick items or edit the list, then click Add to Mac desktop. For a local widget, select text in any supported app and press ⌃⌥W." },
+            { shot: "widget", title: "Keep it on your desktop", text: "In Edit Widgets, add Origami Checklist. Choose Widget → Copy for Widget in the browser, confirm on your Mac and click Import list. Add Origami Focus for a work timer." },
           ].map(({ shot, title, text }) => (
             <article key={shot}>
               <div className="relative aspect-[1.5] overflow-hidden rounded-3xl bg-lavender">

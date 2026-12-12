@@ -21,7 +21,7 @@ const questions = [
   ],
   [
     "How do I make a widget?",
-    "Select text and press ⌃⌥W to make a checklist, table or study deck offline. In a saved app, choose Widget, preview the items and click Add to Mac desktop. Widgets reopen with Origami and keep their own progress on this Mac. Close a widget to remove it.",
+    "Right-click your Mac desktop, choose Edit Widgets and search for Origami. Add Focus or Checklist. For your own tasks, select text and press ⌃⌥W or choose Widget in a saved app. Use Copy for Widget, then click Import list on the checklist. Floating cards open separately.",
   ],
   [
     "How does Origami choose sources?",

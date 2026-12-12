@@ -17,6 +17,8 @@ const ideaSchema = z.object({
   item: z.string(),
   fields: z.array(fieldSchema),
   suggestions: z.array(z.string()),
+  // Required in structured output, defaulted only when reading an older response.
+  surface: z.string().default(""),
 });
 
 export const ideasSchema = z.object({ ideas: z.array(ideaSchema) });
@@ -25,6 +27,15 @@ export const ideasSchema = z.object({ ideas: z.array(ideaSchema) });
 export function toJsonSchema(schema: z.ZodType): Record<string, unknown> {
   const { $schema: _, ...rest } = z.toJSONSchema(schema) as Record<string, unknown>;
   return rest;
+}
+
+export function parseSurface(surface: string | undefined, fields: Field[]) {
+  // Some models return just the expression. Rebuild a single root from the
+  // allowlisted tokens, never pass the original model string to the renderer.
+  const match = surface?.trim().match(/^(?:root\s*=\s*)?Workspace\(\s*"(compare|list|recall)"\s*,\s*"([a-zA-Z0-9]*)"\s*\)$/);
+  if (!match || (match[2] && !fields.some(f => f.key === match[2]))) return;
+  const mode = match[1]!, field = match[2]!;
+  return { program: 'root = Workspace("' + mode + '", "' + field + '")', mode, field };
 }
 
 const KEY = /^[a-z][a-zA-Z0-9]*$/;
@@ -46,7 +57,12 @@ export function parseIdeas(value: unknown): Idea[] {
         const key = toKey(f.key);
         if (!fields.has(key)) fields.set(key, { ...f, key, better: f.kind === "number" ? f.better : null, unit: f.kind === "number" ? f.unit : null });
       }
-      return { ...idea, fields: [...fields.values()].slice(0, 8), suggestions: idea.suggestions.map((x) => x.trim()).filter(Boolean).slice(0, 4) };
+      const suggestions = [...new Set(idea.suggestions.map(x => x.trim()).filter(x => x.length >= 3 && x.length <= 80))];
+      const { surface, ...rest } = idea;
+      const kept = [...fields.values()].slice(0, 8);
+      const usable = parseSurface(surface, kept);
+      return { ...rest, ...(usable ? { surface: usable.program } : {}),
+        fields: kept, suggestions: suggestions.slice(0, 4) };
     })
     .filter((idea) => idea.fields.length > 0)
     .slice(0, 3);

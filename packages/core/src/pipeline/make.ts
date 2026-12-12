@@ -23,7 +23,7 @@ export type MakeEvent =
   | { type: "clarify"; question: string; choices: string[] }
   | { type: "idea"; idea: Idea }
   /** One source has been read for the idea; `error` if reading it failed, which doesn't stop the rest. */
-  | { type: "found"; tabId: string; count: number; error?: string; names?: string[] }
+  | { type: "found"; tabId: string; count: number; error?: string; names?: string[]; rows?: FoundItem[] }
   | { type: "data"; data: AppData }
   | WriteEvent;
 
@@ -94,7 +94,11 @@ export async function* makeApp(docs: TabDoc[], opts: MakeOptions = {}): AsyncGen
         ...picked.fields.filter((field) => field.key !== "planningInput").slice(0, 7),
       ],
     } : picked;
-    if (opts.interactive && (question || !idea)) {
+    if (opts.interactive && question && opts.question &&
+        question.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "") === opts.question.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "") && !idea) {
+      return yield { type: "error", message: "That answer still leaves the source unclear. Add a more specific passage or change the request." };
+    }
+    if (opts.interactive && (!idea || (question && !opts.question))) {
       return yield { type: "clarify", question: question || "What would you like to do with this selection?", choices };
     }
     if (!idea)
@@ -121,14 +125,20 @@ export async function* makeApp(docs: TabDoc[], opts: MakeOptions = {}): AsyncGen
       pending.delete(done.tabId);
       if (done.error) failures.push(done.error);
       results.set(done.tabId, done.items);
-      yield { type: "found", tabId: done.tabId, count: done.items.length, ...(done.items.length ? { names: done.items.slice(0, 3).map(item => item.name) } : {}), ...(done.error ? { error: done.error } : {}) };
+      const rows = done.items.flatMap(item => {
+        const facts = Object.fromEntries(Object.entries(item.facts).filter(([, fact]) => fact.confirmed));
+        return Object.keys(facts).length ? [{ ...item, facts }] : [];
+      });
+      yield { type: "found", tabId: done.tabId, count: done.items.length,
+        ...(done.items.length ? { names: done.items.slice(0, 3).map(item => item.name) } : {}),
+        ...(rows.length ? { rows } : {}), ...(done.error ? { error: done.error } : {}) };
     }
 
     // Emit progress immediately, but assign ids in source order.
     const found = docs.flatMap((doc) => results.get(doc.id)!);
     const data = withPictures(buildAppData(idea, docs, found), docs);
     if (!data.items.length && failures.length) return yield { type: "error", message: failures.join(" · ") };
-    if (!data.items.length && opts.interactive) {
+    if (opts.interactive && !data.items.some(item => Object.values(item.facts).some(f => f.confirmed))) {
       return yield {
         type: "clarify",
         question: idea.kind === "plan"

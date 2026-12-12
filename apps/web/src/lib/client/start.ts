@@ -1,6 +1,6 @@
 "use client";
 
-import { type AppData, type FoundPages, siteOf } from "@origami/core";
+import { buildAppData, type FoundItem, type Idea, type AppData, type FoundPages, siteOf } from "@origami/core";
 
 import type { MakeParts } from "@/lib/notch";
 import type { ApiApp } from "@/lib/rows";
@@ -53,6 +53,7 @@ export interface StartProgress {
   /** The app's title, once Origami has chosen what to make. */
   title: string | null;
   sources: StartSource[];
+  partial?: AppData;
   preview?: AppData;
   /** Lines of the app written so far. */
   lines: number;
@@ -116,14 +117,24 @@ export async function buildFromSources(
 
   progress.stage = "Choosing what to make";
   report();
+  const rows = new Map<string, FoundItem[]>();
+  let selected: Idea | undefined;
   const made = await makeApp(
-    { docs, pictures, goal: goal || undefined, about: about || undefined, interactive: webProgress ? undefined : true, question },
+    { docs, pictures, goal: goal || undefined, about: about || undefined, interactive: true, question },
     {
       idea: (idea) => {
+        selected = idea;
         progress.title = idea.title;
         progress.stage = "Reading what's needed";
         report();
       },
+      rows: (tabId, items, docs) => {
+        if (!selected) throw new Error("Received results before choosing the task.");
+        rows.set(tabId, items);
+        const ordered = [...docs].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+        progress.partial = buildAppData(selected, ordered, ordered.flatMap(doc => rows.get(doc.id) || []));
+      },
+      repairing: () => { progress.stage = "Checking and fixing controls"; report(); },
       found: (tabId, count, error, names) => {
         const s = source(tabId);
         if (s && names) s.names = names;
@@ -131,6 +142,7 @@ export async function buildFromSources(
         report();
       },
       data: (data) => {
+        delete progress.partial;
         progress.preview = data;
         progress.stage = "Writing the app";
         report();

@@ -79,8 +79,16 @@ export function refreshTab(data: AppData, tabId: string, found: FoundItem[]): { 
   const involved = (item: Item) => item.tabId === tabId || Object.values(item.facts).some((f) => tabOfFact(f) === tabId);
   const mine = data.items.filter(involved);
   const site = siteOf(data.tabs.find((t) => t.id === tabId)!.url);
+  // A page can switch to a different product or variant between reads.
+  const renamed = (a: string, b: string) => {
+    const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+    const [x,y] = [words(a), words(b)];
+    if (!x.length || !y.length) return false;
+    const identity = (parts: string[]) => parts.filter(w => /\d|^(?:pro|max|plus|mini|ultra|lite)$/.test(w)).join(" ");
+    return identity(x) === identity(y) && (x.every(w => y.includes(w)) || y.every(w => x.includes(w)));
+  };
   const matchFor = (item: Item) =>
-    found.find((f) => sameName(f.name, item.name) || sameName(`${f.name} (${site})`, item.name)) ?? (mine.length === 1 && found.length === 1 ? found[0] : undefined);
+    found.find((f) => sameName(f.name, item.name) || sameName(`${f.name} (${site})`, item.name)) ?? (mine.length === 1 && found.length === 1 && renamed(item.name, found[0]!.name) ? found[0] : undefined);
 
   const missing: string[] = [];
   const items = data.items.map((item) => {
