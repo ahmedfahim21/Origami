@@ -36,6 +36,10 @@ describe("illustrations and source pictures", () => {
     expect(src).toBe("/art/" + expected + ".webp");
     expect(existsSync("public" + src)).toBe(true);
   });
+  it("uses the actual subject ahead of incidental goals in the pitch", () => {
+    expect(artFor({ kind: "decide", title: "iPhone 16 vs Galaxy S25", item: "phone offer", pitch: "See your savings" }))
+      .toBe("/art/technology.webp");
+  });
   it("leaves unrelated tools alone", () => {
     expect(artFor({ ...idea, title: "Pet names" })).toBeNull();
   });
