@@ -253,6 +253,8 @@
     "email": {
       // Allow/disallow the email provider. When false, users can't sign up or sign in with email.
       // To block new signups only, set enable_signup = false under [auth] instead.
+      // Left on locally only so the database tests can sign in users they make with the admin API.
+      // The app has no email form; turn the Email provider off in the hosted project.
       "enabled": true,
       // If enabled, a user will be required to confirm any email change on both the old, and new email
       // addresses. If disabled, only the new email is required to confirm.
@@ -379,6 +381,19 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
+      // Origami signs people in with Google only. Make an OAuth client (type Web) in Google Cloud with the
+      // redirect URI http://127.0.0.1:54321/auth/v1/callback, and put its ID and secret in the environment
+      // that runs `supabase start` (never in this file).
+      "google": {
+        "enabled": true,
+        "client_id": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)",
+        "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
+        "redirect_uri": "",
+        "url": "",
+        // Required for Google sign-in against the local stack.
+        "skip_nonce_check": true,
+        "email_optional": false
+      },
       "apple": {
         "enabled": false,
         "client_id": "",

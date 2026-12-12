@@ -15,8 +15,8 @@ const EXAMPLES = [
   { text: "Learn how mRNA vaccines work", deleteAfter: true },
 ];
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string; mode?: string }> }) {
-  const { next, error, mode } = await searchParams;
+export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
+  const { next, error } = await searchParams;
   return (
     <main className="grid min-h-dvh lg:grid-cols-2">
       <section className="flex flex-col px-6 py-8 sm:px-12">
@@ -24,7 +24,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           <OrigamiMark className="size-6" /> Origami
         </Link>
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
-          <AuthForm next={next ?? "/app"} initialError={error ?? null} initialMode={mode === "signup" ? "signup" : "signin"} />
+          <AuthForm next={next ?? "/app"} initialError={error ?? null} />
         </div>
         <p className="text-center text-xs text-muted-foreground">Free accounts get a daily allowance of searches and app builds.</p>
       </section>

@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { serverClient } from "@/lib/supabase/server";
 
-/** Where the confirmation email's link lands: trade its one-time code for a session, then go where they were headed. */
+/** Where Google sends people back after they sign in: trade its one-time code for a session, then go where they were headed. */
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
   const next = safeNext(req.nextUrl.searchParams.get("next"));

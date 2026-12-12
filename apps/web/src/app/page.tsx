@@ -55,7 +55,7 @@ const PLANS = [
 export default async function Landing() {
   const { data } = await (await serverClient()).auth.getClaims();
   const signedIn = Boolean(data?.claims);
-  const start = signedIn ? "/app" : "/login?mode=signup";
+  const start = signedIn ? "/app" : "/login";
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-transparent bg-background/70 backdrop-blur supports-[backdrop-filter]:bg-background/50">
@@ -80,7 +80,7 @@ export default async function Landing() {
                   <Link href="/login">Sign in</Link>
                 </Button>
                 <Button asChild size="sm">
-                  <Link href="/login?mode=signup">Get started</Link>
+                  <Link href="/login">Get started</Link>
                 </Button>
               </>
             )}
