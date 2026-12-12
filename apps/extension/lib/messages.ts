@@ -1,10 +1,10 @@
-import type { AskEvent, Turn } from "@burned/core";
+import type { AskEvent, Turn } from "@origami/core";
 
 /** What the pointer, the side panel, app pages and the background say to each other. */
 
 /** Over a port named "ask": one question in, AskEvents out. */
 export interface AskMessage {
-  page: import("@burned/core").TabDoc;
+  page: import("@origami/core").TabDoc;
   selection?: string;
   question: string;
   history: Turn[];

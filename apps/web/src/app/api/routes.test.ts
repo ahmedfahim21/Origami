@@ -1,4 +1,4 @@
-import { EXTENSION_ID, type AppData, type ComposeEvent } from "@burned/core";
+import { EXTENSION_ID, type AppData, type ComposeEvent } from "@origami/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as ask from "./ask/route";
@@ -18,7 +18,7 @@ const post = (path: string, body: unknown, origin: string | null = ORIGIN) =>
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 
-const idea = { kind: "decide", title: "Which laptop", pitch: "Pick one", item: "laptop", fields: [{ key: "price", label: "Price", kind: "number", unit: "₹", better: "lower" }] } as const;
+const idea = { kind: "decide", title: "Which laptop", pitch: "Pick one", item: "laptop", fields: [{ key: "price", label: "Price", kind: "number", unit: "₹", better: "lower" }], suggestions: ["Rank by price"] } as const;
 const tab = { id: "t1", url: "https://shop.test/air", title: "Air", blocks: [{ id: "t1.1", text: "Price ₹99,900" }] };
 const fact = (text: string, num: number) => ({ text, num, blockIds: ["t1.1"], quote: `Price ${text}`, confirmed: true });
 const data = {
@@ -75,7 +75,7 @@ describe.each(routes)("POST /api/%s", (path, handler, good) => {
   it.each([["no origin", null], ["a website", "https://evil.test"], ["another extension", "chrome-extension://abcdefghijklmnopabcdefghijklmnop"]])("refuses %s without calling Sarvam", async (_, origin) => {
     const res = await handler(post(path, good, origin));
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Only the Burned extension may use this server." });
+    expect(await res.json()).toEqual({ error: "Only the Origami extension may use this server." });
     expect(sarvam).not.toHaveBeenCalled();
   });
   it("refuses a body that isn't JSON", async () => {

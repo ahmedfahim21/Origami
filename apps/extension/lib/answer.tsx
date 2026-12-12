@@ -1,5 +1,5 @@
-import { readAnswer, type Turn } from "@burned/core";
-import { cn } from "@burned/core/kit";
+import { readAnswer, type Turn } from "@origami/core";
+import { cn } from "@origami/core/kit";
 import { LoaderCircle } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 

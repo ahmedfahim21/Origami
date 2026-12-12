@@ -1,4 +1,4 @@
-import { findPages, findRequest } from "@burned/core/server";
+import { findPages, findRequest } from "@origami/core/server";
 
 import { handle, preflight } from "@/lib/handle";
 

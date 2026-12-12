@@ -15,7 +15,7 @@ export default defineContentScript({
   cssInjectionMode: "ui",
   async main(ctx) {
     const ui = await createShadowRootUi<Root>(ctx, {
-      name: "burned-pointer",
+      name: "origami-pointer",
       position: "inline",
       anchor: "html",
       append: "last",
@@ -38,7 +38,7 @@ export default defineContentScript({
  * They're all --tw-* names, so the page's own styles aren't touched.
  */
 function registerProperties(shadow: ShadowRoot) {
-  if (document.getElementById("burned-properties")) return;
+  if (document.getElementById("origami-properties")) return;
   const rules: string[] = [];
   const walk = (list: CSSRuleList) => {
     for (const rule of list) {
@@ -48,7 +48,7 @@ function registerProperties(shadow: ShadowRoot) {
   };
   for (const sheet of [...shadow.styleSheets, ...shadow.adoptedStyleSheets]) walk(sheet.cssRules);
   const style = document.createElement("style");
-  style.id = "burned-properties";
+  style.id = "origami-properties";
   style.textContent = rules.join("\n");
   document.head.append(style);
 }

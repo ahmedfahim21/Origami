@@ -12,7 +12,7 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 export default defineBackground(() => {
   // The toolbar button opens the workspace; the side panel opens from the pointer and Chrome's own menu.
   void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
-  browser.action.onClicked.addListener(() => void openWorkspace().catch((err: unknown) => console.error("Couldn't open Burned:", err)));
+  browser.action.onClicked.addListener(() => void openWorkspace().catch((err: unknown) => console.error("Couldn't open Origami:", err)));
 
   // The pointer lives in web pages, whose origin the server refuses; it asks through here.
   browser.runtime.onConnect.addListener((port) => {

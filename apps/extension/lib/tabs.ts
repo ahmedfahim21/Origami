@@ -1,4 +1,4 @@
-import type { TabDoc } from "@burned/core";
+import type { TabDoc } from "@origami/core";
 import { browser } from "wxt/browser";
 
 import type { Wanted } from "./page";
@@ -90,7 +90,7 @@ export async function showSource({ url, quote, value }: { url: string; quote: st
   await browser.scripting.executeScript({
     target: { tabId: id },
     func: (w: Wanted) => {
-      globalThis.burnedWanted = w;
+      globalThis.origamiWanted = w;
     },
     args: [wanted],
   });

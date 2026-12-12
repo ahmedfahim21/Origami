@@ -19,7 +19,7 @@ export const Take = defineComponent({
   component: ({ props }) => (
     <aside data-part="take" className="relative pl-5 before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-full before:bg-gradient-to-b before:from-brand before:to-orange-300">
       <p className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Sparkles className="size-3.5 text-brand" aria-hidden /> Burned's take · an AI opinion, not a fact from the pages
+        <Sparkles className="size-3.5 text-brand" aria-hidden /> Origami's take · an AI opinion, not a fact from the pages
       </p>
       <p className="text-lg leading-relaxed tracking-[-0.005em] text-balance">
         <RichText text={props.text} />

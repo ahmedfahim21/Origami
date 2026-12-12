@@ -1,4 +1,4 @@
-import { readPage } from "@burned/core";
+import { readPage } from "@origami/core";
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 
 import { isHidden } from "../lib/page";

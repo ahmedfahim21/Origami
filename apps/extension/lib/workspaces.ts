@@ -1,4 +1,4 @@
-import type { FoundPage, Idea } from "@burned/core";
+import type { FoundPage, Idea } from "@origami/core";
 import { browser } from "wxt/browser";
 
 /** A task, Disco-style: a conversation, the pages it opened, and the GenTabs made from them. */

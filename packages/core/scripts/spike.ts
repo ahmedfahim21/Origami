@@ -3,8 +3,8 @@
  * Runs every saved tab set through the real pipeline: ideas and extraction
  * once, then composing on each candidate model.
  *
- *   pnpm --filter @burned/core fixtures   # once, to save the pages
- *   pnpm --filter @burned/core spike
+ *   pnpm --filter @origami/core fixtures   # once, to save the pages
+ *   pnpm --filter @origami/core spike
  *
  * Writes spike-output/report.md (the pass marks, and facts to check by hand)
  * and spike-output/<set>.json (the facts and every program).

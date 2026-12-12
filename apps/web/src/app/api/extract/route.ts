@@ -1,4 +1,4 @@
-import { extractItems, extractRequest } from "@burned/core/server";
+import { extractItems, extractRequest } from "@origami/core/server";
 
 import { handle, preflight } from "@/lib/handle";
 

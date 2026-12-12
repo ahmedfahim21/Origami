@@ -1,8 +1,9 @@
 import "../../lib/app.css";
 
-import { type FoundPage, type Idea, siteOf, type TabDoc, type Turn } from "@burned/core";
+import { type FoundPage, type Idea, siteOf, type TabDoc, type Turn } from "@origami/core";
 import {
   AlertDialog,
+  OrigamiMark,
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
@@ -23,8 +24,8 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@burned/core/ui";
-import { ArrowUp, Check, Flame, Globe, LoaderCircle, PanelsTopLeft, Trash2, X } from "lucide-react";
+} from "@origami/core/ui";
+import { ArrowUp, Check, Globe, LoaderCircle, PanelsTopLeft, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
@@ -160,7 +161,7 @@ function Search() {
           }}
         />
         <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-          <Globe className="size-3.5" aria-hidden /> Opens Burned, which searches the web and shows the pages beside the chat
+          <Globe className="size-3.5" aria-hidden /> Opens Origami, which searches the web and shows the pages beside the chat
         </p>
       </div>
       {error && (
@@ -492,10 +493,8 @@ function Panel() {
   return (
     <main className="mx-auto max-w-xl space-y-5 p-4">
       <header className="flex items-center gap-2">
-        <span className="grid size-7 place-items-center rounded-lg bg-brand text-brand-foreground">
-          <Flame className="size-4" aria-hidden />
-        </span>
-        <h1 className="text-lg tracking-tight">Burned</h1>
+        <OrigamiMark />
+        <h1 className="text-lg tracking-tight">Origami</h1>
       </header>
       <Tabs value={view} onValueChange={setView}>
         <TabsList className="w-full">

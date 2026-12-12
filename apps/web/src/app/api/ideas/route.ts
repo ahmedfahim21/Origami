@@ -1,4 +1,4 @@
-import { ideasRequest, suggestIdeas } from "@burned/core/server";
+import { ideasRequest, suggestIdeas } from "@origami/core/server";
 
 import { handle, preflight } from "@/lib/handle";
 

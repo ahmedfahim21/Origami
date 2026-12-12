@@ -2,7 +2,7 @@
 "use client";
 /*
  * Map, from mapcn (https://mapcn.dev, MIT, (c) 2025 Anmoldeep Singh), on MapLibre.
- * Changed for Burned: the worker is served by whoever hosts the map (an extension
+ * Changed for Origami: the worker is served by whoever hosts the map (an extension
  * may not run remotely hosted code), set with setMapWorkerUrl before first use.
  */
 

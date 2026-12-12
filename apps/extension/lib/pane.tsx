@@ -1,5 +1,5 @@
-import { siteOf } from "@burned/core";
-import { Button, SiteIcon, type Source } from "@burned/core/ui";
+import { siteOf } from "@origami/core";
+import { Button, SiteIcon, type Source } from "@origami/core/ui";
 import { ExternalLink, LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -23,16 +23,16 @@ function useHighlight(frame: React.RefObject<HTMLIFrameElement | null>, source: 
         missing.current();
         return;
       }
-      frame.current.contentWindow.postMessage({ type: "burned-highlight", id: tries, quote: source.quote, value: source.value }, "*");
+      frame.current.contentWindow.postMessage({ type: "origami-highlight", id: tries, quote: source.quote, value: source.value }, "*");
       timer = setTimeout(ask, GAP_MS);
     };
     const onMessage = (e: MessageEvent<{ type?: string; found?: boolean }>) => {
       if (e.source !== frame.current?.contentWindow) return;
-      if (e.data?.type === "burned-frame-ready" && !ready) {
+      if (e.data?.type === "origami-frame-ready" && !ready) {
         ready = true;
         ask();
       }
-      if (e.data?.type === "burned-highlighted" && e.data.found) {
+      if (e.data?.type === "origami-highlighted" && e.data.found) {
         done = true;
         clearTimeout(timer);
       }

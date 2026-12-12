@@ -12,7 +12,7 @@ function fakeFrame(answer: (msg: { type: string; id: number }) => object | null)
     }),
   };
   const frame = { contentWindow: win } as unknown as HTMLIFrameElement;
-  const ready = () => dispatchEvent(new MessageEvent("message", { data: { type: "burned-frame-ready" }, source: win as never }));
+  const ready = () => dispatchEvent(new MessageEvent("message", { data: { type: "origami-frame-ready" }, source: win as never }));
   return { frame, win, ready };
 }
 
@@ -25,7 +25,7 @@ describe("readFrame", () => {
   it("reads until the text settles, renumbering blocks under the doc id", async () => {
     const reads = [["a"], ["a", "₹10"], ["a", "₹10"]];
     let n = 0;
-    const { frame, ready } = fakeFrame((m) => (m.type === "burned-read" ? { type: "burned-page", doc: doc(reads[Math.min(n++, 2)]!), preview } : null));
+    const { frame, ready } = fakeFrame((m) => (m.type === "origami-read" ? { type: "origami-page", doc: doc(reads[Math.min(n++, 2)]!), preview } : null));
     ready();
     const got = await readFrame(frame, "t3");
     expect(got).toEqual({ preview, doc: { id: "t3", url: "https://a.test/", title: "A", blocks: [{ id: "t3.1", text: "a" }, { id: "t3.2", text: "₹10" }] } });
@@ -36,15 +36,15 @@ describe("readFrame", () => {
     const other = fakeFrame(() => null);
     const { frame, ready } = fakeFrame((m) => {
       // Another page answers first with the same id: must be ignored.
-      dispatchEvent(new MessageEvent("message", { data: { type: "burned-page", id: m.id, doc: doc(["evil"]), preview }, source: other.win as never }));
-      return { type: "burned-page", doc: doc(["good"]), preview };
+      dispatchEvent(new MessageEvent("message", { data: { type: "origami-page", id: m.id, doc: doc(["evil"]), preview }, source: other.win as never }));
+      return { type: "origami-page", doc: doc(["good"]), preview };
     });
     ready();
     expect((await readFrame(frame, "t1")).doc.blocks).toEqual([{ id: "t1.1", text: "good" }]);
   });
 
   it("fails on a page with no text", async () => {
-    const { frame, ready } = fakeFrame(() => ({ type: "burned-page", doc: doc([]), preview }));
+    const { frame, ready } = fakeFrame(() => ({ type: "origami-page", doc: doc([]), preview }));
     ready();
     await expect(readFrame(frame, "t1")).rejects.toThrow("There's no text on this page.");
   });
@@ -53,10 +53,10 @@ describe("readFrame", () => {
 describe("highlightFrame", () => {
   it("asks again until the line appears", async () => {
     let tries = 0;
-    const { frame, ready, win } = fakeFrame((m) => ({ type: "burned-highlighted", found: m.type === "burned-highlight" && ++tries === 2 }));
+    const { frame, ready, win } = fakeFrame((m) => ({ type: "origami-highlighted", found: m.type === "origami-highlight" && ++tries === 2 }));
     ready();
     expect(await highlightFrame(frame, "Battery 4870 mAh", "4870 mAh")).toBe(true);
-    expect(win.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "burned-highlight", quote: "Battery 4870 mAh", value: "4870 mAh" }), "*");
+    expect(win.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "origami-highlight", quote: "Battery 4870 mAh", value: "4870 mAh" }), "*");
     expect(tries).toBe(2);
   });
 });

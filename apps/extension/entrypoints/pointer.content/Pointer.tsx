@@ -1,6 +1,6 @@
-import { readAnswer, readPage, type TabDoc, type Turn } from "@burned/core";
-import { Button, cn, Input, Kbd } from "@burned/core/kit";
-import { ArrowUp, Flame, Globe, LayoutGrid, PanelRight, Plus, Sparkles, X } from "lucide-react";
+import { readAnswer, readPage, type TabDoc, type Turn } from "@origami/core";
+import { Button, cn, Input, Kbd, OrigamiMark } from "@origami/core/kit";
+import { ArrowUp, Globe, LayoutGrid, PanelRight, Plus, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browser, type Browser } from "wxt/browser";
 
@@ -77,7 +77,7 @@ export function Pointer({ host }: { host: HTMLElement }) {
     setStreaming(null);
     setCard(null);
     setPicking(false);
-    CSS.highlights?.delete("burned");
+    CSS.highlights?.delete("origami");
   }, []);
 
   useEffect(() => {
@@ -164,7 +164,7 @@ export function Pointer({ host }: { host: HTMLElement }) {
       setStreaming(null);
       setTurns(history);
       setDraft(q);
-      setError("Lost the connection to Burned. Try again.");
+      setError("Lost the connection to Origami. Try again.");
     });
     p.postMessage({ page: doc, selection: card.selection ?? undefined, question: q, history } satisfies AskMessage);
   }
@@ -234,7 +234,7 @@ export function Pointer({ host }: { host: HTMLElement }) {
           onMouseDown={keepSelection}
         >
           <Button size="sm" variant="ghost" className="rounded-full" onClick={() => open(pill.spot, pill.text)}>
-            <Flame className="text-brand" />
+            <OrigamiMark className="size-4" />
             Ask
           </Button>
           <Button
@@ -257,7 +257,7 @@ export function Pointer({ host }: { host: HTMLElement }) {
           onMouseDown={(e) => e.stopPropagation()}
           header={
             <>
-              <Flame className="size-4 shrink-0 text-brand" aria-hidden />
+              <OrigamiMark className="size-4" />
               <span className="flex-1 truncate text-xs text-muted-foreground">{card.selection ? `“${card.selection}”` : document.title}</span>
               {turns.length > 0 && (
                 <Button
@@ -269,7 +269,7 @@ export function Pointer({ host }: { host: HTMLElement }) {
                   onClick={() => {
                     setTurns([]);
                     setNotice(null);
-                    CSS.highlights?.delete("burned");
+                    CSS.highlights?.delete("origami");
                   }}
                 >
                   <Plus />
@@ -362,7 +362,7 @@ function Card({ spot, header, children, onMouseDown }: { spot: Spot; header: Rea
   return (
     <div
       role="dialog"
-      aria-label="Ask Burned"
+      aria-label="Ask Origami"
       onMouseDown={onMouseDown}
       className={cn("pointer-events-auto fixed flex animate-in flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl ring-1 ring-black/5 fade-in zoom-in-95", below ? "slide-in-from-top-1" : "slide-in-from-bottom-1")}
       style={{ left, width: CARD_WIDTH, ...(below ? { top: spot.y + 12 } : { bottom: Math.max(12, innerHeight - spot.y + 12) }) }}

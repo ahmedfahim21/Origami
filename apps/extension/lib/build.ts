@@ -1,4 +1,4 @@
-import { addTab, type AppData, buildAppData, withPictures, type FoundItem, type Idea, nextTabId, refreshTab, siteOf, type TabDoc } from "@burned/core";
+import { addTab, type AppData, buildAppData, withPictures, type FoundItem, type Idea, nextTabId, refreshTab, siteOf, type TabDoc } from "@origami/core";
 import { browser } from "wxt/browser";
 
 import { compose, extract, refine } from "./api";
@@ -63,7 +63,7 @@ export async function buildApp(idea: Idea, docs: TabDoc[], onProgress: (p: Build
       report();
     }
   }
-  throw new Error("Burned's server stopped before the app was finished.");
+  throw new Error("Origami's server stopped before the app was finished.");
 }
 
 export interface RefreshResult {
@@ -106,7 +106,7 @@ export async function changeApp(data: AppData, program: string, request: string)
     if (event.type === "done") return event.program;
     if (event.type === "error") throw new Error(event.message);
   }
-  throw new Error("Burned's server stopped before the change was finished.");
+  throw new Error("Origami's server stopped before the change was finished.");
 }
 
 export interface Added {

@@ -1,19 +1,19 @@
-import { locate } from "@burned/core";
+import { locate } from "@origami/core";
 
 import { isHidden } from "./page";
 
 /** Highlighting a line on the page the code is running in. */
 
-const STYLE_ID = "burned-style";
+const STYLE_ID = "origami-style";
 
 export function mark(range: Range): void {
   if (!document.getElementById(STYLE_ID)) {
     const style = document.createElement("style");
     style.id = STYLE_ID;
-    style.textContent = "::highlight(burned) { background: #ffd84d; color: #000; }";
+    style.textContent = "::highlight(origami) { background: #ffd84d; color: #000; }";
     document.head.append(style);
   }
-  CSS.highlights.set("burned", new Highlight(range));
+  CSS.highlights.set("origami", new Highlight(range));
   const { startContainer: at, startOffset } = range;
   const node = at.nodeType === Node.TEXT_NODE ? at : (at.childNodes[startOffset] ?? at);
   (node instanceof Element ? node : node.parentElement)?.scrollIntoView({ block: "center", behavior: "smooth" });

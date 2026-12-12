@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export const metadata = { title: "Burned" };
+export const metadata = { title: "Origami" };
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (

@@ -1,8 +1,8 @@
 import "../../lib/app.css";
 import "../../lib/maps";
 
-import { siteOf } from "@burned/core";
-import { type Source, TooltipProvider } from "@burned/core/ui";
+import { siteOf } from "@origami/core";
+import { type Source, TooltipProvider } from "@origami/core/ui";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 

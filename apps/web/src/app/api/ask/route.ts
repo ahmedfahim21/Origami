@@ -1,4 +1,4 @@
-import { askPage, askRequest } from "@burned/core/server";
+import { askPage, askRequest } from "@origami/core/server";
 
 import { handle, preflight } from "@/lib/handle";
 import { lines } from "@/lib/stream";

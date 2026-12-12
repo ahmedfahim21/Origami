@@ -1,5 +1,5 @@
 /*
- * Burned's look: shadcn (radix-nova, neutral) on Tailwind v4, with one ember accent.
+ * Origami's look: shadcn (radix-nova, neutral) on Tailwind v4, with one ember accent.
  * Variables sit on :root and :host so the same theme works on extension pages and
  * inside the pointer's shadow root. Dark follows the system.
  */
@@ -125,7 +125,7 @@
 }
 
 /* A value whose source line was found on its page. */
-::highlight(burned) {
+::highlight(origami) {
   background: color-mix(in oklch, var(--brand, #f97316) 35%, transparent);
 }
 

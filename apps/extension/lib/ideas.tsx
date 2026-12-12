@@ -1,5 +1,5 @@
-import type { Idea } from "@burned/core";
-import { Badge, cn } from "@burned/core/kit";
+import type { Idea } from "@origami/core";
+import { Badge, cn } from "@origami/core/kit";
 import { ArrowRight, CalendarDays, GraduationCap, Scale } from "lucide-react";
 
 const KIND = {

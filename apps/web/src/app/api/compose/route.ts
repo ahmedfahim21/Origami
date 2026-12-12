@@ -1,4 +1,4 @@
-import { composeApp, composeRequest } from "@burned/core/server";
+import { composeApp, composeRequest } from "@origami/core/server";
 
 import { handle, preflight } from "@/lib/handle";
 import { lines } from "@/lib/stream";

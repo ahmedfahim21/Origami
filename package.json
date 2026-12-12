@@ -1,12 +1,12 @@
 {
-  "name": "burned",
+  "name": "origami",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.13.1",
   "engines": { "node": ">=22" },
   "scripts": {
-    "dev": "pnpm --filter @burned/web dev",
-    "build": "pnpm --filter @burned/extension build",
+    "dev": "pnpm --filter @origami/web dev",
+    "build": "pnpm --filter @origami/extension build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   }

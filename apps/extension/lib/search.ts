@@ -1,4 +1,4 @@
-import type { FoundPage } from "@burned/core";
+import type { FoundPage } from "@origami/core";
 import { browser } from "wxt/browser";
 
 /** Opening the pages found for a goal as one tab group, the way Disco opens its tabs. */

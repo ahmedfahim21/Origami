@@ -1,5 +1,5 @@
-import { EXTENSION_ID } from "@burned/core";
-import { explain } from "@burned/core/server";
+import { EXTENSION_ID } from "@origami/core";
+import { explain } from "@origami/core/server";
 import type { z } from "zod";
 
 const ORIGIN = `chrome-extension://${EXTENSION_ID}`;
@@ -10,7 +10,7 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
 /** Check who's asking and what they sent, then answer. */
 export function handle<T>(schema: z.ZodType<T>, answer: (body: T) => Promise<Response>) {
   return async (req: Request): Promise<Response> => {
-    if (req.headers.get("origin") !== ORIGIN) return fail(403, "Only the Burned extension may use this server.");
+    if (req.headers.get("origin") !== ORIGIN) return fail(403, "Only the Origami extension may use this server.");
     let raw: unknown;
     try {
       raw = await req.json();

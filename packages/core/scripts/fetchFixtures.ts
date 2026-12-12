@@ -2,7 +2,7 @@
  * Read the pages in fixtures/tabSets.json into fixtures/pages/<set>.json.
  * Pages are kept out of git: they're other people's writing.
  *
- *   pnpm --filter @burned/core fixtures
+ *   pnpm --filter @origami/core fixtures
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

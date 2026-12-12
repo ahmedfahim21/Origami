@@ -1,4 +1,4 @@
-import { refineApp, refineRequest } from "@burned/core/server";
+import { refineApp, refineRequest } from "@origami/core/server";
 
 import { handle, preflight } from "@/lib/handle";
 import { lines } from "@/lib/stream";

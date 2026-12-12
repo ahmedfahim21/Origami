@@ -1,6 +1,6 @@
-import { API_URL, type AppData, type AskEvent, type ComposeEvent, type FoundItem, type FoundPages, type Idea, type TabDoc, type Turn } from "@burned/core";
+import { API_URL, type AppData, type AskEvent, type ComposeEvent, type FoundItem, type FoundPages, type Idea, type TabDoc, type Turn } from "@origami/core";
 
-/** Burned's server. Only extension pages and the background can call it: it checks the extension's origin. */
+/** Origami's server. Only extension pages and the background can call it: it checks the extension's origin. */
 
 async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   let res: Response;
@@ -8,17 +8,17 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
     res = await fetch(`${API_URL}/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
   } catch (cause) {
     if (signal?.aborted) throw cause;
-    throw new Error("Burned's server isn't running. Start it with: pnpm dev", { cause });
+    throw new Error("Origami's server isn't running. Start it with: pnpm dev", { cause });
   }
   if (res.ok) return res;
   const text = await res.text();
-  if (!res.headers.get("content-type")?.includes("json")) throw new Error(`Burned's server failed (HTTP ${res.status}).`);
+  if (!res.headers.get("content-type")?.includes("json")) throw new Error(`Origami's server failed (HTTP ${res.status}).`);
   throw new Error((JSON.parse(text) as { error: string }).error);
 }
 
 /** One JSON value per line, as they arrive. */
 async function* lines<T>(res: Response): AsyncGenerator<T> {
-  if (!res.body) throw new Error("Burned's server sent nothing back.");
+  if (!res.body) throw new Error("Origami's server sent nothing back.");
   let buffer = "";
   for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
     buffer += chunk;

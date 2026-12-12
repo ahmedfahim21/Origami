@@ -1,4 +1,4 @@
-import type { AppData, ComposeEvent, Idea, TabDoc } from "@burned/core";
+import type { AppData, ComposeEvent, Idea, TabDoc } from "@origami/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ask, compose, extract, fetchIdeas, findPages, refine } from "./api";
@@ -35,11 +35,11 @@ describe("the server's API", () => {
   });
   it("says when the server crashed", async () => {
     fetchMock.mockResolvedValue(new Response("<html>", { status: 500 }));
-    await expect(extract(doc, idea)).rejects.toThrow("Burned's server failed (HTTP 500).");
+    await expect(extract(doc, idea)).rejects.toThrow("Origami's server failed (HTTP 500).");
   });
   it("says when the server isn't running", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
-    await expect(fetchIdeas([doc])).rejects.toThrow("Burned's server isn't running. Start it with: pnpm dev");
+    await expect(fetchIdeas([doc])).rejects.toThrow("Origami's server isn't running. Start it with: pnpm dev");
   });
   it("reads events however the stream is cut up", async () => {
     const text = '{"type":"delta","text":"₹"}\n{"type":"done","program":"p","repaired":false}\n';

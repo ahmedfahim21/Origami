@@ -1,4 +1,4 @@
-import type { AppData, ComposeEvent, Fact, Idea, TabDoc } from "@burned/core";
+import type { AppData, ComposeEvent, Fact, Idea, TabDoc } from "@origami/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "./api";

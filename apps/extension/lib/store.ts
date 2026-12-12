@@ -1,4 +1,4 @@
-import type { AppData, Idea, TabDoc } from "@burned/core";
+import type { AppData, Idea, TabDoc } from "@origami/core";
 import { browser } from "wxt/browser";
 
 /** An app, kept in the browser. */

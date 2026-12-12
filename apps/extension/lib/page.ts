@@ -7,5 +7,5 @@ export interface Wanted {
   value: string | null;
 }
 declare global {
-  var burnedWanted: Wanted | undefined;
+  var origamiWanted: Wanted | undefined;
 }

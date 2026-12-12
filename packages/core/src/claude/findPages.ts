@@ -13,7 +13,7 @@ export interface FoundPage {
 }
 
 export interface FoundPages {
-  /** What Burned says back, in a sentence or two. */
+  /** What Origami says back, in a sentence or two. */
   reply: string;
   pages: FoundPage[];
 }
