@@ -452,6 +452,29 @@ import Testing
         #expect(m.included.map(\.id) == ["b1"])
     }
 
+    @Test func suggestsFromTheSelectionAndHandsOffOnlyAnOpaqueTicket() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        var ctx = context()
+        ctx.selection = .init(app: "Notes", bundle: nil, text: "IIT Madras, NIT Trichy and BITS Pilani")
+        model.screenRead(ctx)
+        #expect(model.quickActions == ["Compare colleges", "Track deadlines"])
+        model.goal = "Compare colleges"
+        #expect(model.quickActions.isEmpty)
+        var urls: [URL] = []
+        var closes = 0
+        model.openURL = { urls.append($0) }
+        model.closeForBrowser = { closes += 1 }
+        model.make()
+        model.handle(["type":"handoff", "ticket":"https://other.test"])
+        #expect(urls.isEmpty && closes == 0)
+        let ticket = UUID().uuidString
+        model.handle(["type":"handoff", "ticket":ticket])
+        model.handle(["type":"handoff", "ticket":ticket])
+        #expect(urls == [Config.origin.appendingPathComponent("app/from-mac").appending(queryItems: [.init(name:"ticket", value:ticket)])])
+        #expect(closes == 1 && model.phase == .asking && model.goal.isEmpty && model.included.isEmpty)
+    }
+
     @Test func sendsWhatIsUsedAndTheRequestToThePage() throws {
         let m = NotchModel()
         var sent: [(String, [String: Any])] = []

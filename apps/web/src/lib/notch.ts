@@ -120,6 +120,7 @@ export function desktopCard(title: string, data: AppData) {
 }
 
 export type MacMessage =
+  | { type: "handoff"; ticket: string }
   | { type: "card"; appId: string; card: ReturnType<typeof desktopCard> }
   | { type: "clarify"; question: string; choices: string[] }
   | { type: "preview"; rows: string[] }

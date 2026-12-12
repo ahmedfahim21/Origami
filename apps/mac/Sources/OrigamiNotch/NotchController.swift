@@ -181,6 +181,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             self?.close(why: "desktop card")
             CardWindows.shared.show(card)
         }
+        model.closeForBrowser = { [weak self] in self?.close(why: "continuing in browser") }
         model.callPage = { [weak self] js, args in self?.callPage(js, args) }
         watching = model.objectWillChange.sink { [weak self] _ in
             // A screen read publishes several fields together. Measure the finished update once.

@@ -6,5 +6,5 @@ export { describePicture } from "./pipeline/picture";
 export { type Allowed, checkAppCode } from "./react/check";
 export { writeApp, type WriteEvent } from "./react/write";
 export { extractItems } from "./pipeline/pipeline";
-export { appDataSchema, composeRequest, extractRequest, findRequest, makeRequest, ideaSchema, refineRequest, tabDocSchema } from "./pipeline/requests";
+export { appDataSchema, pictureSchema, composeRequest, extractRequest, findRequest, makeRequest, ideaSchema, refineRequest, tabDocSchema } from "./pipeline/requests";
 export { transcribe } from "./sarvam/client";

@@ -41,8 +41,8 @@ describe("makeApp (client)", () => {
     expect(JSON.parse(String(init?.body))).toEqual(body);
     expect(handlers.idea).toHaveBeenCalledWith(idea);
     expect(handlers.found.mock.calls).toEqual([
-      ["t3", 1, undefined],
-      ["t1", 0, "No laptop found"],
+      ["t3", 1, undefined, undefined],
+      ["t1", 0, "No laptop found", undefined],
     ]);
     expect(handlers.data).toHaveBeenCalledWith(data);
     expect(handlers.program.mock.calls).toEqual([["root = "], ["root = App()"]]);

@@ -374,9 +374,32 @@ private struct AskView: View {
                             .foregroundStyle(.white, model.canMake ? tint : Color.secondary.opacity(0.4))
                     }
                     .buttonStyle(.plain).disabled(!model.canMake)
-                    .accessibilityLabel("Continue")
-                    .help(model.included.isEmpty ? "Choose a source first" : "Continue (Return)")
+                    .accessibilityLabel("Build in browser")
+                    .help(model.included.isEmpty ? "Choose a source first" : "Open in browser (Return)")
                 }.modifier(InputSurface())
+                if model.question == nil {
+                    HStack(spacing: 6) {
+                        if model.readingScreen {
+                            ForEach(0..<3, id: \.self) { _ in Capsule().fill(.white.opacity(0.08)).frame(width: 100, height: 24) }
+                        } else if model.quickActions.isEmpty {
+                            Text(model.included.isEmpty ? "Select sources to get suggestions" :
+                                model.goal.isEmpty ? "Add context to your selection" : "Return to build in your browser")
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                        ForEach(model.quickActions, id: \.self) { action in
+                            Button { model.goal = action; model.make() } label: {
+                                Text(action).font(.callout).lineLimit(1)
+                                    .padding(.horizontal, 10).padding(.vertical, 6)
+                                    .background(.white.opacity(0.09), in: Capsule())
+                            }.buttonStyle(PressStyle()).help("Build in browser")
+                        }
+                        Spacer(minLength: 0)
+                        if !model.quickActions.isEmpty {
+                            Label("Web", systemImage: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(height: 28).padding(.horizontal, 4)
+                }
                 if !model.choices.isEmpty {
                     Flow {
                         ForEach(model.choices, id: \.self) { choice in
@@ -546,7 +569,7 @@ private struct SourceRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityValue(source.included ? "Selected" : "Not selected")
-        .help("\(source.app) · \(source.title)")
+        .help(source.progressTitle)
     }
 }
 
@@ -554,68 +577,17 @@ private struct SourceRow: View {
 
 private struct WorkingView: View {
     @ObservedObject var model: NotchModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(model.ideaTitle ?? "Choosing what to make")
-                .font(.title3).lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentTransition(.opacity)
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.mini)
-                Text(model.stage ?? "Starting").font(.system(size: 11)).foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
+        HStack(spacing: 12) {
+            ProgressView().controlSize(.small)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.ideaTitle ?? (model.goal.isEmpty ? "From your Mac" : model.goal))
+                    .font(.title3).lineLimit(1)
+                Text(model.stage ?? "Opening in your browser").font(.callout).foregroundStyle(.secondary)
             }
-            VStack(alignment: .leading, spacing: 5) {
-                ForEach(model.included) { s in
-                    HStack(spacing: 7) {
-                        Group {
-                            switch s.reading {
-                            case .waiting: Image(systemName: "circle").foregroundStyle(.tertiary)
-                            case .reading: ProgressView().controlSize(.mini)
-                            case .done: Image(systemName: "checkmark").foregroundStyle(.green)
-                            case .failed: Image(systemName: "xmark").foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76))
-                            }
-                        }
-                        .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.9)))
-                        .id(s.reading)
-                        .font(.system(size: 9)).frame(width: 12)
-                        Text(s.progressTitle).lineLimit(1).truncationMode(.middle)
-                            .help("\(s.app) · \(s.title)")
-                        Spacer(minLength: 4)
-                        if let note = s.note {
-                            Text(note).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
-                                .frame(maxWidth: 165, alignment: .trailing).layoutPriority(1).help(note)
-                        }
-                    }
-                    .font(.system(size: 11))
-                }
-            }
-            .animation(Motion.spring, value: model.included.map(\.reading))
-            .animation(Motion.contentIn, value: model.ideaTitle)
-            .animation(Motion.contentIn, value: model.stage)
-            if !model.preview.isEmpty {
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(Array(model.preview.enumerated()), id: \.offset) { _, row in
-                        Text(row).font(.system(size: 12)).monospacedDigit().lineLimit(1).help(row)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.08)))
-            }
-            HStack(spacing: 8) {
-                Text("Keep working • reopen with \(Config.shortcutLabel)").font(.system(size: 11)).foregroundStyle(.secondary)
-                Spacer()
-                if !model.preview.isEmpty {
-                    Button("Copy preview") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(model.preview.joined(separator: "\n"), forType: .string)
-                    }.buttonStyle(.bordered).controlSize(.small)
-                }
-                Button("Stop", action: model.stop).buttonStyle(.bordered).controlSize(.small)
-            }
-        }
-        .padding(.horizontal, 14).padding(.bottom, 14)
+            Spacer()
+            Button("Stop", action: model.stop).controlSize(.small)
+        }.padding(.horizontal, 18).padding(.vertical, 16)
     }
 }
 

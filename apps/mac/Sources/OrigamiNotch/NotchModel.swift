@@ -165,9 +165,32 @@ final class NotchModel: ObservableObject {
 
     /// Wired by the controller.
     var callPage: (_ js: String, _ args: [String: Any]) -> Void = { _, _ in }
+    var closeForBrowser: () -> Void = {}
     var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     var included: [Source] { sources.filter(\.included) }
+    /// Suggest from local text only. Never send an unselected window or a capture for suggestions.
+    var quickActions: [String] {
+        guard canMake, !adding, question == nil, goal.isEmpty else { return [] }
+        let context = included.map { source -> String in
+            switch source.kind {
+            case .selection(let text): return String(text.prefix(1500))
+            case .window(let title, let lines): return title + " " + lines.prefix(8).joined(separator: " ")
+            case .shot(let shot): return shot.lines.prefix(8).joined(separator: " ")
+            case .tab(_, let title): return title
+            }
+        }.joined(separator: " ").lowercased()
+        func mentions(_ pattern: String) -> Bool {
+            context.range(of: "\\b(" + pattern + ")\\b", options: .regularExpression) != nil
+        }
+        if mentions("iit|nit|bits pilani|colleges?|admissions?") { return ["Compare colleges", "Track deadlines"] }
+        if mentions("flights?|trips?|hotels?|itinerary|train tickets?") { return ["Plan each day", "Track expenses", "Make a packing list"] }
+        if mentions("rent|2bhk|3bhk|flats?|apartments?") { return ["Compare rent and commute", "Estimate move-in costs"] }
+        if mentions("study|interview|graphs?|coding|exam|neet|jee|syllabus") { return ["Make a study plan", "Quiz me", "Make flashcards"] }
+        if fragment != nil { return [] }
+        return included.count > 1 ? ["Compare options", "Plan next steps"] : ["Make a checklist", "Make a timeline", "Quiz me"]
+    }
+
     var canMake: Bool {
         !pointing && talk == .idle && account == .signedIn && !changing && !readingScreen && !included.isEmpty && included.count <= 12
             && included.filter { if case .shot = $0.kind { return true }; return false }.count <= 4
@@ -347,7 +370,7 @@ final class NotchModel: ObservableObject {
         preview = []
         for i in sources.indices { sources[i].reading = .waiting; sources[i].note = nil }
         phase = .working
-        stage = "Starting"
+        stage = "Opening in your browser"
         ideaTitle = nil
         appId = nil
         notice = nil
@@ -427,6 +450,15 @@ final class NotchModel: ObservableObject {
             appId = nil
             sources = []
             phase = .asking
+        case "handoff":
+            guard phase == .working, !restoring, account == .signedIn,
+                  let ticket = body["ticket"] as? String, UUID(uuidString: ticket) != nil else { return }
+            let url = Config.origin.appendingPathComponent("app/from-mac")
+                .appending(queryItems: [URLQueryItem(name: "ticket", value: ticket)])
+            closeForBrowser()
+            startOver()
+            sources = []
+            openURL(url)
         case "card":
             guard let id = body["appId"] as? String, id == appId, account == .signedIn else { return }
             do {
