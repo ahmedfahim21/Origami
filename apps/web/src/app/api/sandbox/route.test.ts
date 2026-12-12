@@ -51,3 +51,13 @@ describe("POST /api/sandbox", () => {
     expect(got.error).toContain("left-pad");
   });
 });
+
+it("keeps cached CSS isolated and coalesces identical renders", async () => {
+  const code = CODE.replace("bg-mint", "bg-strawberry");
+  const results = await Promise.all([POST(post({ code, data })), POST(post({ code, data }))]);
+  const [first, second] = await Promise.all(results.map(async res => res.json()));
+  expect(first).toEqual(second);
+  expect(first.css).toContain(".bg-strawberry");
+  expect(first.css).not.toContain(".bg-mint");
+  expect((await (await POST(post({ code: CODE, data }))).json()).css).not.toContain(".bg-strawberry");
+});
