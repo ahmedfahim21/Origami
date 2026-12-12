@@ -1,18 +1,19 @@
 "use client";
 
-import { Check, Circle, LoaderCircle, PanelsTopLeft, Pin } from "lucide-react";
+import { Check, Circle, ClipboardList, LoaderCircle, PanelsTopLeft, Pin, SquareArrowOutUpRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { json } from "@/lib/client/api";
-import { widgetCard, type WidgetRequest } from "@/lib/notch";
+import { widgetCard, type MacDestination, type WidgetRequest } from "@/lib/notch";
 import type { ApiApp } from "@/lib/rows";
 
 type Delivery = "idle" | "sending" | "waiting" | "opening" | "added";
-const action = {
-  idle: "Open floating card", sending: "Preparing widget…", waiting: "Waiting for Origami…",
-  opening: "Opening card…", added: "Floating card opened",
+const destinations = {
+  floating: { title: "Float card", icon: PanelsTopLeft, result: "Floating card opened." },
+  checklist: { title: "Copy for Widget", icon: ClipboardList, result: "Copied. Choose Import list on your Origami Checklist widget." },
+  review: { title: "Use on Mac", icon: SquareArrowOutUpRight, result: "Review opened in Origami. Choose Widget to preview your snapshot." },
 };
 
 export function DesktopWidget({ app, disabled }: { app: ApiApp; disabled: boolean }) {
@@ -39,7 +40,7 @@ function WidgetSetup({ id, name, data, close }: {
   const [custom, setCustom] = useState(false);
   const [text, setText] = useState<string | null>(null);
   const [state, setState] = useState<Delivery>("idle");
-  const [gallery, setGallery] = useState(false);
+  const [target, setTarget] = useState<MacDestination>("review");
   const [problem, setProblem] = useState("");
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -50,16 +51,17 @@ function WidgetSetup({ id, name, data, close }: {
   };
   const preview = (custom ? tasks?.length : items.length) ? widgetCard(request, data) : null;
   const kind = data.idea.kind === "plan" ? "Checklist" : data.idea.kind === "learn" ? "Study deck" : "Comparison";
+  const titleValid = !!title.trim();
   const busy = state !== "idle";
-  async function add(copy: boolean) {
-    setGallery(copy);
+  async function add(destination: MacDestination) {
+    setTarget(destination);
     const ctl = new AbortController();
     active.current = ctl;
     const { signal } = ctl;
     setState("sending");
     setProblem("");
     try {
-      const { ticket } = await json<{ ticket: string }>("transfer", { body: { kind: "widget", ...request, gallery: copy }, signal });
+      const { ticket } = await json<{ ticket: string }>("transfer", { body: { kind: "widget", ...request, destination }, signal });
       signal.throwIfAborted();
       window.location.assign("origami-widget://add/" + ticket);
       setState("waiting");
@@ -71,7 +73,7 @@ function WidgetSetup({ id, name, data, close }: {
         const { state } = await json<{ state: "opening" | "added" | "failed" | "waiting" }>("transfer", {
           body: { kind: "status", ticket }, signal,
         });
-        if (state === "failed") throw new Error(copy ? "List wasn’t copied. Confirm the request on your Mac to try again." : "Origami couldn’t save this card. Check the message on your Mac.");
+        if (state === "failed") throw new Error(destination === "checklist" ? "List wasn’t copied. Confirm the request on your Mac to try again." : "Origami couldn’t open this card. Check the message on your Mac.");
         setState(state);
         if (state === "added") return;
         delay = Math.min(delay * 1.35, 2500);
@@ -86,8 +88,8 @@ function WidgetSetup({ id, name, data, close }: {
 
   return <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl sm:max-w-3xl">
     <DialogHeader>
-      <DialogTitle className="text-xl font-normal tracking-tight">Keep on your Mac</DialogTitle>
-      <DialogDescription>Copy the selected names into an Origami Checklist widget, or open a separate floating window with all the details.</DialogDescription>
+      <DialogTitle className="text-xl font-normal tracking-tight">Use on your Mac</DialogTitle>
+      <DialogDescription>Choose Use on Mac to make a snapshot, save a PDF or spreadsheet, or schedule an item. Copy for Widget sends just the names to your checklist.</DialogDescription>
     </DialogHeader>
     <div className="grid min-w-0 gap-6 sm:grid-cols-2">
       <fieldset disabled={busy} className="min-w-0 space-y-3 text-sm">
@@ -142,24 +144,25 @@ function WidgetSetup({ id, name, data, close }: {
             {preview.kind === "learn" ? "Card 1 of " + preview.rows.length : preview.rows.length === 1 ? "1 item" : preview.rows.length + " items"}
           </p>}
         </div>
-        <span className="mt-4 text-center text-xs text-muted-foreground">Floating card preview</span>
+        <span className="mt-4 text-center text-xs text-muted-foreground">Selected items</span>
       </div>
     </div>
     <div role="status" className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
       {problem && <p className="flex-1 basis-56 text-sm text-destructive">{problem}</p>}
       {state === "waiting" && <p className="flex-1 basis-56 text-sm text-muted-foreground">Choose Open Origami if asked. Use the same account on your Mac.</p>}
-      {gallery && state === "opening" && <p className="flex-1 basis-56 text-sm">Confirm Copy for Widget in Origami on your Mac.</p>}
+      {target === "checklist" && state === "opening" && <p className="flex-1 basis-56 text-sm">Confirm Copy for Widget in Origami on your Mac.</p>}
       {state === "added" ? <>
-        <span className="flex items-center gap-2 text-sm"><Check className="size-4 shrink-0" /> {gallery ? "Copied. Right-click the desktop → Edit Widgets → Origami Checklist. Click Import list on the widget." : action.added}</span>
+        <span className="flex items-center gap-2 text-sm"><Check className="size-4 shrink-0" /> {destinations[target].result}</span>
         <Button onClick={close}>Done</Button>
-      </> : <>
-        <Button variant="outline" disabled={busy || !preview || !title.trim() || !!invalid} onClick={() => add(false)}>
-          {busy && !gallery ? <LoaderCircle className="motion-safe:animate-spin" /> : <PanelsTopLeft />} {gallery ? action.idle : action[state]}
-        </Button>
-        <Button disabled={busy || !preview || !title.trim() || !!invalid} onClick={() => add(true)}>
-          {busy && gallery && <LoaderCircle className="motion-safe:animate-spin" />} {busy && gallery ? "Connecting to Origami…" : "Copy for Widget"}
-        </Button>
-      </>}
+      </> : (["floating", "checklist", "review"] as const).map(key => {
+        const { icon: Icon, title } = destinations[key];
+        const sending = busy && target === key;
+        return <Button key={key} variant={key === "review" ? "default" : "outline"}
+          disabled={busy || !preview || !titleValid || !!invalid} onClick={() => add(key)}>
+          {sending ? <LoaderCircle className="motion-safe:animate-spin" /> : <Icon />}
+          {sending ? "Connecting…" : title}
+        </Button>;
+      })}
     </div>
   </DialogContent>;
 }

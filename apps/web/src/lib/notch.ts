@@ -134,7 +134,8 @@ export function desktopCard(title: string, data: AppData) {
   };
 }
 
-export type WidgetRequest = { gallery?: boolean; appId: string; title: string } & (
+export type MacDestination = "review" | "checklist" | "floating";
+export type WidgetRequest = { destination?: MacDestination; gallery?: boolean; appId: string; title: string } & (
   | { items: string[]; tasks?: never }
   | { tasks: string[]; items?: never }
 );
@@ -150,7 +151,7 @@ export function widgetCard(request: WidgetRequest, data: AppData) {
 }
 
 export type MacMessage =
-  | { type: "widget"; gallery?: boolean; ticket: string; card: ReturnType<typeof desktopCard> }
+  | { type: "widget"; destination: MacDestination; ticket: string; card: ReturnType<typeof desktopCard> }
   | { type: "widgetFailed"; ticket: string; message: string }
   | { type: "handoff"; ticket: string }
   | { type: "card"; appId: string; card: ReturnType<typeof desktopCard> }

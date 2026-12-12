@@ -3,6 +3,7 @@ import SwiftUI
 struct WidgetComposer: View {
     @Binding var draft: WidgetDraft
     let add: (WidgetDraft) -> Void
+    let review: (DesktopCard) -> Void
     let cancel: () -> Void
     @FocusState private var editing: Bool
     @State private var exportNotice: String?
@@ -41,8 +42,11 @@ struct WidgetComposer: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Cancel", action: cancel).buttonStyle(.borderless)
-                    Button("Open floating card") { add(draft) }
+                    Button("Open floating card") { add(draft) }.disabled(draft.loading)
+                    Button("Use in apps…") { review(card) }
+                        .help("Review, share or create a desktop snapshot")
                         .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command)
+                        .disabled(draft.loading)
                 case .failure(let error):
                     if !draft.loading {
                         Text(draft.text.isEmpty ? "Type or paste your items" : error.localizedDescription)

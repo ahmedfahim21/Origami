@@ -42,7 +42,7 @@ describe("private Mac transfers", () => {
     expect((await post(take)).status).toBe(404);
   });
 
-  it.each([build, widget, { ...widget, gallery: true }])("only the owner can redeem a $kind once for its intended purpose", async (data) => {
+  it.each([build, widget, { ...widget, gallery: true }, ...["review", "checklist", "floating"].map(destination => ({ ...widget, destination }))])("only the owner can redeem a $kind once for its intended purpose", async (data) => {
     const created = await post({ ...data, ignored: "never passed along" });
     expect(created).toEqual({ status: 201, body: { ticket: expect.any(String) } });
     const take = { ...created.body, kind: "take", purpose: data.kind };
@@ -80,6 +80,8 @@ describe("private Mac transfers", () => {
     expect((await post(build, "")).status).toBe(401);
     expect((await post({ ...build, toRead: [] })).status).toBe(400);
     expect((await post({ ...widget, items: [] })).status).toBe(400);
+    expect((await post({ ...widget, destination: "unknown" })).status).toBe(400);
+    expect((await post({ ...widget, destination: "review", gallery: true })).status).toBe(400);
     const created = await post(build);
     const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 301000);
     try {

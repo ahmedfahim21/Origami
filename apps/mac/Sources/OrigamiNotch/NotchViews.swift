@@ -115,10 +115,14 @@ struct NotchRoot: View {
                 }
                 if expanded && model.appId != nil {
                     if let card = model.card {
-                        HeaderButton(symbol: "macwindow.on.rectangle", label: sideWidth >= 265 ? "Float" : nil) {
-                            _ = model.showCard(card)
-                        }.help("Add a card to your desktop").accessibilityLabel("Open floating card")
-                        .disabled(model.changing)
+                        Menu {
+                            Button("Use in apps and widgets…") { _ = model.reviewCard(card, true) }
+                            Button("Open floating card") { _ = model.showCard(card) }
+                        } label: {
+                            Label("Use", systemImage: "square.and.arrow.down")
+                        }
+                        .menuStyle(.borderlessButton).fixedSize()
+                        .help("Use in apps and widgets").disabled(model.changing)
                     }
                     HeaderButton(symbol: "plus.rectangle.on.rectangle", label: nil, action: actions.addFromScreen)
                         .accessibilityLabel("Add from screen").help("Add from screen")
@@ -181,7 +185,7 @@ struct NotchRoot: View {
 
     @ViewBuilder private var content: some View {
         if let draft = Binding($model.widgetDraft) {
-            WidgetComposer(draft: draft, add: model.addWidget, cancel: { model.cancelWidget(); model.widgetDraft = nil })
+            WidgetComposer(draft: draft, add: model.addWidget, review: { _ = model.reviewCard($0, false) }, cancel: { model.cancelWidget(); model.widgetDraft = nil })
         } else if let search = model.point {
             PointView(model: model, search: search, actions: actions)
         } else {
