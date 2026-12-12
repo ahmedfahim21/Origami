@@ -5,14 +5,15 @@ import type { z } from "zod";
 import type { claudeJson, ClaudeJsonRequest } from "../claude/client";
 import type { ChatRequest } from "../sarvam/client";
 import { MODELS } from "../sarvam/models";
-import type { Idea, TabDoc } from "../types";
-import { addTab, buildAppData, type FoundItem, nextTabId, refreshTab } from "./appData";
+import type { AppData, Idea, TabDoc } from "../types";
+import { addTab, buildAppData, type FoundItem, nextTabId, refreshTab, withPictures } from "./appData";
 import { composeApp, type ComposeEvent, type Deps, extractItems, refineApp, stripFences, suggestIdeas } from "./pipeline";
 import { parseIdeas, toKey } from "./schemas";
 
 const idea: Idea = {
   kind: "decide", title: "Which laptop", pitch: "Pick one", item: "laptop",
   fields: [{ key: "price", label: "Price", kind: "number", unit: "₹", better: "lower" }],
+  suggestions: ["Rank by price"],
 };
 const tab = (id: string, price: string): TabDoc => ({ id, url: `https://${id}.test/`, title: `Tab ${id}`, blocks: [{ id: `${id}.1`, text: `Price ${price}` }] });
 const tabs = [tab("t1", "₹99,900"), tab("t2", "₹84,990")];
@@ -242,4 +243,33 @@ describe("addTab", () => {
     expect(() => addTab(data, { ...tab3, url: data.tabs[0]!.url }, [])).toThrow("already in the app");
   });
   it("gives the next tab id", () => expect(nextTabId(data)).toBe("t3"));
+});
+
+describe("withPictures", () => {
+  const withItems = (items: { tabId: string; name: string; image?: string | null }[]): AppData => ({
+    idea: { kind: "plan", title: "T", pitch: "P", item: "place", fields: [] },
+    tabs: [{ id: "t1", url: "https://a.test/", title: "A" }, { id: "t2", url: "https://b.test/", title: "B" }],
+    items: items.map((i, n) => ({ id: `i${n + 1}`, facts: {}, ...i })),
+  });
+  const pages = [
+    { id: "t1", images: [{ src: "https://a.test/share.jpg", alt: "Guide" }, { src: "https://a.test/castle.jpg", alt: "Osaka Castle Park at dusk" }] },
+    { id: "t2", images: [{ src: "https://b.test/share.jpg", alt: "Kema" }] },
+  ];
+  it("gives each item the picture its own page names it in, or its page's share image when the page is only about it", () => {
+    const before = withItems([{ tabId: "t1", name: "Osaka Castle Park" }, { tabId: "t1", name: "Expo Park" }, { tabId: "t2", name: "Kema Sakuranomiya" }]);
+    const out = withPictures(before, pages);
+    expect(out.items.map((i) => i.image)).toEqual(["https://a.test/castle.jpg", null, "https://b.test/share.jpg"]);
+    expect(out.items.map(({ image: _, ...rest }) => rest)).toEqual(before.items);
+    expect({ ...out, items: before.items }).toEqual(before);
+  });
+  it("keeps a picture an item already has, and never borrows one from another page", () => {
+    const out = withPictures(withItems([{ tabId: "t1", name: "Kema", image: "https://x.test/k.jpg" }, { tabId: "t2", name: "Osaka Castle Park" }]), pages);
+    expect(out.items.map((i) => i.image)).toEqual(["https://x.test/k.jpg", "https://b.test/share.jpg"]);
+  });
+  it("leaves items from pages it wasn't given untouched", () => {
+    const before = withItems([{ tabId: "t1", name: "Osaka Castle Park" }, { tabId: "t2", name: "Kema" }]);
+    const out = withPictures(before, [pages[1]!]);
+    expect(out.items[0]).toBe(before.items[0]);
+    expect(out.items[1]!.image).toBe("https://b.test/share.jpg");
+  });
 });

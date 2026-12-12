@@ -11,6 +11,7 @@ import { addsKey, saveApp, type SavedApp, takeAdds } from "./store";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+/** For apps made before ideas came with their own suggestions. */
 const SUGGESTIONS = {
   decide: ["Add a side-by-side table", "Explain the trade-offs", "Rank for someone on a budget"],
   plan: ["Add a packing checklist", "Make it shorter", "Add a budget"],
@@ -252,7 +253,7 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
               />
             </div>
             <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1">
-              {SUGGESTIONS[built.data.idea.kind].map((s) => (
+              {(built.data.idea.suggestions?.length ? built.data.idea.suggestions : SUGGESTIONS[built.data.idea.kind]).map((s) => (
                 <Button key={s} size="xs" variant="secondary" className="shrink-0 rounded-full font-normal" disabled={busy} onClick={() => void change(s, s.toLowerCase())}>
                   {s}
                 </Button>

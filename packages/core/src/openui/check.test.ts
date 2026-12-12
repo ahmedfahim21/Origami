@@ -60,4 +60,51 @@ describe("checkApp", () => {
     expect(checkApp(lines, { ...data, idea: { ...data.idea, kind: "learn" } }).join()).toContain("only for choosing between things");
   });
   it("lets small numbers through", () => expect(check('root = App("x", [a])', 'a = Take("The top 2 of 3.", [])')).toEqual([]));
+
+  it("passes the new parts when the facts can fill them", () => {
+    const pictured: AppData = { ...data, items: data.items.map((i) => (i.id === "i3" ? i : { ...i, image: `https://a.test/${i.id}.jpg` })) };
+    expect(
+      checkApp(
+        [
+          'root = App("Pick", [g, chart, stats, pc, tabs])',
+          'g = Gallery("Look", ["price"], [x1, x2])',
+          'x1 = Tile("i1", "Thin and light.")',
+          'x2 = Tile("i2", "")',
+          'chart = BarChart("Price", ["i1", "i2"], "price")',
+          'stats = Stats("i1", ["price", "colour"])',
+          'pc = ProsCons("i2", ["Cheaper at {i2.price}"], ["Heavy"])',
+          "tabs = Tabs([a, b])",
+          'a = Tab("Air", [l])',
+          'l = List("Colours", "i1", "colour", false)',
+          'b = Tab("Zen", [m])',
+          'm = Map("Shops", ["i1", "i2"], "Mumbai, India")',
+        ].join("\n"),
+        pictured,
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuses new parts the facts can't fill", () => {
+    expect(
+      check(
+        'root = App("Pick", [g, chart, l, pc, tabs])',
+        'g = Gallery("Look", ["price"], [x1, x2])',
+        'x1 = Tile("i1", "")',
+        'x2 = Tile("i2", "")',
+        'chart = BarChart("Colour", ["i1", "i2"], "colour")',
+        'l = List("Colours", "i2", "colour", false)',
+        'pc = ProsCons("i1", ["Lasts 31 hours"], [])',
+        "tabs = Tabs([a])",
+        'a = Tab("Only", [t])',
+        't = Take("Fine.", ["i1"])',
+      ),
+    ).toEqual([
+      "g (Gallery): most of these items have no picture. Use a CompareTable or Tips instead.",
+      'chart (BarChart): "colour" needs numbers for 2 or more of these items. Remove the chart.',
+      'l (List): i2 has no "colour". Remove the list.',
+      "pc (ProsCons): the number 31 is not in the facts. Use a {item.field} token or leave it out.",
+      "tabs (Tabs): tabs need 2 or more Tab.",
+    ]);
+  });
 });
+

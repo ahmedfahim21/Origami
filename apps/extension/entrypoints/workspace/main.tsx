@@ -1,4 +1,5 @@
 import "../../lib/app.css";
+import "../../lib/maps";
 
 import { type Idea, siteOf, type TabDoc } from "@burned/core";
 import {

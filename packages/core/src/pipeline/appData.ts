@@ -1,4 +1,4 @@
-import type { AppData, Fact, Idea, Item, TabRef } from "../types";
+import type { AppData, Fact, Idea, Item, TabDoc, TabRef } from "../types";
 
 /** An item before it has an id: ids are given once every tab is in. */
 export type FoundItem = Omit<Item, "id">;
@@ -113,4 +113,34 @@ export function addTab(data: AppData, tab: TabRef, found: FoundItem[]): { data: 
     return { ...item, tabId: tab.id, id: `i${next++}`, name: clashes ? `${item.name} (${siteOf(tab.url)})` : item.name };
   });
   return { data: { ...data, tabs: [...data.tabs, ref], items: [...data.items, ...items] }, added: items.map((i) => i.id) };
+}
+
+const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+
+/**
+ * A picture for each item, from its own page: one whose alt text names it, or,
+ * when the page is about that item alone, the page's share image. Never a guess
+ * across pages.
+ */
+export function withPictures(data: AppData, docs: Pick<TabDoc, "id" | "images">[]): AppData {
+  const images = new Map(docs.map((d) => [d.id, d.images ?? []]));
+  const perTab = new Map<string, number>();
+  for (const item of data.items) perTab.set(item.tabId, (perTab.get(item.tabId) ?? 0) + 1);
+  return {
+    ...data,
+    items: data.items.map((item) => {
+      // Only items from the pages given; the rest are left exactly as they are.
+      if (item.image || !images.has(item.tabId)) return item;
+      const pics = images.get(item.tabId)!;
+      const name = words(item.name.replace(/\s*\([^)]*\)$/, ""));
+      const named = name.length
+        ? pics.find((p) => {
+            const alt = new Set(words(p.alt));
+            return name.filter((w) => alt.has(w)).length / name.length >= 0.6;
+          })
+        : undefined;
+      const image = named?.src ?? (perTab.get(item.tabId) === 1 ? pics[0]?.src : undefined) ?? null;
+      return { ...item, image };
+    }),
+  };
 }

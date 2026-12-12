@@ -16,6 +16,7 @@ const ideaSchema = z.object({
   pitch: z.string(),
   item: z.string(),
   fields: z.array(fieldSchema),
+  suggestions: z.array(z.string()),
 });
 
 export const ideasSchema = z.object({ ideas: z.array(ideaSchema) });
@@ -45,7 +46,7 @@ export function parseIdeas(value: unknown): Idea[] {
         const key = toKey(f.key);
         if (!fields.has(key)) fields.set(key, { ...f, key, better: f.kind === "number" ? f.better : null, unit: f.kind === "number" ? f.unit : null });
       }
-      return { ...idea, fields: [...fields.values()].slice(0, 8) };
+      return { ...idea, fields: [...fields.values()].slice(0, 8), suggestions: idea.suggestions.map((x) => x.trim()).filter(Boolean).slice(0, 4) };
     })
     .filter((idea) => idea.fields.length > 0)
     .slice(0, 3);

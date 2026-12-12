@@ -22,6 +22,10 @@ const PROSE: Record<string, string[]> = {
   Moment: ["when", "what"],
   Card: ["front", "back"],
   Mcq: ["question", "explanation"],
+  Tile: ["note"],
+  Tip: ["title", "text"],
+  ProsCons: ["pros", "cons"],
+  Tab: ["label"],
 };
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -70,14 +74,14 @@ export function checkApp(program: string, data: AppData): string[] {
     if ("item" in p) needItem(where, p.item);
 
     for (const key of PROSE[node.typeName] ?? []) {
-      const text = p[key];
-      if (typeof text !== "string") continue;
+      for (const text of typeof p[key] === "string" ? [p[key]] : strings(p[key])) {
       for (const [, id, field] of text.matchAll(TOKEN)) {
         if (field === undefined) needItem(where, id);
         else if (!items.get(id!)?.facts[field]) problems.push(`${where}: {${id}.${field}} is not a known value.`);
       }
       for (const n of numbersIn(text.replace(TOKEN, " "))) {
         if (!supported(n, known)) problems.push(`${where}: the number ${n} is not in the facts. Use a {item.field} token or leave it out.`);
+      }
       }
     }
 
@@ -98,8 +102,38 @@ export function checkApp(program: string, data: AppData): string[] {
         break;
       }
       case "CompareTable":
+      case "Stats":
         for (const key of strings(p.fields)) needField(where, key);
+        if (node.typeName === "Stats") needItem(where, p.item);
         break;
+      case "Gallery": {
+        for (const key of strings(p.fields)) needField(where, key);
+        const tiles = (Array.isArray(p.tiles) ? p.tiles : []).filter(isElementNode);
+        const pictured = tiles.filter((t) => items.get(String(t.props.item))?.image).length;
+        if (tiles.length < 2) problems.push(`${where}: a gallery needs 2 or more tiles.`);
+        else if (pictured * 2 < tiles.length) problems.push(`${where}: most of these items have no picture. Use a CompareTable or Tips instead.`);
+        break;
+      }
+      case "Map":
+        if (strings(p.items).length === 0) problems.push(`${where}: a map needs places.`);
+        break;
+      case "BarChart": {
+        const field = needField(where, p.field);
+        if (field && (field.kind !== "number" || strings(p.items).filter((id) => items.get(id)?.facts[field.key]?.num != null).length < 2)) {
+          problems.push(`${where}: "${field.key}" needs numbers for 2 or more of these items. Remove the chart.`);
+        }
+        break;
+      }
+      case "List": {
+        const field = needField(where, p.field);
+        if (field && !items.get(String(p.item))?.facts[field.key]) problems.push(`${where}: ${String(p.item)} has no "${field.key}". Remove the list.`);
+        break;
+      }
+      case "Tabs": {
+        const tabs = (Array.isArray(p.tabs) ? p.tabs : []).filter(isElementNode);
+        if (tabs.length < 2) problems.push(`${where}: tabs need 2 or more Tab.`);
+        break;
+      }
       case "BudgetLine": {
         const field = needField(where, p.field);
         if (field && !isMoney(field)) problems.push(`${where}: "${field.key}" isn't a price. Remove this line.`);

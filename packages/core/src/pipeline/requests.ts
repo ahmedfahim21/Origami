@@ -12,6 +12,7 @@ const tabDoc = z.object({
   url,
   title: text(500),
   blocks: z.array(z.object({ id: text(20), text: text(5000) })).max(4000),
+  images: z.array(z.object({ src: url, alt: text(300) })).max(40).optional(),
 }) satisfies z.ZodType<TabDoc>;
 
 const idea = z.object({
@@ -31,6 +32,7 @@ const idea = z.object({
     )
     .min(1)
     .max(8),
+  suggestions: z.array(text(80)).max(5).optional(),
 }) satisfies z.ZodType<Idea>;
 
 const fact = z.object({
@@ -47,6 +49,7 @@ const item = z.object({
   tabId: text(10),
   name: text(300),
   facts: z.record(z.string(), fact),
+  image: url.nullable().optional(),
 }) satisfies z.ZodType<Item>;
 
 const appData = z.object({

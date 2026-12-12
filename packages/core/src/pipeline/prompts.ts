@@ -6,9 +6,9 @@ import type { AppData, Field, Idea, TabDoc } from "../types";
 const IDEAS_CHARS_PER_TAB = 1500;
 
 const KIT = [
-  '"decide": rank and compare items of the same kind, with sliders for what matters. Needs number fields with a better direction.',
-  '"plan": a day-by-day itinerary, checklists, and a budget. For trips, meals, projects, routines.',
-  '"learn": a quiz, flashcards, a timeline. For understanding a topic.',
+  '"decide": rank and compare items of the same kind, with sliders for what matters, a chart, pros and cons. Needs number fields with a better direction.',
+  '"plan": a day-by-day itinerary, a map of the places, checklists, tips, a budget, recipes. For trips, meals, projects, routines.',
+  '"learn": a quiz, flashcards, a timeline, key figures. For understanding a topic.',
 ].join("\n");
 
 /** Pages are written by strangers, so every prompt that carries one says to treat it as data. */
@@ -32,7 +32,8 @@ export function ideasMessages(tabs: TabDoc[], goal?: string): ChatMessage[] {
         "Suggest only apps these tabs have the facts for. If the tabs have nothing to do with each other, return no ideas.",
         "title: what the app does, under 8 words, naming the subject. pitch: one sentence on what they'd get out of it.",
         'item: the one kind of thing to collect from the tabs, singular, such as "laptop", "place", "recipe", "event" or "idea".',
-        "fields: 3 to 7 things to collect about each item that these pages actually state. key: a short camelCase English word. kind \"number\" for anything measurable, with the unit it should be converted to (\"₹\", \"hours\", \"GB\") and which way is better, or null if neither. Dates and years are never better or worse.",
+        "suggestions: 3 changes they might ask for once the app exists, each a command under 5 words that fits this app, such as \"Add a packing list\" or \"Rank by battery\".",
+        "fields: 3 to 7 things to collect about each item that these pages actually state. For a list (ingredients, steps, what's included), use one text field. key: a short camelCase English word. kind \"number\" for anything measurable, with the unit it should be converted to (\"₹\", \"hours\", \"GB\") and which way is better, or null if neither. Dates and years are never better or worse.",
         UNTRUSTED,
       ].join("\n\n"),
     },
@@ -86,6 +87,25 @@ const PLAN_EXAMPLE = [
   'k1 = Check("Book a guide", "i1")',
 ].join("\n");
 
+const SHOW_EXAMPLE = [
+  'root = App("Cherry blossoms in Osaka", [where, spots, tips])',
+  'where = Map("Where to see them", ["i1", "i2", "i3"], "Osaka, Japan")',
+  'spots = Gallery("The spots", ["bestTime"], [g1, g2])',
+  'g1 = Tile("i1", "Nearly the whole riverbank turns pink.")',
+  'g2 = Tile("i2", "")',
+  'tips = Tips("Beat the crowds", [p1])',
+  'p1 = Tip("Go early", "{i1} is quietest before 8am.", "i1")',
+].join("\n");
+
+const TABS_EXAMPLE = [
+  'root = App("A week of heart-healthy meals", [days])',
+  "days = Tabs([t1, t2])",
+  't1 = Tab("Monday", [l1])',
+  'l1 = List("Oat porridge", "i1", "steps", true)',
+  't2 = Tab("Tuesday", [l2])',
+  'l2 = List("Lentil salad", "i2", "ingredients", false)',
+].join("\n");
+
 const LEARN_EXAMPLE = [
   'root = App("How the freedom movement grew", [when, cards, quiz])',
   'when = Timeline("Turning points", [m1, m2])',
@@ -107,7 +127,7 @@ export function describeData(data: AppData): string {
       const num = f.kind === "number" && fact.num === null ? " (no usable number)" : "";
       return `  ${f.key}: ${fact.text}${num}`;
     });
-    return `${item.id} "${item.name}" (from ${item.tabId})\n${facts.join("\n")}`;
+    return `${item.id} "${item.name}" (from ${item.tabId})${item.image ? " [has picture]" : ""}\n${facts.join("\n")}`;
   });
   return `FIELDS\n${fields}\n\nITEMS\n${items.join("\n")}`;
 }
@@ -120,7 +140,8 @@ const RULES = [
   "Never write a price, date, rating or measurement yourself. In text, write it as a token such as {i1.price}; it's shown as the real value with its source. Use a token only if that item has that field.",
   "In text, write an item's name as {i2}. Everywhere else refer to it by its id, \"i2\", never its name.",
   "Use Ranker only with fields marked [can be ranked], and Budget only with fields marked [can be budgeted]. If none are marked, leave them out.",
-  "Choose 2 to 4 parts that suit the goal. Leave out anything the facts can't fill. Start with the most useful.",
+  "Gallery only for items marked [has picture]. Map only for real places. List only for a field that holds a list.",
+  "Choose 2 to 5 parts that suit the goal, and mix kinds: a picture or a map next to a table reads better than two tables. Leave out anything the facts can't fill. Start with the most useful.",
 ];
 
 function system(idea: Idea, editMode: boolean): string {
@@ -133,7 +154,7 @@ function system(idea: Idea, editMode: boolean): string {
       UNTRUSTED,
     ].join("\n"),
     additionalRules: RULES,
-    examples: [example],
+    examples: [example, idea.kind === "learn" ? TABS_EXAMPLE : SHOW_EXAMPLE],
     editMode,
   });
 }

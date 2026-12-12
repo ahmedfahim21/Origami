@@ -1,4 +1,4 @@
-import { addTab, type AppData, buildAppData, type FoundItem, type Idea, nextTabId, refreshTab, siteOf, type TabDoc } from "@burned/core";
+import { addTab, type AppData, buildAppData, withPictures, type FoundItem, type Idea, nextTabId, refreshTab, siteOf, type TabDoc } from "@burned/core";
 import { browser } from "wxt/browser";
 
 import { compose, extract, refine } from "./api";
@@ -44,7 +44,7 @@ export async function buildApp(idea: Idea, docs: TabDoc[], onProgress: (p: Build
       }
     }),
   );
-  data = buildAppData(idea, docs, found.flat());
+  data = withPictures(buildAppData(idea, docs, found.flat()), docs);
   if (data.items.length === 0) {
     const reasons = new Set(Object.values(tabs).map((t) => t.note));
     throw new Error(`Nothing to build with. ${[...reasons].join(". ")}.`.replace(/\.\.$/, "."));
@@ -128,7 +128,8 @@ export async function addPage(data: AppData, page: { tabId: number; url: string 
   const found = await extract(doc, data.idea);
   const site = siteOf(page.url);
   if (found.length === 0) throw new Error(`No ${data.idea.item} found on ${site}.`);
-  const { data: next, added } = addTab(data, doc, found);
+  const { data: grown, added } = addTab(data, doc, found);
+  const next = withPictures(grown, [doc]);
   const plural = added.length === 1 ? `${data.idea.item} ${added[0]}` : `${data.idea.item}s ${added.join(", ")}`;
   return { data: next, added, request: `Add the new ${plural} from ${site} everywhere the other ${data.idea.item}s appear.` };
 }

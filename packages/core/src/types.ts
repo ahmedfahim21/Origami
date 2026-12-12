@@ -12,6 +12,13 @@ export interface TabDoc {
   url: string;
   title: string;
   blocks: Block[];
+  /** Pictures on the page that say what they show, the page's share image first. */
+  images?: PageImage[];
+}
+
+export interface PageImage {
+  src: string;
+  alt: string;
 }
 
 export type TabRef = Pick<TabDoc, "id" | "url" | "title">;
@@ -37,6 +44,8 @@ export interface Idea {
   /** What one item is, e.g. "laptop". */
   item: string;
   fields: Field[];
+  /** A few changes the user might want to make to it, as short commands. */
+  suggestions?: string[];
 }
 
 /** One value about one item, as the page words it. */
@@ -59,6 +68,8 @@ export interface Item {
   name: string;
   /** By field key. A missing key means the page doesn't say. */
   facts: Record<string, Fact>;
+  /** A picture of it from its own page, if there is one. */
+  image?: string | null;
 }
 
 /** Everything a generated app may refer to. */

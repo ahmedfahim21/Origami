@@ -1,11 +1,21 @@
 import { EXTENSION_PUBLIC_KEY } from "@burned/core/extension";
+import { join } from "node:path";
+
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "wxt";
+
+// Maps run MapLibre's worker, which must ship inside the extension (no remotely hosted code).
+const mapWorker = join(import.meta.dirname, "../../packages/core/node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs");
 
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   imports: false,
   vite: () => ({ plugins: [tailwindcss()] }),
+  hooks: {
+    "build:publicAssets": (_, assets) => {
+      assets.push({ absoluteSrc: mapWorker, relativeDest: "maplibre-gl-worker.mjs" });
+    },
+  },
   manifest: {
     name: "Burned",
     description: "Say what you want to do. Burned finds the pages and makes them into an app.",

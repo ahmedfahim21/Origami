@@ -1,7 +1,7 @@
 import { parseHTML } from "linkedom";
 import { describe, expect, it, vi } from "vitest";
 
-import { readBlocks, readPage, readPreview } from "./blocks";
+import { readBlocks, readImages, readPage, readPreview } from "./blocks";
 
 const page = (body: string, head = "") => parseHTML(`<!doctype html><html><head><title> A  page </title>${head}</head><body>${body}</body></html>`).document as unknown as Document;
 const texts = (body: string, head = "") => readBlocks(page(body, head), "t1").map((b) => b.text);
@@ -47,6 +47,7 @@ describe("readPage", () => {
       url: "https://a.test/",
       title: "A page",
       blocks: [{ id: "t1.1", text: "Hi" }],
+      images: [],
     }));
 });
 
@@ -58,5 +59,23 @@ describe("readPreview", () => {
   it("gives nothing when there's nothing, and refuses odd image schemes", () => {
     const { document } = parseHTML(`<html><head><meta property="og:image" content="javascript:alert(1)"></head><body></body></html>`);
     expect(readPreview(document as unknown as Document)).toEqual({ image: null, description: null });
+  });
+});
+
+describe("readImages", () => {
+  it("keeps the share image first, then photos with alt text, and skips icons, blanks and repeats", () => {
+    const { document } = parseHTML(`<html><head><title>Spots</title><base href="https://a.test/g/"><meta property="og:image" content="/share.jpg"></head><body>
+      <img src="castle.jpg" alt="Osaka Castle Park in bloom" width="800">
+      <img src="castle.jpg" alt="Osaka Castle Park again" width="800">
+      <img src="icon.png" alt="Search icon" width="24">
+      <img src="nolabel.jpg" alt="" width="800">
+      <img data-src="https://cdn.test/kema.jpg" alt=" Kema   Sakuranomiya " width="600">
+      <img src="javascript:alert(1)" alt="evil picture" width="600">
+    </body></html>`);
+    expect(readImages(document as unknown as Document)).toEqual([
+      { src: "https://a.test/share.jpg", alt: "Spots" },
+      { src: "https://a.test/g/castle.jpg", alt: "Osaka Castle Park in bloom" },
+      { src: "https://cdn.test/kema.jpg", alt: "Kema Sakuranomiya" },
+    ]);
   });
 });

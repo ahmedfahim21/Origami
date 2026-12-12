@@ -124,10 +124,10 @@ export function RichText({ text }: { text: unknown }): ReactNode {
 /** The frame every part of an app sits in. */
 export function Part({ title, aside, children, className, ...rest }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string } & Omit<React.HTMLAttributes<HTMLElement>, "title">) {
   return (
-    <section className={cn("rounded-xl border bg-card p-5 text-card-foreground shadow-xs", className)} {...rest}>
+    <section className={cn("rounded-2xl p-5 text-card-foreground surface sm:p-6", className)} {...rest}>
       {(title || aside) && (
-        <header className="mb-4 flex items-baseline justify-between gap-3">
-          {title && <h3 className="text-base tracking-tight">{title}</h3>}
+        <header className="mb-5 flex min-h-7 items-center justify-between gap-3">
+          {title && <h3 className="text-[1.05rem] tracking-[-0.01em]">{title}</h3>}
           {aside && <span className="text-sm text-muted-foreground">{aside}</span>}
         </header>
       )}

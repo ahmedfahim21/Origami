@@ -1,4 +1,5 @@
 import "../../lib/app.css";
+import "../../lib/maps";
 
 import { siteOf } from "@burned/core";
 import { type Source, TooltipProvider } from "@burned/core/ui";

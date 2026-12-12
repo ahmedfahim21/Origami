@@ -1,4 +1,4 @@
-import type { Block, TabDoc } from "../types";
+import type { Block, PageImage, TabDoc } from "../types";
 
 /**
  * Turn a page into numbered blocks of text, so the model can say which block a
@@ -157,8 +157,41 @@ export function readBlocks(doc: Document, tabId: string, { maxChars = 48_000, is
   return blocks;
 }
 
+const MAX_IMAGES = 40;
+/** Smaller than this is an icon or a thumbnail strip, not a picture of the thing. */
+const MIN_PICTURE_PX = 160;
+
+function httpUrl(raw: string | null | undefined, base: string | undefined): string | null {
+  if (!raw || !URL.canParse(raw.trim(), base)) return null;
+  const url = new URL(raw.trim(), base);
+  return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+}
+
+/** Pictures that say what they show: the share image, then images with alt text big enough to be photos. */
+export function readImages(doc: Document, isHidden: (el: Element) => boolean = () => false): PageImage[] {
+  const base = URL.canParse(doc.baseURI) ? doc.baseURI : undefined;
+  const out: PageImage[] = [];
+  const seen = new Set<string>();
+  const add = (src: string | null, alt: string) => {
+    if (!src || seen.has(src) || out.length >= MAX_IMAGES) return;
+    seen.add(src);
+    out.push({ src, alt: clean(alt).slice(0, 300) });
+  };
+  const share = readPreview(doc).image;
+  add(share, clean(doc.title));
+  for (const img of doc.querySelectorAll("img")) {
+    const alt = img.getAttribute("alt") ?? "";
+    if (clean(alt).length < 3 || isHidden(img)) continue;
+    const el = img as HTMLImageElement;
+    const width = el.naturalWidth || Number(img.getAttribute("width")) || 0;
+    if (width < MIN_PICTURE_PX) continue;
+    add(httpUrl(el.currentSrc || img.getAttribute("src") || img.getAttribute("data-src"), base), alt);
+  }
+  return out;
+}
+
 export function readPage(doc: Document, tab: { id: string; url: string }, options?: ReadOptions): TabDoc {
-  return { ...tab, title: clean(doc.title) || tab.url, blocks: readBlocks(doc, tab.id, options) };
+  return { ...tab, title: clean(doc.title) || tab.url, blocks: readBlocks(doc, tab.id, options), images: readImages(doc, options?.isHidden) };
 }
 
 /** What a link card shows for a page: its share image and summary, from its own meta tags. */
@@ -175,14 +208,8 @@ export function readPreview(doc: Document): Preview {
     }
     return null;
   };
-  const raw = meta("og:image", "twitter:image", "og:image:url");
-  let image: string | null = null;
   // A page's own tag may be junk; a card without a picture is fine.
-  const base = URL.canParse(doc.baseURI) ? doc.baseURI : undefined;
-  if (raw && URL.canParse(raw, base)) {
-    const url = new URL(raw, base);
-    if (url.protocol === "https:" || url.protocol === "http:") image = url.href;
-  }
+  const image = httpUrl(meta("og:image", "twitter:image", "og:image:url"), URL.canParse(doc.baseURI) ? doc.baseURI : undefined);
   const description = meta("og:description", "description", "twitter:description");
   return { image, description: description ? clean(description).slice(0, 300) : null };
 }

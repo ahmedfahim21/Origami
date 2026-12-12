@@ -133,7 +133,71 @@ export const TimelineSpec = defineComponent({
   component: null,
 });
 
-const Part = z.union([
+export const TileSpec = defineComponent({
+  name: "Tile",
+  description: "One card in a Gallery: the item, and one short sentence about it or \"\".",
+  props: z.object({ item: itemId, note: z.string() }),
+  component: null,
+});
+
+export const GallerySpec = defineComponent({
+  name: "Gallery",
+  description: "Picture cards, one per item, each with its picture from the page, its name, the given fields and a note. Best for places, products, dishes. Only for items marked [has picture].",
+  props: z.object({ title: z.string(), fields: z.array(z.string()), tiles: z.array(TileSpec.ref) }),
+  component: null,
+});
+
+export const MapSpec = defineComponent({
+  name: "Map",
+  description: "Places pinned on a map. near: the city or region they're all in, to find them, e.g. \"Osaka, Japan\". Only for items that are real places.",
+  props: z.object({ title: z.string(), items: itemIds, near: z.string() }),
+  component: null,
+});
+
+export const TipSpec = defineComponent({
+  name: "Tip",
+  description: "One piece of advice: a short heading, 1-3 sentences, and the item it comes from.",
+  props: z.object({ title: z.string(), text: z.string(), item: itemId }),
+  component: null,
+});
+
+export const TipsSpec = defineComponent({
+  name: "Tips",
+  description: "Advice that opens one at a time, 2 to 8 tips.",
+  props: z.object({ title: z.string(), tips: z.array(TipSpec.ref) }),
+  component: null,
+});
+
+export const StatsSpec = defineComponent({
+  name: "Stats",
+  description: "One item's key numbers as big figures, 2 to 4 fields. Good at the top of an app about one thing.",
+  props: z.object({ item: itemId, fields: z.array(z.string()) }),
+  component: null,
+});
+
+export const BarChartSpec = defineComponent({
+  name: "BarChart",
+  description: "Items as bars for one number field, best first. Needs 2 or more items with that number.",
+  props: z.object({ title: z.string(), items: itemIds, field: z.string() }),
+  component: null,
+});
+
+export const ProsConsSpec = defineComponent({
+  name: "ProsCons",
+  description: "What's good and bad about one item, 1 to 4 short points each, from its facts.",
+  props: z.object({ item: itemId, pros: z.array(z.string()), cons: z.array(z.string()) }),
+  component: null,
+});
+
+export const ListSpec = defineComponent({
+  name: "List",
+  description: "One item's list field (such as ingredients or steps) shown as a list that can be copied. numbered: true for steps.",
+  props: z.object({ title: z.string(), item: itemId, field: z.string(), numbered: z.boolean() }),
+  component: null,
+});
+
+/** Parts that hold no other parts. */
+const Leaf = z.union([
   TakeSpec.ref,
   RankerSpec.ref,
   CompareTableSpec.ref,
@@ -143,7 +207,30 @@ const Part = z.union([
   QuizSpec.ref,
   FlashcardsSpec.ref,
   TimelineSpec.ref,
+  GallerySpec.ref,
+  MapSpec.ref,
+  TipsSpec.ref,
+  StatsSpec.ref,
+  BarChartSpec.ref,
+  ProsConsSpec.ref,
+  ListSpec.ref,
 ]);
+
+export const TabSpec = defineComponent({
+  name: "Tab",
+  description: "One tab: a short label, such as \"Day 1\" or an item's name, and its parts.",
+  props: z.object({ label: z.string(), parts: z.array(Leaf) }),
+  component: null,
+});
+
+export const TabsSpec = defineComponent({
+  name: "Tabs",
+  description: "Parts split into 2 to 8 tabs, one showing at a time. For days of a plan, or one tab per item.",
+  props: z.object({ tabs: z.array(TabSpec.ref) }),
+  component: null,
+});
+
+const Part = z.union([Leaf, TabsSpec.ref]);
 
 export const SectionSpec = defineComponent({
   name: "Section",
@@ -179,10 +266,22 @@ export const APP_SPECS = [
   CardSpec,
   TimelineSpec,
   MomentSpec,
+  GallerySpec,
+  TileSpec,
+  MapSpec,
+  TipsSpec,
+  TipSpec,
+  StatsSpec,
+  BarChartSpec,
+  ProsConsSpec,
+  ListSpec,
+  TabsSpec,
+  TabSpec,
 ];
 
 export const APP_GROUPS = [
-  { name: "Frame", components: ["App", "Section", "Take"] },
+  { name: "Frame", components: ["App", "Section", "Tabs", "Tab", "Take"] },
+  { name: "Showing", components: ["Gallery", "Tile", "Map", "Stats", "BarChart", "ProsCons", "List", "Tips", "Tip"] },
   { name: "Deciding", components: ["Ranker", "Criterion", "CompareTable"] },
   { name: "Planning", components: ["Itinerary", "Day", "Stop", "Checklist", "Check", "Budget", "BudgetLine"] },
   { name: "Learning", components: ["Quiz", "Mcq", "Flashcards", "Card", "Timeline", "Moment"] },
