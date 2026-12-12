@@ -1,0 +1,135 @@
+"use client";
+
+import { type AppData, buildAppData, type ComposeEvent, type FoundItem, type Idea, refreshTab, siteOf, type TabDoc, withPictures } from "@origami/core";
+
+import { call, json, lines } from "./api";
+
+/** Making an app from pages and bringing one up to date, through this site's API. */
+
+export interface PageProgress {
+  status: "working" | "done" | "failed";
+  /** "4 found", or why it failed. */
+  note: string;
+}
+
+export interface BuildProgress {
+  pages: Record<string, PageProgress>;
+  program: string | null;
+  data: AppData | null;
+  phase: "reading" | "writing";
+}
+
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** One page failing doesn't stop the rest. `signal` stops everything, the server's model calls included. */
+export async function buildApp(idea: Idea, docs: TabDoc[], about: string, onProgress: (p: BuildProgress) => void, signal: AbortSignal): Promise<{ data: AppData; program: string }> {
+  const pages: Record<string, PageProgress> = Object.fromEntries(docs.map((d) => [d.id, { status: "working", note: "" }]));
+  let program: string | null = null;
+  let data: AppData | null = null;
+  let phase: BuildProgress["phase"] = "reading";
+  const report = () => onProgress({ pages: { ...pages }, program, data, phase });
+  report();
+
+  const found = await Promise.all(
+    docs.map(async (doc): Promise<FoundItem[]> => {
+      try {
+        const { items } = await json<{ items: FoundItem[] }>("extract", { body: { tab: doc, idea }, signal });
+        pages[doc.id] = items.length ? { status: "done", note: `${items.length} found` } : { status: "failed", note: `No ${idea.item} found` };
+        return items;
+      } catch (err) {
+        if (signal.aborted) throw err;
+        // Out of allowance stops the build: every other page would fail the same way.
+        if (err instanceof Error && "status" in err && err.status === 429) throw err;
+        pages[doc.id] = { status: "failed", note: message(err) };
+        return [];
+      } finally {
+        report();
+      }
+    }),
+  );
+  signal.throwIfAborted();
+  data = withPictures(buildAppData(idea, docs, found.flat()), docs);
+  if (data.items.length === 0) {
+    const reasons = new Set(Object.values(pages).map((t) => t.note));
+    throw new Error(`Nothing to build with. ${[...reasons].join(". ")}.`.replace(/\.\.$/, "."));
+  }
+  phase = "writing";
+  report();
+
+  let text = "";
+  let repairing = false;
+  const res = await call("compose", { body: { data, about: about || undefined }, signal });
+  for await (const event of lines<ComposeEvent>(res)) {
+    if (event.type === "done") return { data, program: event.program };
+    if (event.type === "error") throw new Error(event.message);
+    if (event.type === "repairing") repairing = true;
+    else if (!repairing) {
+      text += event.text;
+      program = text;
+      report();
+    }
+  }
+  throw new Error("Origami's server stopped before the app was finished.");
+}
+
+/** A change request; the whole new program once it's checked. */
+export async function changeApp(data: AppData, program: string, request: string, about: string, signal?: AbortSignal): Promise<string> {
+  const res = await call("refine", { body: { data, program, request, about: about || undefined }, signal });
+  for await (const event of lines<ComposeEvent>(res)) {
+    if (event.type === "done") return event.program;
+    if (event.type === "error") throw new Error(event.message);
+  }
+  throw new Error("Origami's server stopped before the change was finished.");
+}
+
+export interface ReadResult {
+  id: string;
+  url: string;
+  doc?: TabDoc;
+  error?: string;
+}
+
+/** Pages read on the server, in batches of eight. */
+export async function readPages(pages: { id: string; url: string }[], signal?: AbortSignal): Promise<ReadResult[]> {
+  const out: ReadResult[] = [];
+  for (let i = 0; i < pages.length; i += 8) {
+    out.push(...(await json<{ pages: ReadResult[] }>("read", { body: { pages: pages.slice(i, i + 8) }, signal })).pages);
+  }
+  return out;
+}
+
+export interface RefreshResult {
+  data: AppData;
+  changed: number;
+  problems: string[];
+}
+
+/** Read every page again and update the app's values. Pages that fail keep what they had. */
+export async function refreshApp(data: AppData): Promise<RefreshResult> {
+  const problems: string[] = [];
+  const read = await readPages(data.tabs.map(({ id, url }) => ({ id, url })));
+  const fresh = await Promise.all(
+    read.map(async (r) => {
+      if (!r.doc) {
+        problems.push(`${siteOf(r.url)}: ${r.error}`);
+        return null;
+      }
+      try {
+        return { id: r.id, found: (await json<{ items: FoundItem[] }>("extract", { body: { tab: r.doc, idea: data.idea } })).items };
+      } catch (err) {
+        if (err instanceof Error && "status" in err && err.status === 429) throw err;
+        problems.push(`${siteOf(r.url)}: ${message(err)}`);
+        return null;
+      }
+    }),
+  );
+  let next = data;
+  for (const tab of fresh) {
+    if (!tab) continue;
+    const { data: merged, missing } = refreshTab(next, tab.id, tab.found);
+    next = merged;
+    for (const id of missing) problems.push(`Couldn't find ${data.items.find((i) => i.id === id)!.name} this time`);
+  }
+  const changed = next.items.flatMap((i) => Object.values(i.facts)).filter((f) => f.was !== undefined).length;
+  return { data: next, changed, problems };
+}

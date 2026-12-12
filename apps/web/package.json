@@ -9,7 +9,9 @@
     "start": "next start -H 127.0.0.1 -p 4747",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:db": "ORIGAMI_DB_TESTS=1 vitest run"
+    "test:db": "ORIGAMI_DB_TESTS=1 vitest run",
+    "predev": "node scripts/copyMapWorker.mjs",
+    "prebuild": "node scripts/copyMapWorker.mjs"
   },
   "devDependencies": {
     "@types/geojson": "^7946.0.16",
