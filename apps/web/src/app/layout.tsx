@@ -8,8 +8,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 export const metadata: Metadata = {
-  title: { default: "Origami: turn the web into apps", template: "%s · Origami" },
-  description: "Say what you want to do. Origami finds the pages, reads them, and folds them into an app you can use: rankers, planners, maps and quizzes, every value linked to where it came from.",
+  title: { default: "Origami for Mac", template: "%s · Origami" },
+  description: "Select text, windows and screenshots in the Mac notch. Make a desktop widget or build an interactive tool in your browser.",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {

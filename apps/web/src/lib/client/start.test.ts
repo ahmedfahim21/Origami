@@ -1,7 +1,7 @@
 import type { AppData, Idea, MakeEvent, TabDoc } from "@origami/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { linksIn, MAX_LINKS, type StartProgress, startApp } from "./start";
+import { buildFromSources, linksIn, MAX_LINKS, type StartProgress, startApp } from "./start";
 
 const idea = { kind: "decide", title: "Which laptop", pitch: "Pick one", item: "laptop", fields: [] } as unknown as Idea;
 const data = { idea, tabs: [], items: [] } as unknown as AppData;
@@ -39,6 +39,24 @@ beforeEach(() => vi.stubGlobal("fetch", fetcher));
 afterEach(() => {
   fetcher.mockReset();
   vi.unstubAllGlobals();
+});
+
+it("starts from Mac text directly and reveals real items before the full table and final save", async () => {
+  const selection = doc("t1", "origami-window://app/Notes/Selected");
+  serve({
+    make: () => ndjson(made().map(e => e.type === "found" && e.count ? { ...e, names: ["IIT Madras"] } : e)),
+    apps: () => Response.json({ ...app, program: null, data: null }, { status: 201 }),
+    "apps/:id": () => Response.json(app),
+  });
+  const seen: StartProgress[] = [];
+  const result = await buildFromSources({ goal: "Compare", docs: [selection], pictures: [], toRead: [] }, "", p => seen.push(p), new AbortController().signal);
+  expect(result).toEqual(app);
+  expect([path(0), path(1), path(2)]).toEqual(["/api/make", "/api/apps", "/api/apps/" + app.id]);
+  expect(body(0)).toEqual({ docs: [selection], goal: "Compare", pictures: [], interactive: true });
+  expect(seen[0].sources).toEqual([{ id: "t1", label: "t1", state: "reading" }]);
+  expect(seen.find(p => p.sources[0].names)?.preview).toBeUndefined();
+  expect(seen.at(-1)).toEqual({ title: idea.title, stage: "Saving", lines: 3, preview: data,
+    sources: [{ id: "t1", label: "t1", state: "done", names: ["IIT Madras"], note: "3 found" }] });
 });
 
 describe("linksIn", () => {

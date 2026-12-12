@@ -13,11 +13,19 @@ const questions = [
   ],
   [
     "What can I make?",
-    "Try a shortlist of apartments ranked by commute, a cooking schedule that works backwards from dinner, or a quiz made from your notes online. Describe the controls you want, then adjust them instantly.",
+    "Compare iPhone and Galaxy offers, rank Bengaluru flats by commute, plan dinner or quiz yourself on Kannada. Describe the controls you want, then adjust them instantly.",
+  ],
+  [
+    "Where does my app go?",
+    "Select a suggestion in the notch. Origami opens your browser to build the tool. Sign in with the same account on your Mac and in the browser. Reopen a finished tool from the clock in the notch.",
+  ],
+  [
+    "How do I make a widget?",
+    "Select text and press ⌃⌥W to make a checklist, table or study deck offline. In a saved app, choose Widget, preview the items and click Add to Mac desktop. Widgets reopen with Origami and keep their own progress on this Mac. Close a widget to remove it.",
   ],
   [
     "How does Origami choose sources?",
-    "Paste up to 12 public links to use just those pages. With a goal alone, Origami searches the web. Open Sources to inspect the pages, or select a value to check the passage behind it. Check important details in context.",
+    "When you open the notch, Origami looks for connections between your selection and the titles of open items. A +1 means one related source is available. You can review or deselect it before sending anything. Choose up to 12 sources.",
   ],
   ["Can I change an app later?", "Your apps are saved in your library. Ask for a new layout, add a page or refresh the original sources to check for changes."],
   [
@@ -34,7 +42,7 @@ export default async function Landing() {
   const { data } = await (await serverClient()).auth.getClaims();
   const signedIn = Boolean(data?.claims);
   return (
-    <div className="min-h-dvh">
+    <div id="top" className="min-h-dvh">
       <header className="mx-auto flex h-[72px] max-w-6xl items-center gap-5 px-5 sm:px-8">
         <Link href="/" className="flex items-center gap-2 text-[21px] tracking-[-.04em]">
           <OrigamiMark className="size-8" />
@@ -54,7 +62,7 @@ export default async function Landing() {
         </nav>
       </header>
       <main className="px-4 sm:px-8">
-        <Playground signedIn={signedIn} />
+        <Playground />
         <section id="questions" className="mx-auto max-w-[720px] py-20">
           <h2 className="mb-6 text-3xl tracking-tight">Questions</h2>
           <Accordion type="single" collapsible>
@@ -70,8 +78,8 @@ export default async function Landing() {
       <footer className="mx-auto flex max-w-[960px] items-center gap-2 border-t px-4 py-7 text-sm text-muted-foreground">
         <OrigamiMark className="size-5" />
         Origami
-        <a className="ml-auto hover:text-foreground" href="#maker">
-          Back to builder ↑
+        <a className="ml-auto hover:text-foreground" href="#top">
+          Back to top ↑
         </a>
       </footer>
     </div>

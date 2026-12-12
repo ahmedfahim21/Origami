@@ -44,7 +44,7 @@ struct NotchRoot: View {
         .onExitCommand(perform: actions.closeByKey)
     }
 
-    private var expanded: Bool { !model.pointing && model.phase == .showing && model.account == .signedIn }
+    private var expanded: Bool { model.widgetDraft == nil && !model.pointing && model.phase == .showing && model.account == .signedIn }
 
     private var panelWidth: CGFloat {
         expanded ? geometry.open.width : min(geometry.open.width, NotchLayout.compactWidth)
@@ -97,7 +97,11 @@ struct NotchRoot: View {
                         .help("Find text in visible windows (\(Config.pointLabel))")
                 }
                 Spacer(minLength: 0)
-                if model.account == .signedIn && !model.pointing && model.phase == .asking && !model.adding && !model.recent.isEmpty {
+                if model.canStartWidget && !expanded && (model.included.isEmpty || model.account != .signedIn) {
+                    HeaderButton(symbol: "square.grid.2x2", label: nil, action: model.beginWidget)
+                        .accessibilityLabel("New desktop widget").help("Make a widget on this Mac (\(Config.widgetLabel))")
+                }
+                if model.widgetDraft == nil && model.account == .signedIn && !model.pointing && model.phase == .asking && !model.adding && !model.recent.isEmpty && (sideWidth >= 188 || !model.included.isEmpty) {
                     Menu {
                         ForEach(model.recent) { app in
                             Button(app.title) { model.resume(app) }
@@ -111,16 +115,16 @@ struct NotchRoot: View {
                 }
                 if expanded && model.appId != nil {
                     if let card = model.card {
-                        HeaderButton(symbol: "macwindow.on.rectangle", label: sideWidth >= 265 ? "Desktop" : nil) {
-                            model.showCard(card)
-                        }.help("Open a floating desktop card").accessibilityLabel("Open desktop card")
+                        HeaderButton(symbol: "macwindow.on.rectangle", label: sideWidth >= 265 ? "Widget" : nil) {
+                            _ = model.showCard(card)
+                        }.help("Add a widget to your desktop").accessibilityLabel("Add desktop widget")
                         .disabled(model.changing)
                     }
                     HeaderButton(symbol: "plus.rectangle.on.rectangle", label: nil, action: actions.addFromScreen)
                         .accessibilityLabel("Add from screen").help("Add from screen")
                         .disabled(model.changing || model.talk != .idle)
                 }
-                if expanded || (isFailed && !model.pointing) {
+                if expanded || (isFailed && !model.pointing && model.widgetDraft == nil) {
                     HeaderButton(symbol: "plus", label: "New", action: actions.newApp).disabled(model.changing || model.talk != .idle)
                 }
                 if expanded && model.appId != nil {
@@ -143,6 +147,7 @@ struct NotchRoot: View {
 
     /// Which screen is showing; a change fades the new one in.
     private var contentKey: String {
+        if model.widgetDraft != nil { return "widget" }
         if model.pointing { return "point" }
         switch model.account {
         case .checking: return "checking"
@@ -175,7 +180,9 @@ struct NotchRoot: View {
     private var isFailed: Bool { if case .failed = model.phase { return true } else { return false } }
 
     @ViewBuilder private var content: some View {
-        if let search = model.point {
+        if let draft = Binding($model.widgetDraft) {
+            WidgetComposer(draft: draft, add: model.addWidget, cancel: { model.cancelWidget(); model.widgetDraft = nil })
+        } else if let search = model.point {
             PointView(model: model, search: search, actions: actions)
         } else {
             makeContent
@@ -340,7 +347,6 @@ private struct AskView: View {
         VStack(alignment: .leading, spacing: 10) {
             if model.adding {
                 HStack(spacing: 10) {
-                    Ori(mood: model.changing ? .reading : .still, size: 24)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(model.ideaTitle ?? "Current app").font(.system(size: 15)).lineLimit(1)
                         Text(model.changing ? model.stage ?? "Adding…" : "Add new items and keep your settings")
@@ -375,9 +381,10 @@ private struct AskView: View {
                             .foregroundStyle(.white, model.canMake ? tint : Color.secondary.opacity(0.4))
                     }
                     .buttonStyle(.plain).disabled(!model.canMake)
-                    .accessibilityLabel("Continue")
-                    .help(model.included.isEmpty ? "Choose a source first" : "Continue (Return)")
+                    .accessibilityLabel("Build in browser")
+                    .help(model.included.isEmpty ? "Choose a source first" : "Open in browser (Return)")
                 }.modifier(InputSurface())
+                if model.question == nil { suggestions }
                 if !model.choices.isEmpty {
                     Flow {
                         ForEach(model.choices, id: \.self) { choice in
@@ -437,15 +444,11 @@ private struct AskView: View {
             if !model.adding {
                 Divider()
                 HStack(spacing: 10) {
-                    if model.question == nil && model.talk == .idle {
-                        Menu {
-                            hint("Compare", "slider.horizontal.3", "Compare options by the differences that matter. Let me adjust priorities.")
-                            hint("Plan", "calendar", "Make a schedule with adjustable times and a checklist.")
-                            hint("Track", "checklist", "Track status, notes and next steps for each item.")
-                            hint("Study", "rectangle.stack", "Quiz me with flashcards. Let me retry missed questions.")
-                        } label: {
-                            Label("Suggestions", systemImage: "lightbulb")
-                        }.menuStyle(.borderlessButton).fixedSize()
+                    if let recent = model.recent.first, model.question == nil, model.talk == .idle {
+                        Button { model.resume(recent) } label: {
+                            Label(recent.title, systemImage: "clock.arrow.circlepath")
+                                .lineLimit(1).truncationMode(.tail)
+                        }.buttonStyle(.plain).help("Reopen " + recent.title).disabled(model.readingScreen)
                     }
                     Spacer()
                     Label(model.talk == .idle ? "Hold \(Config.talkLabel) to speak" : model.talk == .listening ? "Listening…" : "Transcribing…", systemImage: "waveform")
@@ -472,9 +475,43 @@ private struct AskView: View {
         .onChange(of: model.question) { focused = true }
     }
 
-    private func hint(_ name: String, _ icon: String, _ request: String) -> some View {
-        Button { model.goal = request; focused = true } label: { Label(name, systemImage: icon) }
+    private var suggestions: some View {
+        let match = model.suggested
+        let actions = match.related.isEmpty ? match.actions : Array(match.actions.prefix(2))
+        return HStack(spacing: 6) {
+            if model.readingScreen {
+                ForEach(0..<3, id: \.self) { _ in Capsule().fill(.white.opacity(0.08)).frame(width: 100, height: 24) }
+            } else if actions.isEmpty {
+                Text(model.included.isEmpty ? "Choose sources to get suggestions" :
+                    model.goal.isEmpty ? "Add context to your selection" :
+                        model.reviewing ? "Review the selected sources, then press Return" : "Return to build in your browser")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach(actions, id: \.label) { action in
+                let adding = action == actions.first && !match.related.isEmpty
+                Button { model.choose(action) } label: {
+                    HStack(spacing: 5) {
+                        Text(action.label).lineLimit(1)
+                        if adding {
+                            Text("+\(match.related.count)").foregroundStyle(.white.opacity(0.75)).monospacedDigit()
+                        }
+                    }.font(.callout)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.white.opacity(adding ? 0.17 : 0.09), in: Capsule())
+                }.buttonStyle(PressStyle())
+                    .help(adding ? "Review with " + model.sources.filter { match.related.contains($0.id) }.map(\.title).joined(separator: ", ") : action.request)
+            }
+            Spacer(minLength: 0)
+            if !actions.isEmpty {
+                if match.related.isEmpty {
+                    Label("Browser", systemImage: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Related sources").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }.frame(height: 28).padding(.horizontal, 4)
     }
+
 }
 
 private struct SourceList: View {
@@ -487,9 +524,12 @@ private struct SourceList: View {
                 Text(model.included.isEmpty ? "Choose sources" : "Sources · \(model.included.count) selected")
                     .foregroundStyle(.secondary)
                 Spacer()
-                if let list = model.selectedChecklist {
-                    Button { model.showCard(list) } label: { Label("Checklist", systemImage: "checklist") }
-                        .help("Make a desktop checklist locally, one line per item")
+                if let draft = model.selectedWidget {
+                    Button { model.addWidget(draft) } label: { Label("Add widget", systemImage: "square.grid.2x2") }
+                        .help("Add a local " + draft.format.rawValue.lowercased() + " widget to your desktop")
+                } else if model.canStartWidget && !model.included.isEmpty {
+                    Button(action: model.beginWidget) { Label("Widget", systemImage: "square.grid.2x2") }
+                        .help("Choose what to add to a desktop widget")
                 }
                 if !model.included.isEmpty {
                     Button { model.reviewing.toggle() } label: {
@@ -547,7 +587,7 @@ private struct SourceRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityValue(source.included ? "Selected" : "Not selected")
-        .help("\(source.app) · \(source.title)")
+        .help(source.progressTitle)
     }
 }
 
@@ -555,65 +595,17 @@ private struct SourceRow: View {
 
 private struct WorkingView: View {
     @ObservedObject var model: NotchModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Ori(mood: .folding, size: 24)
-                Text(model.ideaTitle ?? "Choosing what to make")
-                    .font(.system(size: 15))
-                    .contentTransition(.opacity)
+        HStack(spacing: 12) {
+            ProgressView().controlSize(.small)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.ideaTitle ?? (model.goal.isEmpty ? "From your Mac" : model.goal))
+                    .font(.title3).lineLimit(1)
+                Text(model.stage ?? "Opening in your browser").font(.callout).foregroundStyle(.secondary)
             }
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.mini)
-                Text(model.stage ?? "Starting").font(.system(size: 11)).foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
-            }
-            VStack(alignment: .leading, spacing: 5) {
-                ForEach(model.included) { s in
-                    HStack(spacing: 7) {
-                        Group {
-                            switch s.reading {
-                            case .waiting: Image(systemName: "circle").foregroundStyle(.tertiary)
-                            case .reading: ProgressView().controlSize(.mini)
-                            case .done: Image(systemName: "checkmark").foregroundStyle(.green)
-                            case .failed: Image(systemName: "xmark").foregroundStyle(Color(red: 1, green: 0.71, blue: 0.76))
-                            }
-                        }
-                        .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.9)))
-                        .id(s.reading)
-                        .font(.system(size: 9)).frame(width: 12)
-                        Text("\(s.app) · \(s.title)").lineLimit(1).truncationMode(.middle)
-                        if let note = s.note { Text(note).foregroundStyle(.tertiary).lineLimit(1) }
-                    }
-                    .font(.system(size: 11))
-                }
-            }
-            .animation(Motion.spring, value: model.included.map(\.reading))
-            .animation(Motion.contentIn, value: model.ideaTitle)
-            .animation(Motion.contentIn, value: model.stage)
-            if !model.preview.isEmpty {
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(Array(model.preview.enumerated()), id: \.offset) { _, row in
-                        Text(row).font(.system(size: 12)).monospacedDigit().lineLimit(1).help(row)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.08)))
-            }
-            HStack(spacing: 8) {
-                Text("Keep working • reopen with \(Config.shortcutLabel)").font(.system(size: 11)).foregroundStyle(.secondary)
-                Spacer()
-                if !model.preview.isEmpty {
-                    Button("Copy preview") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(model.preview.joined(separator: "\n"), forType: .string)
-                    }.buttonStyle(.bordered).controlSize(.small)
-                }
-                Button("Stop", action: model.stop).buttonStyle(.bordered).controlSize(.small)
-            }
-        }
-        .padding(.horizontal, 14).padding(.bottom, 14)
+            Spacer()
+            Button("Stop", action: model.stop).controlSize(.small)
+        }.padding(.horizontal, 18).padding(.vertical, 16)
     }
 }
 

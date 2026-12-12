@@ -180,7 +180,7 @@ describe("interactive plans", () => {
     expect(events[0]).toEqual({ type: "idea", idea: { ...plan, item: "planning input", fields: [
       { key: "planningInput", label: "From selection", kind: "text", unit: null, better: null }, ...plan.fields,
     ] } });
-    expect(events[1]).toEqual({ type: "found", tabId: "t1", count: 1 });
+    expect(events[1]).toEqual({ type: "found", tabId: "t1", count: 1, names: ["Graph traversal"] });
     expect(events.find((event) => event.type === "data")?.data.items).toEqual([
       { id: "i1", tabId: "t1", image: null, name: "Graph traversal", facts: { planningInput: {
         text: "graph traversal", num: null, quote: "Review graph traversal", blockIds: ["t1.1"], confirmed: true,

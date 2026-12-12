@@ -3,6 +3,7 @@
 import { tabOfFact, type AppData, type Field, type Idea } from "@origami/core";
 import { createContext, useCallback, useContext, useState } from "react";
 
+import { artFor } from "@/lib/art";
 import { cn } from "@/lib/utils";
 
 /**
@@ -85,6 +86,62 @@ export const has = (item: SandboxItem, key: string): boolean => Boolean(item.fac
 export function openSource(item: SandboxItem, key?: string) {
   const fact = key ? item.facts[key] : undefined;
   current?.open({ url: fact?.url ?? item.url, quote: fact?.quote ?? null, value: fact?.text ?? null });
+}
+
+/** A calendar row stays aligned across weeks and full-width even with single-digit labels. */
+export function WeekStrip({ start = 1, selected, onSelect, completed = [] }: {
+  start?: number; selected: number; onSelect: (day: number) => void; completed?: number[];
+}) {
+  const label = "Week " + (Math.floor((start - 1) / 7) + 1);
+  return (
+    <div role="group" aria-label={label} className="w-full min-w-0 space-y-2">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <div className="grid grid-cols-7 gap-1 sm:gap-2">
+        {Array.from({ length: 7 }, (_, i) => start + i).map(day => (
+          <button key={day} type="button" aria-pressed={day === selected} disabled={!onSelect}
+            aria-label={"Day " + day + (completed.includes(day) ? ", complete" : "")} onClick={() => onSelect(day)}
+            className="flex min-h-11 w-full flex-col items-center justify-center gap-1 rounded-xl bg-muted text-sm tabular-nums transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+            {day}
+            <span aria-hidden className={cn("h-1 w-3 rounded-full bg-current", !completed.includes(day) && "opacity-15")} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A source picture opens its page. An illustration is decoration and can never become a citation. */
+export function AppVisual({ className }: { className?: string }) {
+  const { idea, items } = useRuntime();
+  const [failed, setFailed] = useState<string[]>([]);
+  const seen = new Set(failed);
+  const pictures = items.filter(({ image }) => {
+    if (!image || !image.startsWith("https://") || seen.has(image)) return false;
+    seen.add(image);
+    return true;
+  }).slice(0, 4);
+  const art = artFor(idea);
+  if (!pictures.length && (!art || seen.has(art))) return null;
+  const hide = (src: string) => {
+    console.warn("Origami could not display a picture from", new URL(src, window.location.href).hostname);
+    setFailed((prev) => [...prev, src]);
+  };
+  return (
+    <figure className={cn("flex h-24 gap-1 overflow-hidden rounded-2xl bg-muted", className)}>
+      {pictures.length ? pictures.map((item) => (
+        <button type="button" key={item.id} className="group relative flex-1 overflow-hidden focus-visible:ring-2 focus-visible:ring-inset"
+          onClick={() => openSource(item)} aria-label={"Open source for " + item.name} title={item.name + " · " + item.site}>
+          <img src={item.image!} alt="" referrerPolicy="no-referrer" className="size-full object-cover" onError={() => hide(item.image!)} />
+          <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-3 pt-6 pb-2 text-left text-xs text-white group-hover:underline">
+            {item.name}
+          </span>
+        </button>
+      )) : (
+        <img src={art!} alt="" className="size-full object-cover" style={{ objectPosition: art === "/art/study.webp" ? "50% 15%" : "50% 58%" }}
+          onError={() => hide(art!)} />
+      )}
+    </figure>
+  );
 }
 
 /** A value as its page words it; clicking it shows the page at that line. */

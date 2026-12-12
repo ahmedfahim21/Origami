@@ -119,14 +119,33 @@ export function desktopCard(title: string, data: AppData) {
   };
 }
 
+export type WidgetRequest = { appId: string; title: string } & (
+  | { items: string[]; tasks?: never }
+  | { tasks: string[]; items?: never }
+);
+
+export function widgetCard(request: WidgetRequest, data: AppData) {
+  if (request.tasks) {
+    return { title: request.title, kind: "plan" as const, rows: request.tasks.map(name => ({ name, details: [] })) };
+  }
+  const selected = new Set(request.items);
+  const items = data.items.filter(item => selected.has(item.id));
+  if (!items.length || items.length !== selected.size) throw new Error("The source items changed. Refresh the app and choose them again.");
+  return desktopCard(request.title, { ...data, items });
+}
+
 export type MacMessage =
+  | { type: "widget"; ticket: string; card: ReturnType<typeof desktopCard> }
+  | { type: "widgetFailed"; ticket: string; message: string }
+  | { type: "handoff"; ticket: string }
   | { type: "card"; appId: string; card: ReturnType<typeof desktopCard> }
   | { type: "clarify"; question: string; choices: string[] }
   | { type: "preview"; rows: string[] }
   | { type: "recent"; apps: { id: string; title: string }[] }
   | { type: "updated"; count: number; canUndo: boolean }
   | { type: "undone" }
-  | { type: "ready"; signedIn: boolean }
+  | { type: "ready"; signedIn: true; userId: string }
+  | { type: "ready"; signedIn: false }
   | { type: "signedOut" }
   | { type: "stage"; text: string }
   | { type: "idea"; title: string }
@@ -162,6 +181,8 @@ export function toMac(message: MacMessage) {
 
 /** What the Mac app calls on this page. */
 export interface NotchApi {
+  widget(ticket: string): void;
+  widgetResult(ticket: string, added: boolean): Promise<void>;
   make(ask: MakeAsk): void;
   append(sources: ScreenSource[]): void;
   recent(): void;

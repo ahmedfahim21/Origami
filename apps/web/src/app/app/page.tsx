@@ -2,6 +2,8 @@
 
 import { flavorOf, Ori } from "@origami/core/kit";
 import { BookOpen, ChartNoAxesColumn, CookingPot, MapPinned, Search, Share2 } from "lucide-react";
+import Image from "next/image";
+import { artFor } from "@/lib/art";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -18,17 +20,24 @@ import { ago } from "@/lib/time";
 const examples = [
   {
     Icon: ChartNoAxesColumn,
-    label: "Compare options",
-    text: "Compare apartments by rent, deposit and distance to work. Let me set my budget and shortlist favourites.",
+    label: "Find a flat",
+    text: "Compare 2BHK flats in HSR Layout, Bellandur and Koramangala by rent, deposit and commute to EcoWorld in Bengaluru. Let me set my budget and shortlist favourites.",
   },
   { Icon: MapPinned, label: "Plan a trip", text: "Plan three days in Hampi with a map, an adjustable budget and places I can check off." },
   {
     Icon: CookingPot,
     label: "Schedule dinner",
-    text: "Plan a vegetarian dinner for six with a shopping list. Work backwards from a serving time I can change.",
+    text: "Plan a South Indian vegetarian dinner for six with a shopping list. Work backwards from a serving time I can change.",
   },
-  { Icon: BookOpen, label: "Quiz me", text: "Teach me the solar system with flashcards and a quiz. Keep score and let me retry missed questions." },
+  { Icon: BookOpen, label: "Quiz me", text: "Teach me conversational Kannada with flashcards and a quiz. Keep score and let me retry missed questions." },
 ];
+
+function AppThumbnail({ app }: { app: ApiAppSummary }) {
+  const src = artFor(app.idea);
+  return src
+    ? <Image src={src} alt="" width={88} height={88} className="size-16 shrink-0 rounded-xl object-cover sm:size-20" />
+    : <Ori flavor={flavorOf(app.title)} mood="still" className="size-10 shrink-0" />;
+}
 
 function Library() {
   const apps = useApi<{ apps: ApiAppSummary[] }>("apps");
@@ -74,7 +83,7 @@ function Library() {
               data-press
               className="flex h-full gap-3 rounded-2xl border border-transparent bg-card p-4 transition-colors hover:border-border"
             >
-              <Ori flavor={flavorOf(a.title)} mood="still" className="size-10 shrink-0" />
+              <AppThumbnail app={a} />
               <div className="min-w-0 flex-1">
                 <p className="truncate tracking-tight">{a.title}</p>
                 <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{a.idea.pitch}</p>

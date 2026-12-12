@@ -23,7 +23,7 @@ export type MakeEvent =
   | { type: "clarify"; question: string; choices: string[] }
   | { type: "idea"; idea: Idea }
   /** One source has been read for the idea; `error` if reading it failed, which doesn't stop the rest. */
-  | { type: "found"; tabId: string; count: number; error?: string }
+  | { type: "found"; tabId: string; count: number; error?: string; names?: string[] }
   | { type: "data"; data: AppData }
   | WriteEvent;
 
@@ -121,7 +121,7 @@ export async function* makeApp(docs: TabDoc[], opts: MakeOptions = {}): AsyncGen
       pending.delete(done.tabId);
       if (done.error) failures.push(done.error);
       results.set(done.tabId, done.items);
-      yield { type: "found", tabId: done.tabId, count: done.items.length, ...(done.error ? { error: done.error } : {}) };
+      yield { type: "found", tabId: done.tabId, count: done.items.length, ...(done.items.length ? { names: done.items.slice(0, 3).map(item => item.name) } : {}), ...(done.error ? { error: done.error } : {}) };
     }
 
     // Emit progress immediately, but assign ids in source order.

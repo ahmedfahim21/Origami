@@ -177,10 +177,17 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         panel.contentView = shape
         panel.onCancel = { [weak self] in self?.close(byKeyboard: true, why: "Esc") }
 
-        model.showCard = { [weak self] card in
-            self?.close(why: "desktop card")
-            CardWindows.shared.show(card)
+        model.addLocalWidget = { [weak self] card in
+            guard CardWindows.shared.show(card) else { return false }
+            self?.close(why: "desktop widget")
+            return true
         }
+        model.showCard = { [weak self] card in
+            guard CardWindows.shared.show(card, fromAccount: true) else { return false }
+            self?.close(why: "desktop card")
+            return true
+        }
+        model.closeForBrowser = { [weak self] in self?.close(why: "continuing in browser") }
         model.callPage = { [weak self] js, args in self?.callPage(js, args) }
         watching = model.objectWillChange.sink { [weak self] _ in
             // A screen read publishes several fields together. Measure the finished update once.
@@ -230,7 +237,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     // MARK: Size
 
-    private var showingApp: Bool { !model.pointing && model.phase == .showing && model.account == .signedIn }
+    private var showingApp: Bool { model.widgetDraft == nil && !model.pointing && model.phase == .showing && model.account == .signedIn }
 
     /// The app at full size; everything else as tall as its content.
     private func targetFrame() -> NSRect {
@@ -296,6 +303,8 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             guard let self, !self.isOpen else { return }
             self.panel.orderOut(nil)
             self.model.point = nil
+            self.model.widgetDraft = nil
+            self.model.cancelWidget = {}
         }
     }
 
@@ -307,6 +316,23 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     private func readScreen(front: NSRunningApplication?, keepShots: Bool = true) {
         model.startReading()
         reader.read(front: front) { [weak self] ctx in self?.model.screenRead(ctx, keepShots: keepShots) }
+    }
+
+    func newWidget() {
+        guard !picking, model.canStartWidget else { return }
+        if isOpen {
+            model.beginWidget()
+            return
+        }
+        let front = NSWorkspace.shared.frontmostApplication
+        let draft = WidgetDraft(loading: true)
+        model.cancelWidget = { [weak self] in self?.close(byKeyboard: true, why: "widget cancelled") }
+        model.widgetDraft = draft
+        open(reading: false, byKeyboard: true)
+        reader.selection(front: front) { [weak self] text in
+            guard let self, self.model.widgetDraft?.id == draft.id else { return }
+            self.model.widgetDraft = WidgetDraft(text: text ?? "")
+        }
     }
 
     func togglePoint() {
@@ -351,7 +377,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             return
         case .start:
             if !isOpen { open(byKeyboard: true) }
-            guard !model.pointing, model.account == .signedIn, model.phase != .working, !model.adding, !model.changing else { return }
+            guard model.widgetDraft == nil, !model.pointing, model.account == .signedIn, model.phase != .working, !model.adding, !model.changing else { return }
             model.listening()
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -389,7 +415,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     /// The crosshair over every screen; what's boxed is captured, read on this Mac, and used.
     func selectOnScreen() {
-        guard !model.pointing, !picking, !model.changing, model.phase != .working, !model.readingScreen else { return }
+        guard model.widgetDraft == nil, !model.pointing, !picking, !model.changing, model.phase != .working, !model.readingScreen else { return }
         let front = NSWorkspace.shared.frontmostApplication
         let wasOpen = isOpen
         picking = true
@@ -433,6 +459,8 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         webView.callAsyncJavaScript(js, arguments: args, in: nil, in: .page) { [weak self] result in
             guard case .failure(let error) = result else { return }
             log("Origami: the page couldn't run \(js): \(error)")
+            // Losing an acknowledgement must not replace a different task in the notch.
+            if js.contains("widgetResult") { return }
             MainActor.assumeIsolated { self?.model.handle(["type": "failed", "message": "Origami's page didn't respond: \(error.localizedDescription)"]) }
         }
     }
@@ -463,14 +491,17 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         }
         let wasSignedIn = model.account == .signedIn
         model.handle(body)
-        if wasSignedIn && model.account == .signedOut { CardWindows.shared.closeAll() }
+        if wasSignedIn && model.account == .signedOut { CardWindows.shared.setAccount(nil) }
         guard body["type"] as? String == "ready" else { return }
+        if model.account == .signedIn, let owner = body["userId"] as? String {
+            CardWindows.shared.setAccount(owner)
+        }
         pageReady = true
         let pending = queued
         queued = []
         for (js, args) in pending { callPage(js, args) }
         guard !model.pointing else { return }
-        if model.account == .signedIn && !wasSignedIn && isOpen && model.phase == .asking && model.sources.isEmpty {
+        if model.widgetDraft == nil && model.account == .signedIn && !wasSignedIn && isOpen && model.phase == .asking && model.sources.isEmpty {
             model.loadRecent()
             // Just signed in with the panel open: read the screen for them.
             readScreen(front: NSWorkspace.shared.frontmostApplication)

@@ -2,30 +2,32 @@ import type { AppData, Fact } from "@origami/core";
 
 /** The app on the landing page: real components, sample values (labelled as such where it's shown). */
 
-const fact = (text: string, num: number, tab: string, quote: string): Fact => ({ text, num, blockIds: [`${tab}.1`], quote, confirmed: true });
-
+// Personal preferences in a sample student's notes. These aren't institutional statistics.
+const rating = (key: string, value: number, tab: string): Fact => ({
+  text: value + "/5", num: value, blockIds: [tab + ".1"], quote: key + " " + value + "/5", confirmed: true,
+});
+const choices = [
+  { name: "IIT Madras", branch: "Civil", interest: 3, budget: 4, location: 5 },
+  { name: "NIT Trichy", branch: "ECE", interest: 4, budget: 5, location: 3 },
+  { name: "BITS Pilani", branch: "CSE", interest: 5, budget: 2, location: 2 },
+];
 export const DEMO_DATA: AppData = {
   idea: {
-    kind: "decide",
-    title: "Which laptop for college",
-    pitch: "Rank three laptops by what matters to you",
-    item: "laptop",
+    kind: "decide", title: "College finder", pitch: "Compare three engineering offers by your priorities", item: "college",
     fields: [
-      { key: "price", label: "Price", kind: "number", unit: "₹", better: "lower" },
-      { key: "battery", label: "Battery", kind: "number", unit: "h", better: "higher" },
-      { key: "weight", label: "Weight", kind: "number", unit: "kg", better: "lower" },
+      { key: "interest", label: "Branch interest", kind: "number", unit: "/5", better: "higher" },
+      { key: "budget", label: "Budget fit", kind: "number", unit: "/5", better: "higher" },
+      { key: "location", label: "Location", kind: "number", unit: "/5", better: "higher" },
     ],
   },
-  tabs: [
-    { id: "t1", url: "https://example.com/aero-14", title: "Aero 14" },
-    { id: "t2", url: "https://example.com/zen-13", title: "Zen 13" },
-    { id: "t3", url: "https://example.com/forge-16", title: "Forge 16" },
-  ],
-  items: [
-    { id: "i1", tabId: "t1", name: "Aero 14", facts: { price: fact("₹1,04,990", 104990, "t1", "Aero 14 at ₹1,04,990"), battery: fact("14 h", 14, "t1", "up to 14 h of battery"), weight: fact("1.2 kg", 1.2, "t1", "weighs 1.2 kg") } },
-    { id: "i2", tabId: "t2", name: "Zen 13", facts: { price: fact("₹84,990", 84990, "t2", "Zen 13 for ₹84,990"), battery: fact("18 h", 18, "t2", "18 h battery life"), weight: fact("1.3 kg", 1.3, "t2", "1.3 kg light") } },
-    { id: "i3", tabId: "t3", name: "Forge 16", facts: { price: fact("₹1,39,990", 139990, "t3", "₹1,39,990 launch price"), battery: fact("9 h", 9, "t3", "about 9 h on battery"), weight: fact("2.1 kg", 2.1, "t3", "2.1 kg") } },
-  ],
+  tabs: choices.map(({ name }, i) => ({ id: "t" + i, url: "origami-window://app/Notes/choice" + i, title: name + " · Sample ratings" })),
+  items: choices.map(({ name, branch, interest, budget, location }, i) => {
+    const tabId = "t" + i;
+    return {
+      id: "i" + i, tabId, name: name + " · " + branch,
+      facts: { interest: rating("Branch interest", interest, tabId), budget: rating("Budget fit", budget, tabId), location: rating("Location", location, tabId) },
+    };
+  }),
 };
 
 /**
@@ -34,45 +36,37 @@ export const DEMO_DATA: AppData = {
  */
 export const DEMO_CODE = `import { useMemo } from "react";
 import { motion, LayoutGroup, useReducedMotion } from "motion/react";
-import { useApp, Fact, num, useSaved } from "origami";
+import { AppVisual, useApp, num, useSaved } from "origami";
 import { Slider } from "@/components/ui/slider";
 import { RollingNumber } from "@/components/ui/rolling-number";
 
 const EASE = [0.23, 1, 0.32, 1];
 
 export default function App() {
-  const { idea, fields, items } = useApp();
+  const { fields, items } = useApp();
   const reduce = useReducedMotion();
-  const [weights, setWeights] = useSaved("weights", { price: 5, battery: 4, weight: 2 });
-
-  const ranked = useMemo(() => {
-    const range = (key) => {
-      const vals = items.map((i) => num(i, key)).filter((v) => v !== null);
-      return [Math.min(...vals), Math.max(...vals)];
-    };
-    const total = fields.reduce((s, f) => s + (weights[f.key] ?? 0), 0) || 1;
-    return items
-      .map((item) => {
-        let score = 0;
-        for (const f of fields) {
-          const v = num(item, f.key);
-          if (v === null) continue;
-          const [lo, hi] = range(f.key);
-          const t = hi === lo ? 1 : (v - lo) / (hi - lo);
-          score += (f.better === "lower" ? 1 - t : t) * (weights[f.key] ?? 0);
-        }
-        return { item, score: Math.round((score / total) * 100) };
-      })
-      .sort((a, b) => b.score - a.score);
-  }, [items, fields, weights]);
+  const defaults = { interest: 5, budget: 4, location: 2 };
+  const [weights, setWeights] = useSaved("weights", defaults);
+  const [ratings, setRatings] = useSaved("ratings", {});
+  const rating = (item, key) => ratings[item.id + key] ?? num(item, key);
+  const total = fields.reduce((s, f) => s + weights[f.key], 0);
+  const ranked = useMemo(() => items.map(item => {
+    const sum = fields.reduce((s, f) => s + weights[f.key] * rating(item, f.key), 0);
+    return { item, score: total ? Math.round(sum * 20 / total) : 0, sum };
+  }).sort((a, b) => b.sum - a.sum), [items, fields, weights, ratings, total]);
 
   const top = ranked[0];
   const active = fields.some((f) => weights[f.key] > 0);
-  const tied = top.score === ranked[1]?.score;
+  const tied = top.sum === ranked[1]?.sum;
   return (
-    <div className="grid gap-6 p-3 md:grid-cols-[240px_minmax(0,1fr)] md:p-8">
-      <section className="space-y-5">
-        <p className="text-sm text-muted-foreground">Adjust your priorities</p>
+    <div className="grid gap-6 p-2 md:grid-cols-[260px_minmax(0,1fr)] md:p-5">
+      <section className="space-y-4">
+        <AppVisual className="h-32" />
+        <div className="flex items-center justify-between">
+          <h3 className="text-xl tracking-tight">College finder</h3>
+          <button className="text-xs underline underline-offset-4 disabled:opacity-40" disabled={!Object.keys(ratings).length && fields.every(f => weights[f.key] === defaults[f.key])} onClick={() => { setWeights(defaults); setRatings({}); }}>Reset</button>
+        </div>
+        <p className="text-sm text-muted-foreground">How much does each factor matter to you?</p>
         {fields.map((f) => (
           <div key={f.key} className="space-y-2">
             <div className="flex justify-between text-sm">
@@ -89,30 +83,37 @@ export default function App() {
           initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.22, ease: EASE }}
-          className="rounded-2xl bg-blueberry p-5 text-blueberry-ink"
+          aria-live="polite" className="rounded-2xl bg-blueberry p-4 text-blueberry-ink"
         >
-          <p className="text-sm">{!active ? "No priorities selected" : tied ? "Equal match" : "Best for your priorities"}</p>
+          <p className="text-sm">{!active ? "No priorities selected" : tied ? "Equal match" : "Best fit · score out of 100"}</p>
           <div className="mt-1 flex items-end justify-between gap-4">
-            <h3 className="text-3xl tracking-tight">{!active ? "Move a slider to rank" : tied ? "Top picks tied" : top.item.name}</h3>
-            <span className="text-4xl tabular-nums"><RollingNumber value={top.score} /></span>
+            <h3 className="text-xl tracking-tight sm:text-2xl">{!active ? "Move a slider to rank" : tied ? "Top picks tied" : top.item.name}</h3>
+            <span className="text-3xl tabular-nums">{active && <RollingNumber value={top.score} />}</span>
           </div>
         </motion.div>
+        <p className="text-xs text-muted-foreground">Sample personal ratings. Change any score from 1 (poor fit) to 5 (ideal).</p>
         <LayoutGroup>
           {ranked.map(({ item, score }, i) => (
             <motion.div
               layout={!reduce}
               transition={{ type: "spring", duration: 0.3, bounce: 0 }}
               key={item.id}
-              className="flex items-center gap-2 rounded-2xl bg-card p-3 sm:gap-4 sm:p-4"
+              className="flex items-center gap-2 rounded-2xl bg-card p-3 sm:gap-4"
             >
-              <span className="w-5 text-sm text-muted-foreground tabular-nums">{i + 1}</span>
+              <span className="w-5 text-sm text-muted-foreground tabular-nums">{active && ranked.findIndex(r => r.sum === ranked[i].sum) + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate">{item.name}</p>
-                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  {fields.map((f) => <Fact key={f.key} item={item} field={f.key} />)}
-                </p>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  {fields.map((f) => <label key={f.key} className="flex items-center gap-1">
+                    {f.label}
+                    <select aria-label={item.name + " " + f.label} className="rounded-md bg-muted p-1 text-foreground"
+                      value={rating(item, f.key)} onChange={e => setRatings({ ...ratings, [item.id + f.key]: Number(e.target.value) })}>
+                      {[1,2,3,4,5].map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </label>)}
+                </div>
               </div>
-              <span className="text-sm tabular-nums">{score}</span>
+              <span className="text-sm tabular-nums">{active && score}</span>
             </motion.div>
           ))}
         </LayoutGroup>
@@ -121,3 +122,12 @@ export default function App() {
   );
 }
 `;
+
+/** Prices in paise. Accept copied Indian currency without accidentally turning ₹100.50 into ₹10,050. */
+export function offerInPaise(raw: string) {
+  const value = raw.trim().replace(/^₹\s*/, "");
+  if (!/^(?:\d+|\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.replaceAll(",", "").split(".");
+  const paise = Number(whole + fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(paise) && paise > 0 ? paise : null;
+}

@@ -27,6 +27,19 @@ final class ScreenReader {
         }
     }
 
+    /// A local widget needs just the front selection. Do not enumerate other windows or tabs.
+    func selection(front: NSRunningApplication?, done: @escaping (String?) -> Void) {
+        queue.async {
+            var text: String?
+            if let front, AXIsProcessTrusted() {
+                let app = AXUIElementCreateApplication(front.processIdentifier)
+                AXUIElementSetMessagingTimeout(app, 0.8)
+                text = self.selectedText(in: app, bundle: front.bundleIdentifier)
+            }
+            DispatchQueue.main.async { done(text) }
+        }
+    }
+
     struct Context {
         var windows: [Window] = []
         /// The front browser's open tab first when its page couldn't be read from the screen, then the rest.
@@ -68,10 +81,10 @@ final class ScreenReader {
             AXUIElementSetMessagingTimeout(element, 0.8)
             // Chromium browsers only expose page text to assistive apps that ask for it.
             if browser == .chromium { AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue) }
-            if !windowsOnly, isFront, let text = selectedText(in: element) { ctx.selection = Selection(app: name, bundle: app.bundleURL, text: text) }
+            if !windowsOnly, isFront, let text = selectedText(in: element, bundle: app.bundleIdentifier) { ctx.selection = Selection(app: name, bundle: app.bundleURL, text: text) }
             guard let window = mainWindow(of: element, front: isFront) else { continue }
             let title = string(window, kAXTitleAttribute) ?? name
-            let lines = text(of: window)
+            let lines = text(of: window, bundle: app.bundleIdentifier)
             if lines.isEmpty {
                 if let activeTab { ctx.tabs.insert(activeTab, at: 0) }
                 continue
@@ -113,10 +126,24 @@ final class ScreenReader {
         return windows.first { (value($0, kAXMinimizedAttribute) as? Bool) != true }
     }
 
-    private func selectedText(in app: AXUIElement) -> String? {
+    private func selectedText(in app: AXUIElement, bundle: String?) -> String? {
         guard let focused = value(app, kAXFocusedUIElementAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
-        guard string(focused as! AXUIElement, kAXSubroleAttribute) != "AXSecureTextField" else { return nil }
-        return string(focused as! AXUIElement, kAXSelectedTextAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        let target = focused as! AXUIElement
+        guard string(target, kAXSubroleAttribute) != "AXSecureTextField" else { return nil }
+        if let selection = string(target, kAXSelectedTextAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty {
+            return selection
+        }
+        guard bundle == "com.apple.finder" else { return nil }
+        // Finder selections are rows, not text. Only take their display names, never file paths or contents.
+        for attribute in [kAXSelectedRowsAttribute, kAXSelectedChildrenAttribute] {
+            guard let selected = value(target, attribute) as? [AXUIElement] else { continue }
+            let names = selected.prefix(96).compactMap { row -> String? in
+                if let url = value(row, kAXURLAttribute) as? URL, url.isFileURL { return url.lastPathComponent }
+                return string(row, kAXTitleAttribute)?.nilIfEmpty
+            }
+            if !names.isEmpty { return names.joined(separator: "\n") }
+        }
+        return nil
     }
 
     /// Roles whose text is chrome, not content.
@@ -124,16 +151,29 @@ final class ScreenReader {
     private static let textRoles: Set<String> = ["AXStaticText", "AXTextArea", "AXTextField", "AXHeading", "AXCell"]
 
     /// A window's visible text, in reading order, as lines.
-    func text(of window: AXUIElement) -> [String] {
+    func text(of window: AXUIElement, bundle: String?) -> [String] {
         var lines: [String] = []
         var chars = 0
         var visited = 0
+        var reminderRows: [String] = []
+        var noteBody: [String] = []
         func walk(_ element: AXUIElement, depth: Int) {
             guard depth < 60, visited < 8000, chars < Self.maxCharsPerWindow else { return }
             visited += 1
             let role = string(element, kAXRoleAttribute) ?? ""
             if Self.skipped.contains(role) || string(element, kAXSubroleAttribute) == "AXSecureTextField" { return }
+            if bundle == "com.apple.reminders", role == "AXCheckBox",
+               let name = string(element, kAXTitleAttribute)?.nilIfEmpty ?? string(element, kAXDescriptionAttribute)?.nilIfEmpty {
+                let done = (value(element, kAXValueAttribute) as? NSNumber)?.boolValue ?? false
+                let line = Self.reminderLine(name, done: done)
+                if let line {
+                    reminderRows.append(line)
+                    chars += line.count
+                    return
+                }
+            }
             if Self.textRoles.contains(role), let text = string(element, kAXValueAttribute) ?? string(element, kAXTitleAttribute) {
+                let start = lines.count
                 for line in text.components(separatedBy: .newlines) {
                     let clean = line.trimmingCharacters(in: .whitespaces)
                     guard !clean.isEmpty, clean != lines.last || clean.contains(where: \.isNumber) else { continue }
@@ -143,12 +183,25 @@ final class ScreenReader {
                     chars += part.count
                 }
                 // A text area's value already holds everything inside it.
-                if role == "AXTextArea" { return }
+                if role == "AXTextArea" {
+                    if bundle == "com.apple.Notes", lines.count - start > noteBody.count {
+                        noteBody = Array(lines.dropFirst(start))
+                    }
+                    return
+                }
             }
             for child in value(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(child, depth: depth + 1) }
         }
         walk(window, depth: 0)
+        if !noteBody.isEmpty { return noteBody }
+        if !reminderRows.isEmpty { return reminderRows }
         return lines
+    }
+
+    static func reminderLine(_ name: String, done: Bool) -> String? {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, !["complete", "mark as completed", "completed", "incomplete", "reminder"].contains(cleaned.lowercased()) else { return nil }
+        return (done ? "☑ " : "☐ ") + String(cleaned.prefix(500))
     }
 
     // MARK: Browser tabs

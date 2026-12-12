@@ -2,26 +2,20 @@
 
 import { Ori } from "@origami/core/kit";
 import { ArrowUp, Globe2, Link2, Plus, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { inputProblem, linksIn } from "@/lib/client/start";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const draftKey = "origami:pending";
 export function Maker({
   onBuild,
-  signedIn,
   initial = "",
   onEdit,
 }: {
-  onBuild?: (text: string) => void;
-  signedIn?: boolean;
+  onBuild: (text: string) => void;
   initial?: string;
   onEdit?: () => void;
 }) {
-  const router = useRouter();
   const [draft, setDraft] = useState(initial);
   const [adding, setAdding] = useState(false);
   const [link, setLink] = useState("");
@@ -29,19 +23,6 @@ export function Maker({
   const { urls, goal } = linksIn(draft);
   const issue = inputProblem(draft);
 
-  useEffect(() => {
-    if (!onBuild) return;
-    try {
-      const stored = sessionStorage.getItem(draftKey);
-      if (stored) {
-        sessionStorage.removeItem(draftKey);
-        if (!initial) setDraft(stored);
-      }
-    } catch (error) {
-      console.error("Reading the draft failed", error);
-      toast.error("Your browser blocked the saved draft.");
-    }
-  }, []);
   useEffect(() => {
     if (initial) box.current?.focus({ preventScroll: true });
   }, [initial]);
@@ -52,15 +33,7 @@ export function Maker({
   }
   function submit() {
     if (issue || adding) return;
-    if (onBuild) return onBuild(draft.trim());
-    try {
-      sessionStorage.setItem(draftKey, draft.trim());
-    } catch (error) {
-      console.error("Saving the draft failed", error);
-      toast.error("Your browser blocked draft storage. Sign in first.");
-      return;
-    }
-    router.push(signedIn ? "/app" : "/login");
+    onBuild(draft.trim());
   }
   function attach() {
     const parsed = linksIn(link);
@@ -153,7 +126,7 @@ export function Maker({
             data-press
             className="flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm text-primary-foreground disabled:opacity-50"
           >
-            {onBuild ? "Make app" : "Get started"}
+            Make app
             <ArrowUp className="size-4" />
           </button>
         </div>

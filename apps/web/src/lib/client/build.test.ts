@@ -41,8 +41,8 @@ describe("makeApp (client)", () => {
     expect(JSON.parse(String(init?.body))).toEqual(body);
     expect(handlers.idea).toHaveBeenCalledWith(idea);
     expect(handlers.found.mock.calls).toEqual([
-      ["t3", 1, undefined],
-      ["t1", 0, "No laptop found"],
+      ["t3", 1, undefined, undefined],
+      ["t1", 0, "No laptop found", undefined],
     ]);
     expect(handlers.data).toHaveBeenCalledWith(data);
     expect(handlers.program.mock.calls).toEqual([["root = "], ["root = App()"]]);
@@ -148,6 +148,16 @@ describe("source lifecycle", () => {
     expect(open.mock.calls).toEqual([[{ url: doc("t2").url, quote: "Now 2 kg", value: "2 kg" }]]);
     expect(items[0].facts.weight.was).toBe("3 kg");
     expect(merged.items[0].facts.weight).toEqual(weight);
+  });
+  it("fills missing photography on refresh without changing the source values", async () => {
+    const image = "https://t1.test/product.webp";
+    const updated = { ...doc("t1"), images: [{ src: image, alt: original.name }] };
+    fetcher.mockResolvedValueOnce(Response.json({ pages: [{ ...page("t1"), doc: updated }] }))
+      .mockResolvedValueOnce(Response.json({ items: [original] }));
+    expect(await refreshApp(before)).toEqual({
+      changed: 0, problems: [], data: { ...before, items: [{ ...before.items[0], image }] },
+    });
+    expect(before).toEqual(buildAppData(idea, [doc("t1")], [original]));
   });
   it("rejects an entirely failed refresh", async () => {
     fetcher.mockResolvedValueOnce(Response.json({ pages: [{ id: "t1", url: doc("t1").url, error: "Offline" }] }));

@@ -1,18 +1,21 @@
 import SwiftUI
 
-struct DesktopCard: Decodable, Equatable {
-    enum Kind: String, Decodable { case plan, decide, learn }
-    struct Detail: Decodable, Equatable {
+struct DesktopCard: Codable, Equatable {
+    enum Kind: String, Codable { case plan, decide, learn }
+    struct Detail: Codable, Equatable {
         let label: String
         let value: String
     }
-    struct Row: Decodable, Equatable {
+    struct Row: Codable, Equatable {
         let name: String
         let details: [Detail]
     }
     let title: String
     let kind: Kind
     let rows: [Row]
+    // Imported completion belongs to the local card. A page message cannot set it.
+    private(set) var initiallyDone: Set<Int> = []
+    private enum CodingKeys: CodingKey { case title, kind, rows }
 
     enum InputError: LocalizedError {
         case empty, tooLong
@@ -26,15 +29,24 @@ struct DesktopCard: Decodable, Equatable {
 
     static func checklist(_ text: String, title: String = "Checklist") throws -> DesktopCard {
         guard text.utf16.count <= 32_000 else { throw InputError.tooLong }
-        let rows = text.split(whereSeparator: \.isNewline).compactMap { line -> Row? in
-            let name = String(line).trimmingCharacters(in: .whitespaces)
-                .replacingOccurrences(of: #"^(?:[-*•☐]\s+|\d+[.)]\s+)?(?:\[ \]\s+)?"#, with: "", options: .regularExpression)
-            return name.isEmpty ? nil : Row(name: name, details: [])
+        var rows: [Row] = []
+        var checked: Set<Int> = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            let item = line.trimmingCharacters(in: .whitespaces)
+            let prefix = item.prefixMatch(of: #/(?:(?:[-*•]|\d+[.)])\s+)?(?:([☐☑✓✔]|\[[ xX]\])(?:\s+|$))?/#)
+            let name = String(item[(prefix?.range.upperBound ?? item.startIndex)...])
+            guard !name.isEmpty else { continue }
+            guard rows.count < 96 else { throw InputError.tooLong }
+            if let marker = prefix?.output.1, marker != "[ ]", marker != "☐" {
+                checked.insert(rows.count)
+            }
+            rows.append(Row(name: name, details: []))
         }
         guard !rows.isEmpty else { throw InputError.empty }
-        guard rows.count <= 96 else { throw InputError.tooLong }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return DesktopCard(title: trimmed.isEmpty ? "Checklist" : trimmed, kind: .plan, rows: rows)
+        var card = DesktopCard(title: trimmed.isEmpty ? "Checklist" : trimmed, kind: .plan, rows: rows)
+        card.initiallyDone = checked
+        return card
     }
 
     func remaining(_ done: Set<Int>) -> WidgetList {
@@ -52,10 +64,67 @@ struct DesktopCard: Decodable, Equatable {
 /// A card is a local snapshot. Checking off a task never modifies a generated app's private state.
 @MainActor final class CardWindows: NSObject, NSWindowDelegate {
     static let shared = CardWindows()
-    private var panels: [NSPanel] = []
+    private var panels: [UUID: NSPanel] = [:]
+    private var shelf: WidgetShelf?
+    private var account: String?
     private var cascade = NSPoint.zero
+    private var terminating = false
+    var count: Int { panels.count }
 
-    func show(_ card: DesktopCard) {
+    func restore() {
+        do {
+            let url = URL.applicationSupportDirectory.appending(path: "app.origami.notch/widgets.json")
+            shelf = try WidgetShelf(file: url)
+            setAccount(nil)
+        } catch { report(error) }
+    }
+
+    func setAccount(_ user: String?) {
+        account = user
+        guard let shelf else { return }
+        for widget in shelf.widgets {
+            if widget.isVisible(to: user) {
+                if panels[widget.id] == nil { present(widget) }
+            } else {
+                panels.removeValue(forKey: widget.id)?.close()
+            }
+        }
+    }
+
+    @discardableResult func show(_ card: DesktopCard, fromAccount: Bool = false) -> Bool {
+        guard !fromAccount || account != nil else {
+            report(URLError(.userAuthenticationRequired))
+            return false
+        }
+        do {
+            let widget = SavedWidget(card: card, owner: fromAccount ? account : nil)
+            guard shelf != nil else { throw CocoaError(.fileReadUnknown) }
+            try shelf?.save(widget)
+            present(widget)
+            return true
+        } catch {
+            report(error)
+            return false
+        }
+    }
+
+    private func update(_ id: UUID, change: (inout SavedWidget) -> Void) {
+        guard var item = shelf?.widgets.first(where: { $0.id == id }) else { return }
+        let previous = item
+        change(&item)
+        guard item != previous else { return }
+        do { try shelf?.save(item) } catch { report(error) }
+    }
+
+    private func report(_ error: Error) {
+        log("Origami: could not save or restore widgets: \(error)")
+        let alert = NSAlert(error: error)
+        alert.messageText = "Couldn’t save or restore desktop widgets"
+        alert.runModal()
+    }
+
+    private func present(_ widget: SavedWidget) {
+        let card = widget.card
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 356, height: 308),
                             styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel],
                             backing: .buffered, defer: false)
@@ -65,27 +134,57 @@ struct DesktopCard: Decodable, Equatable {
         panel.isReleasedWhenClosed = false
         panel.isMovableByWindowBackground = true
         panel.hidesOnDeactivate = false
-        panel.level = .floating
+        panel.level = widget.pinned ? .floating : .normal
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.delegate = self
-        panel.contentView = NSHostingView(rootView: CardView(card: card, setFloating: { [weak panel] pinned in
+        panel.contentView = NSHostingView(rootView: CardView(card: card, checked: widget.done, pinned: widget.pinned, setFloating: { [weak self, weak panel] pinned in
             panel?.level = pinned ? .floating : .normal
+            self?.update(widget.id) { $0.pinned = pinned }
+        }, saveProgress: { [weak self] done in
+            self?.update(widget.id) { $0.done = done }
         }))
         panel.minSize = NSSize(width: 322, height: 238)
-        panel.center()
-        if panels.isEmpty { cascade = NSPoint(x: panel.frame.minX, y: panel.frame.maxY) }
-        cascade = panel.cascadeTopLeft(from: cascade)
-        panels.append(panel)
-        panel.makeKeyAndOrderFront(nil)
+        let area = NSScreen.main?.visibleFrame ?? panel.screen?.visibleFrame ?? panel.frame
+        let origin = NSPoint(x: area.maxX - panel.frame.width - 18, y: area.maxY - 18)
+        if panels.isEmpty || cascade.y - panel.frame.height < area.minY { cascade = origin }
+        if let frame = widget.frame, NSScreen.screens.contains(where: { $0.visibleFrame.contains(frame) }) {
+            panel.setFrame(frame, display: false)
+        } else {
+            panel.setFrameTopLeftPoint(cascade)
+            cascade = NSPoint(x: max(area.minX, cascade.x - 24), y: cascade.y - 32)
+        }
+        panels[widget.id] = panel
+        panel.delegate = self
+        update(widget.id) { $0.frame = panel.frame }
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { animation in
+            animation.duration = Motion.reduceMotion ? 0 : Motion.openDuration
+            animation.timingFunction = Motion.easeOut
+            panel.animator().alphaValue = 1
+        }
+    }
+
+    func windowDidMove(_ notification: Notification) { saveFrame(notification) }
+    func windowDidEndLiveResize(_ notification: Notification) { saveFrame(notification) }
+
+    private func saveFrame(_ notification: Notification) {
+        guard let panel = notification.object as? NSPanel, !panel.inLiveResize,
+              let id = panels.first(where: { $0.value === panel })?.key else { return }
+        update(id) { $0.frame = panel.frame }
     }
 
     func windowWillClose(_ notification: Notification) {
-        panels.removeAll { $0 === notification.object as? NSWindow }
+        guard !terminating, let panel = notification.object as? NSPanel,
+              let id = panels.first(where: { $0.value === panel })?.key else { return }
+        panels.removeValue(forKey: id)
+        do { try shelf?.remove(id) } catch { report(error) }
     }
 
-    func closeAll() {
-        for panel in panels { panel.close() }
+    func showAll() {
+        for panel in panels.values { panel.orderFrontRegardless() }
     }
+
+    func prepareToQuit() { terminating = true }
 
     func makeList(_ text: String, title: String = "Checklist") throws {
         show(try .checklist(text, title: title))
@@ -95,11 +194,20 @@ struct DesktopCard: Decodable, Equatable {
 struct CardView: View {
     let card: DesktopCard
     let setFloating: (Bool) -> Void
-    @State private var floating = true
-    @State private var done: Set<Int> = []
+    let saveProgress: (Set<Int>) -> Void
+    @State private var floating: Bool
+    @State private var done: Set<Int>
     @State private var index = 0
     @State private var revealed = false
     @State private var message: String?
+
+    init(card: DesktopCard, checked: Set<Int>? = nil, pinned: Bool = true, setFloating: @escaping (Bool) -> Void, saveProgress: @escaping (Set<Int>) -> Void = { _ in }) {
+        self.card = card
+        self.setFloating = setFloating
+        self.saveProgress = saveProgress
+        _floating = State(initialValue: pinned)
+        _done = State(initialValue: checked ?? card.initiallyDone)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -111,6 +219,17 @@ struct CardView: View {
                 } label: { Image(systemName: floating ? "pin.fill" : "pin") }
                     .help(floating ? "Stop floating above other windows" : "Keep on top")
                     .accessibilityLabel(floating ? "Unpin" : "Pin")
+                if done.count < card.rows.count {
+                    Menu {
+                        Button("Copy list for Apple’s widget gallery") {
+                            NSPasteboard.general.clearContents()
+                            message = NSPasteboard.general.setString(card.remaining(done).text, forType: .string)
+                                ? "In Edit Widgets, add Origami Checklist. Edit its List to paste." : "Couldn’t copy the list."
+                        }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 23)
+                    .accessibilityLabel("More options")
+                }
                 ShareLink(item: card.summary(done)) { Image(systemName: "square.and.arrow.up") }
                     .help("Share a text summary")
             }.buttonStyle(.borderless).frame(height: 18)
@@ -147,25 +266,15 @@ struct CardView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 }
             }
-            Divider()
-            HStack {
-                if !done.isEmpty {
-                    Button("Reset") { done.removeAll(); message = nil }.buttonStyle(.borderless)
-                }
-                Spacer()
-                if done.count < card.rows.count {
-                    Button("Copy for Widget", systemImage: "square.on.square") {
-                        NSPasteboard.general.clearContents()
-                        message = NSPasteboard.general.setString(card.remaining(done).text, forType: .string)
-                            ? "Paste into Edit Widget → List." : "Couldn’t copy the list."
-                    }.help("Copy remaining item names for the Origami checklist widget")
-                }
-            }.controlSize(.small)
+            if !done.isEmpty {
+                Button("Reset checklist") { done.removeAll(); message = nil }.buttonStyle(.borderless).controlSize(.small)
+            }
             if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(.horizontal, 18).padding(.top, 7).padding(.bottom, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.regularMaterial)
+        .onChange(of: done) { message = nil; saveProgress(done) }
     }
 
     private func details(_ row: DesktopCard.Row) -> some View {

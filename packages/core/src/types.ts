@@ -17,6 +17,7 @@ export interface TabDoc {
 }
 
 export interface PageImage {
+  share?: boolean;
   src: string;
   alt: string;
 }

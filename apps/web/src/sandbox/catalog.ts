@@ -94,7 +94,7 @@ export const CATALOG: CatalogEntry[] = [
   { path: "@/components/ui/analytics-chart", names: ["AnalyticsLineChart"], doc: "A polished line chart with a hover tooltip. `<AnalyticsLineChart data={[{ date: \"2026-01\", label: \"Jan\", value: 12 }]} valueLabel=\"…\" height={240} />`." },
 
   // Beautiful UI (Halo)
-  { path: "@/components/ui/halo-segmented", names: ["HaloSegmented"], doc: "A segmented control with a sliding highlight. `<HaloSegmented items={[{ value, label }]} value onValueChange />`. Use for switching views or modes." },
+  { path: "@/components/ui/halo-segmented", names: ["HaloSegmented"], doc: "A compact flat segmented control. `<HaloSegmented items={[{ value, label }]} value onValueChange />`. Use for switching views or modes." },
   { path: "@/components/ui/halo-tabs", names: ["HaloTabs", "HaloTabsList", "HaloTabsTrigger", "HaloTabsIndicator", "HaloTabsContent"], doc: "Tabs with a gliding indicator: `<HaloTabs defaultValue=\"a\"><HaloTabsList><HaloTabsTrigger value=\"a\">…</HaloTabsTrigger><HaloTabsIndicator /></HaloTabsList><HaloTabsContent value=\"a\">…</HaloTabsContent></HaloTabs>`." },
   { path: "@/components/ui/halo-progress", names: ["HaloProgress"], doc: "A progress bar with a label and value: `<HaloProgress value={60} label=\"…\" showValue />`." },
 
@@ -105,15 +105,17 @@ export const CATALOG: CatalogEntry[] = [
   { path: "@/components/kokonutui/smooth-tab", names: [], defaultName: "SmoothTab", doc: "Tabs where content swipes between panels. `<SmoothTab items={[{ id, title, icon: LucideIcon, content: <…/> }]} defaultTabId=\"…\" />`." },
   { path: "@/components/kokonutui/split-flap-text", names: [], defaultName: "SplitFlapText", doc: "A departures-board split-flap display. `<SplitFlapText text=\"GOA\" />` or `words={[…]}` to cycle. Short uppercase words only." },
   { path: "@/components/kokonutui/wheel-picker", names: [], defaultName: "WheelPicker", doc: "An iOS-style wheel picker. `<WheelPicker columns={[{ id, label, options: [{ value, label }] }]} value onValueChange />`." },
-  { path: "@/components/kokonutui/liquid-slider", names: [], defaultName: "LiquidSlider", doc: "A tactile slider showing its value. `<LiquidSlider value onValueChange min max step unit label />`. Use for the one input that matters most (a budget, a weight)." },
+  { path: "@/components/kokonutui/liquid-slider", names: [], defaultName: "LiquidSlider", doc: "For measuring actual liquids only, such as water intake. `<LiquidSlider value onValueChange min max step unit label />`. Use Slider for time, budgets, weights and all other numeric input." },
   { path: "@/components/kokonutui/hold-button", names: [], defaultName: "HoldButton", doc: "Press and hold to confirm. `<HoldButton holdDuration={1200} onHoldComplete={…}>Reset</HoldButton>`." },
   { path: "@/components/kokonutui/marker-text", names: ["Mark", "MarkerText"], doc: "Hand-drawn marks on words. `<MarkerText show><span>Pick <Mark type=\"highlight\">this one</Mark></span></MarkerText>` (highlight | underline | circle | box | strike)." },
 
   // Origami
   {
     path: "origami",
-    names: ["useApp", "Fact", "Source", "num", "text", "has", "useSaved", "openSource"],
+    names: ["useApp", "AppVisual", "WeekStrip", "Fact", "Source", "num", "text", "has", "useSaved", "openSource"],
     doc: [
+      "<WeekStrip start={1} selected={day} onSelect={setDay} completed={[1,2]} /> renders seven equal day buttons. Use start={8} for Week 2. Day numbers are one-based.",
+      "<AppVisual className='h-32' /> shows clickable source photos or a decorative paper illustration for the topic. It returns nothing for an unmatched topic without photos.",
       "The data and its sources. Always import from here; never type a fact into the code.",
       "`const { idea, fields, items } = useApp()`: `items` is `{ id, name, image, site, facts }[]`, `fields` is `{ key, label, kind, unit, better }[]`.",
       "`<Fact item={item} field=\"price\" />` shows a value as its page words it; clicking it opens the page at that line. Use it for every value a person reads.",

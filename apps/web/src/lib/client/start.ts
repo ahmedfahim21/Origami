@@ -2,6 +2,7 @@
 
 import { type AppData, type FoundPages, siteOf } from "@origami/core";
 
+import type { MakeParts } from "@/lib/notch";
 import type { ApiApp } from "@/lib/rows";
 
 import { json } from "./api";
@@ -44,6 +45,7 @@ export interface StartSource {
   label: string;
   state: "reading" | "done" | "failed";
   note?: string;
+  names?: string[];
 }
 
 export interface StartProgress {
@@ -68,7 +70,6 @@ export async function startApp(text: string, about: string, onProgress: (p: Star
   if (issue) throw new Error(issue);
   const progress: StartProgress = { stage: urls.length ? `Reading ${plural(urls.length, "page")}` : "Finding the pages", title: null, sources: [], lines: 0 };
   const report = () => onProgress({ ...progress, sources: progress.sources.map((s) => ({ ...s })) });
-  const source = (id: string) => progress.sources.find((s) => s.id === id);
   report();
 
   let pages: { url: string; title: string }[] = urls.map((url) => ({ url, title: siteOf(url) }));
@@ -81,31 +82,51 @@ export async function startApp(text: string, about: string, onProgress: (p: Star
   progress.stage = `Reading ${plural(pages.length, "page")}`;
   report();
 
-  const read = await readPages(
-    pages.map((p, i) => ({ id: `t${i + 1}`, url: p.url })),
-    signal,
-  );
+  return buildFromSources({ docs: [], pictures: [], toRead: pages.map((p, i) => ({ id: "t" + (i + 1), url: p.url })), goal },
+    about, onProgress, signal, progress);
+}
+
+export type MacBuild = Omit<MakeParts, "keys"> & { goal: string; question?: string };
+
+/** Screen and web requests share the same streaming generation and saving path. */
+export async function buildFromSources(
+  input: MacBuild, about: string, onProgress: (p: StartProgress) => void, signal: AbortSignal, webProgress?: StartProgress,
+): Promise<ApiApp> {
+  const { toRead, pictures, goal, question } = input;
+  const progress: StartProgress = webProgress ?? {
+    title: goal || null, stage: "Reading your selection", lines: 0,
+    sources: [
+      ...input.docs.map(d => ({ id: d.id, label: d.title, state: "reading" as const })),
+      ...pictures.map(p => ({ id: p.tabId, label: "Capture from " + p.app, state: "reading" as const })),
+      ...toRead.map(t => ({ id: t.id, label: siteOf(t.url), state: "reading" as const })),
+    ].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })),
+  };
+  const report = () => onProgress({ ...progress, sources: progress.sources.map((s) => ({ ...s })) });
+  const source = (id: string) => progress.sources.find((s) => s.id === id);
+  if (!webProgress) report();
+  const read = toRead.length ? await readPages(toRead, signal) : [];
   for (const r of read) {
     if (r.doc?.blocks.length) continue;
     Object.assign(source(r.id)!, { state: "failed", note: r.error ?? "Nothing readable on this page" });
   }
-  const docs = read.flatMap((r) => (r.doc?.blocks.length ? [r.doc] : []));
+  const docs = [...input.docs, ...read.flatMap((r) => (r.doc?.blocks.length ? [r.doc] : []))];
   report();
-  if (!docs.length)
+  if (!docs.length && !pictures.length)
     throw new Error("None of those pages could be read. Pages behind a sign-in can't be read from here; the Mac app can read them on your screen.");
 
   progress.stage = "Choosing what to make";
   report();
   const made = await makeApp(
-    { docs, pictures: [], goal: goal || undefined, about: about || undefined },
+    { docs, pictures, goal: goal || undefined, about: about || undefined, interactive: webProgress ? undefined : true, question },
     {
       idea: (idea) => {
         progress.title = idea.title;
         progress.stage = "Reading what's needed";
         report();
       },
-      found: (tabId, count, error) => {
+      found: (tabId, count, error, names) => {
         const s = source(tabId);
+        if (s && names) s.names = names;
         if (s) Object.assign(s, error || count === 0 ? { state: "failed", note: error ?? "Nothing for this app" } : { state: "done", note: `${count} found` });
         report();
       },
@@ -115,7 +136,9 @@ export async function startApp(text: string, about: string, onProgress: (p: Star
         report();
       },
       program: (program) => {
-        progress.lines = program.split("\n").length;
+        const lines = program.split("\n").length;
+        if (lines === progress.lines) return;
+        progress.lines = lines;
         report();
       },
     },

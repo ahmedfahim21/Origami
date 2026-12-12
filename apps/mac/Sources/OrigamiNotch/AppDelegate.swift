@@ -10,15 +10,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hotKeyProblems: [String] = []
     private var progress: AnyCancellable?
     private var statusItem: NSStatusItem!
+    private var pendingWidgets: [String] = []
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard let ticket = NotchModel.widgetTicket(url) else { continue }
+            if let notch { notch.model.requestWidget(ticket) }
+            else { pendingWidgets.append(ticket) }
+        }
+    }
+
     private var talkKeys: TalkKeys!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        CardWindows.shared.restore()
         notch = NotchController()
+        for ticket in pendingWidgets { notch.model.requestWidget(ticket) }
+        pendingWidgets.removeAll()
         NSApp.servicesProvider = self
         talkKeys = TalkKeys { [weak self] in self?.notch.talk($0) }
         // A shortcut starts with the same two keys as talking: it wins, and the hold isn't talk.
         register(kVK_Space, Config.shortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.toggle(byKeyboard: true) }
         register(kVK_ANSI_F, Config.pointLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.togglePoint() }
+        register(kVK_ANSI_W, Config.widgetLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.newWidget() }
         register(kVK_ANSI_X, Config.selectShortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.selectOnScreen() }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -85,6 +99,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         log("Origami: access at launch accessibility=\(AXIsProcessTrusted()) screen=\(CGPreflightScreenCaptureAccess()) bundle=\(Bundle.main.bundlePath)")
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        CardWindows.shared.prepareToQuit()
+    }
+
+    @objc private func revealWidgets() { CardWindows.shared.showAll() }
+
     private func register(_ key: Int, _ label: String, action: @escaping () -> Void) {
         do {
             hotKeys.append(try HotKey(keyCode: key, modifiers: controlKey | optionKey, label: label) { MainActor.assumeIsolated(action) })
@@ -100,6 +120,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, notch.isOpen ? "Close Origami" : "Open Origami  \(Config.shortcutLabel)", #selector(toggle))
         if notch.model.canPoint { add(menu, "Find on Screen  \(Config.pointLabel)", #selector(point)) }
         if !notch.model.pointing && notch.model.phase != .working && !notch.model.changing && !notch.model.readingScreen { add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select)) }
+        if notch.model.canStartWidget {
+            add(menu, "New Desktop Widget  \(Config.widgetLabel)", #selector(newWidget))
+        }
+        if CardWindows.shared.count > 0 {
+            add(menu, "Show Desktop Widgets (\(CardWindows.shared.count))", #selector(revealWidgets))
+        }
         if NSPasteboard.general.availableType(from: [.string]) != nil {
             add(menu, "Checklist from Clipboard", #selector(clipboardList))
         }
@@ -129,6 +155,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.target = self
         menu.addItem(item)
     }
+
+    @objc private func newWidget() { notch.newWidget() }
 
     @objc private func clipboardList() {
         do { try CardWindows.shared.makeList(NSPasteboard.general.string(forType: .string) ?? "") }

@@ -2,12 +2,12 @@
 
 import "./maps";
 
-import { type AppData, type Idea, siteOf } from "@origami/core";
+import { type AppData, type Idea } from "@origami/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, call, json, whenSignedOut } from "@/lib/client/api";
-import { changeApp, Clarification, makeApp, readPages, saveMade } from "@/lib/client/build";
-import { appendScreen, clipForm, desktopCard, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac } from "@/lib/notch";
+import { changeApp } from "@/lib/client/build";
+import { appendScreen, clipForm, desktopCard, inMacApp, type MakeAsk, type NotchApi, partsOf, sourceMessage, toMac, type WidgetRequest, widgetCard } from "@/lib/notch";
 import type { ApiApp, ApiAppSummary } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 import { browserClient } from "@/lib/supabase/browser";
@@ -15,8 +15,6 @@ import { browserClient } from "@/lib/supabase/browser";
 import { SandboxApp, type SourceClick } from "./sandbox-app";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
 interface Shown {
   /** Set once the app is saved. */
   id: string | null;
@@ -26,11 +24,7 @@ interface Shown {
   state: Record<string, unknown>;
 }
 
-/**
- * The Mac notch's app area. The Mac app draws everything else natively (what to make, what
- * it's made from, progress); this page makes the app through the API, tells the Mac app how
- * it's going, and shows the app once it starts to appear.
- */
+/** Capture here, open the build in the browser, and only mount completed tools on request. */
 export function NotchView() {
   const [mac, setMac] = useState<boolean | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -41,83 +35,25 @@ export function NotchView() {
   const previous = useRef<Pick<Shown, "data" | "program"> | null>(null);
   const saveTimer = useRef<number | undefined>(undefined);
 
-  const make = useCallback(async ({ sources, goal, interactive, question }: MakeAsk) => {
+  const make = useCallback(async ({ sources, goal, question }: MakeAsk) => {
     stop.current?.abort();
     const ctl = new AbortController();
     stop.current = ctl;
     previous.current = null;
     setShown(null);
     try {
-      const parts = partsOf(sources);
-      const key = (id: string) => parts.keys[id]!;
-      for (const id of Object.keys(parts.keys)) toMac({ type: "source", key: key(id), state: "reading" });
-      if (parts.docs.length + parts.pictures.length + parts.toRead.length === 0) {
-        throw new Error("There's nothing to make an app from. Add a window or a tab, or drag over something on screen.");
-      }
-
-      let docs = parts.docs;
-      if (parts.toRead.length) {
-        toMac({ type: "stage", text: `Reading ${plural(parts.toRead.length, "page")}` });
-        const read = await readPages(parts.toRead, ctl.signal);
-        for (const r of read) if (!r.doc) toMac({ type: "source", key: key(r.id), state: "failed", note: r.error ?? `Couldn't read ${siteOf(r.url)}` });
-        docs = [...docs, ...read.flatMap((r) => (r.doc ? [r.doc] : []))];
-      }
-      if (docs.length + parts.pictures.length === 0)
-        throw new Error("None of it could be read. A page behind a sign-in can only be used while it's the tab in front.");
-
-      toMac({ type: "stage", text: "Choosing what to make" });
-
-      let writing = false;
-      const made = await makeApp(
-        { docs, pictures: parts.pictures, interactive, question, goal: goal.trim() || undefined, about: about.current || undefined },
-        {
-          idea: (idea) => {
-            toMac({ type: "idea", title: idea.title });
-            toMac({ type: "stage", text: "Reading what's needed" });
-          },
-          found: (tabId, count, error) =>
-            toMac({
-              type: "source",
-              key: key(tabId),
-              state: error || count === 0 ? "failed" : "done",
-              note: error ?? (count ? `${count} found` : "Nothing for this app"),
-            }),
-          data: (data) => {
-            const rows = data.items.slice(0, 4).map((item) =>
-              [
-                item.name,
-                ...data.idea.fields
-                  .flatMap((f) => {
-                    const fact = item.facts[f.key];
-                    return fact?.confirmed ? [f.label + " " + fact.text.slice(0, 60)] : [];
-                  })
-                  .slice(0, 2),
-              ].join("  ·  "),
-            );
-            toMac({ type: "preview", rows });
-            toMac({ type: "stage", text: "Building controls for " + plural(data.items.length, "item") });
-          },
-          program: () => {
-            if (!writing) {
-              writing = true;
-              toMac({ type: "stage", text: "Writing your app" });
-            }
-          },
-        },
-        ctl.signal,
-      );
+      const { docs, pictures, toRead } = partsOf(sources);
+      if (!docs.length && !pictures.length && !toRead.length) throw new Error("Select some readable text, a tab or a screenshot.");
+      const { ticket } = await json<{ ticket: string }>("transfer", {
+        body: { kind: "build", docs, pictures, toRead, goal, question }, signal: ctl.signal,
+      });
       ctl.signal.throwIfAborted();
-      toMac({ type: "stage", text: "Saving your app" });
-      const created = await saveMade(made, ctl.signal);
-      setShown({ id: created.id, idea: made.idea, data: made.data, program: made.program, state: {} });
-      toMac({ type: "showing" });
-      toMac({ type: "built", appId: created.id, title: made.idea.title, suggestions: made.idea.suggestions ?? [] });
+      toMac({ type: "handoff", ticket });
     } catch (err) {
       if (ctl.signal.aborted) return;
-      if (err instanceof Clarification) return toMac({ type: "clarify", question: err.question, choices: err.choices });
       // Being signed out has its own message, from whenSignedOut.
       if (err instanceof ApiError && err.status === 401) return;
-      console.error("Making an app in the notch failed:", err);
+      console.error("Opening the browser build failed:", err);
       toMac({ type: "failed", message: message(err) });
     }
   }, []);
@@ -147,9 +83,9 @@ export function NotchView() {
     setMac(true);
     const check = async () => {
       try {
-        const me = await json<{ about: string | null }>("me");
+        const me = await json<{ id: string; about: string | null }>("me");
         about.current = me.about ?? "";
-        toMac({ type: "ready", signedIn: true });
+        toMac({ type: "ready", signedIn: true, userId: me.id });
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) return toMac({ type: "ready", signedIn: false });
         console.error("Checking who's signed in failed:", err);
@@ -162,6 +98,23 @@ export function NotchView() {
       toMac({ type: "failed", message: message(err) });
     };
     const api: NotchApi = {
+      async widgetResult(ticket, added) {
+        await json("transfer", { body: { kind: "finish", ticket, added } });
+      },
+      async widget(ticket) {
+        let taken = false;
+        try {
+          const request = await json<WidgetRequest>("transfer", { body: { kind: "take", ticket, purpose: "widget" } });
+          taken = true;
+          const app = await json<ApiApp>("apps/" + request.appId);
+          if (!app.data || !app.program) throw new Error("This app is still being built.");
+          toMac({ type: "widget", ticket, card: widgetCard(request, app.data) });
+        } catch (err) {
+          console.error("Creating the desktop widget failed", err);
+          toMac({ type: "widgetFailed", ticket, message: message(err) });
+          if (taken) await json("transfer", { body: { kind: "finish", ticket, added: false } });
+        }
+      },
       recent() {
         json<{ apps: ApiAppSummary[] }>("apps")
           .then(({ apps }) =>

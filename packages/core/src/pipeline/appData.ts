@@ -147,13 +147,16 @@ export function withPictures(data: AppData, docs: Pick<TabDoc, "id" | "images">[
       if (item.image || !images.has(item.tabId)) return item;
       const pics = images.get(item.tabId)!;
       const name = words(item.name.replace(/\s*\([^)]*\)$/, ""));
-      const named = name.length
-        ? pics.find((p) => {
-            const alt = new Set(words(p.alt));
-            return name.filter((w) => alt.has(w)).length / name.length >= 0.6;
-          })
-        : undefined;
-      const image = named?.src ?? (perTab.get(item.tabId) === 1 ? pics[0]?.src : undefined) ?? null;
+      let best = 0;
+      let image = perTab.get(item.tabId) === 1 ? pics.find((p) => p.share)?.src ?? null : null;
+      for (const pic of pics) {
+        const alt = new Set(words(pic.alt));
+        const matches = name.filter((word) => alt.has(word)).length;
+        if (matches > best && matches >= 0.6 * name.length) {
+          best = matches;
+          image = pic.src;
+        }
+      }
       return { ...item, image };
     }),
   };

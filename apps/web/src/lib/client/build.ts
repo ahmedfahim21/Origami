@@ -139,7 +139,7 @@ export async function refreshApp(data: AppData): Promise<RefreshResult> {
         return null;
       }
       try {
-        return { id: r.id, found: (await json<{ items: FoundItem[] }>("extract", { body: { tab: r.doc, idea: data.idea } })).items };
+        return { id: r.id, doc: r.doc, found: (await json<{ items: FoundItem[] }>("extract", { body: { tab: r.doc, idea: data.idea } })).items };
       } catch (err) {
         if (err instanceof Error && "status" in err && err.status === 429) throw err;
         problems.push(`${siteOf(r.url)}: ${message(err)}`);
@@ -165,7 +165,7 @@ export async function refreshApp(data: AppData): Promise<RefreshResult> {
       continue;
     }
     const { data: merged, missing } = refreshTab(next, tab.id, tab.found);
-    next = merged;
+    next = tab.doc.images?.length ? withPictures(merged, [tab.doc]) : merged;
     for (const id of missing) problems.push(`Couldn't find ${data.items.find((i) => i.id === id)!.name} this time`);
   }
   const changed = next.items.flatMap((i) => Object.values(i.facts)).filter((f) => f.was !== undefined).length;
@@ -205,7 +205,7 @@ export class Clarification extends Error {
 
 export interface MakeHandlers {
   idea(idea: Idea): void;
-  found(tabId: string, count: number, error?: string): void;
+  found(tabId: string, count: number, error?: string, names?: string[]): void;
   /** The facts are in; the app is about to be written. */
   data(data: AppData): void;
   /** The app so far, while it's first written (a repair isn't shown half-done). */
@@ -224,7 +224,7 @@ export async function makeApp(body: MakeBody, on: MakeHandlers, signal: AbortSig
     if (e.type === "clarify") throw new Clarification(e.question, e.choices);
     if (e.type === "pictures") docs.push(...e.docs);
     else if (e.type === "idea") on.idea((idea = e.idea));
-    else if (e.type === "found") on.found(e.tabId, e.count, e.error);
+    else if (e.type === "found") on.found(e.tabId, e.count, e.error, e.names);
     else if (e.type === "data") on.data((data = e.data));
     else if (e.type === "repairing") repairing = true;
     else if (e.type === "delta") {

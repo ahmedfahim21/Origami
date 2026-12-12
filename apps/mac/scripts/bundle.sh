@@ -34,6 +34,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.4</string>
+  <key>CFBundleURLTypes</key>
+  <array><dict>
+    <key>CFBundleURLName</key><string>app.origami.notch.widget</string>
+    <key>CFBundleURLSchemes</key><array><string>origami-widget</string></array>
+  </dict></array>
   <key>LSUIElement</key><true/>
   <key>NSServices</key>
   <array><dict>

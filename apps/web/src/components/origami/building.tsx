@@ -11,6 +11,7 @@ export interface BuildingSource {
   label: string;
   state: "reading" | "done" | "failed";
   note?: string;
+  names?: string[];
 }
 
 /**
@@ -33,17 +34,26 @@ export function Building({
   onStop?: () => void;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-10">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-10 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200">
       <div className="flex items-center gap-4" role="status">
         <Ori flavor={flavorOf(title)} mood="folding" className="size-14" />
         <div className="min-w-0">
-          <h2 className="truncate text-2xl tracking-tight">{title}</h2>
+          <h2 className="line-clamp-2 text-2xl tracking-tight">{title}</h2>
           <p className="text-sm text-muted-foreground">
             {stage}
-            {!preview && lines ? <span className="tabular-nums"> · {lines} lines</span> : null}
           </p>
         </div>
       </div>
+      <ol aria-label="Build progress" className="grid grid-cols-3 gap-2 text-xs">
+        {["Read sources", "Build controls", "Save"].map((label, index) => {
+          const step = stage === "Saving" ? 2 : preview ? 1 : 0;
+          return <li key={label} aria-current={step === index ? "step" : undefined}
+            className={index > step ? "text-muted-foreground" : ""}>
+            <div className={"mb-2 h-1 rounded-full transition-colors " + (index < step ? "bg-good" : index === step ? "bg-primary motion-safe:animate-pulse" : "bg-muted")} />
+            {label}
+          </li>;
+        })}
+      </ol>
       {sources.length > 0 && (
         <ul className="space-y-2 text-sm">
           {sources.map((s) => (
@@ -57,14 +67,17 @@ export function Building({
                   <span className="size-1.5 rounded-full bg-muted-foreground/40" />
                 )}
               </span>
-              <span className="truncate">{s.label}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate">{s.label}</p>
+                {!preview && s.names && <p className="truncate text-xs text-muted-foreground motion-safe:animate-in motion-safe:fade-in">{s.names.join(" · ")}</p>}
+              </div>
               {s.note && <span className="truncate text-xs text-muted-foreground">{s.note}</span>}
             </li>
           ))}
         </ul>
       )}
       {preview && preview.items.length > 0 && (
-        <section className="min-w-0 overflow-hidden rounded-2xl border bg-card">
+        <section className="min-w-0 overflow-hidden rounded-2xl border bg-card motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2">
           <h3 className="px-4 py-3 text-sm">From your sources · {preview.items.length} items</h3>
           <div className="max-h-72 overflow-auto" tabIndex={0} role="region" aria-label="Extracted values">
             <table className="w-full text-left text-sm">
@@ -96,6 +109,7 @@ export function Building({
           </div>
         </section>
       )}
+      {preview && !!lines && stage !== "Saving" && <p className="text-xs text-muted-foreground tabular-nums">{preview.idea.kind === "plan" ? "Laying out your plan" : preview.idea.kind === "learn" ? "Putting your study tools together" : "Building your comparison"} <span className="sr-only">{lines} lines written</span></p>}
       {onStop && (
         <div>
           <Button variant="outline" size="sm" onClick={onStop}>

@@ -170,6 +170,16 @@ import Testing
 }
 
 @MainActor @Suite struct ModelTests {
+    @Test func progressKeepsThePageTitleAndAvoidsRepeatingTheBrowser() {
+        func label(_ kind: NotchModel.Source.Kind) -> String {
+            NotchModel.Source(id: "t1", app: "Safari", kind: kind, icon: nil, included: true).progressTitle
+        }
+        #expect(label(.tab(url: "https://example.org", title: "Course guide")) == "Course guide")
+        #expect(label(.tab(url: "https://example.org", title: "")) == "https://example.org")
+        #expect(label(.window(title: "Shortlist", lines: [])) == "Safari · Shortlist")
+        #expect(label(.window(title: "", lines: [])) == "Safari")
+    }
+
     func context(selection: Bool = false, frontRead: Bool = true) -> ScreenReader.Context {
         var ctx = ScreenReader.Context()
         if frontRead { ctx.windows.append(.init(app: "Preview", bundle: nil, title: "specs.pdf", lines: ["Zen 13", "18 h"], front: true)) }
@@ -350,6 +360,24 @@ import Testing
         #expect(model.phase == .asking && model.sources.isEmpty)
     }
 
+    @Test func pointKeepsWordsAroundTheMatchAndMarksLongExcerpts() throws {
+        var search = WindowSearch(query: "graphs")
+        let prefix = "Shortest paths in weighted "
+        let suffix = " " + String(repeating: "a", count: 52) + " example"
+        let text = prefix + "Graphs" + suffix
+        search.windows = [
+            .init(app: "Notes", bundle: nil, title: "Study", lines: [text], front: true),
+            .init(app: "Preview", bundle: nil, title: "Book", lines: ["Chapter 2 " + text + " today"], front: false),
+            .init(app: "Safari", bundle: nil, title: "URL", lines: [String(repeating: "x", count: 200) + "graphs" + String(repeating: "y", count: 200)], front: false),
+        ]
+        let matches = search.matches
+        try #require(matches.count == 3)
+        #expect(matches[0].before == prefix && matches[0].hit == "Graphs" && matches[0].after == suffix)
+        #expect(matches[1].before == "…" + prefix && matches[1].after == suffix + "…")
+        #expect(matches[2].before == "…" + String(repeating: "x", count: 36))
+        #expect(matches[2].after == String(repeating: "y", count: 65) + "…")
+    }
+
     @Test func compactNotchFitsWithSeveralSources() throws {
         let model = NotchModel()
         model.account = .signedIn
@@ -422,6 +450,56 @@ import Testing
         #expect(m.included.map(\.id) == ["w0", "b1"])
         m.toggle("w0")
         #expect(m.included.map(\.id) == ["b1"])
+    }
+
+    @Test func phoneOffersPreferComparisonOverGenericIdeas() {
+        let model = NotchModel()
+        model.account = .signedIn
+        var ctx = ScreenReader.Context()
+        ctx.tabs = [.init(app: "Safari", bundle: nil, url: "https://www.amazon.in/", title: "Apple iPhone 16", active: true)]
+        model.screenRead(ctx)
+        #expect(model.suggested.actions.map(\.label).first == "Compare phones")
+        model.toggle("b0")
+        #expect(model.suggested.actions.map(\.label).isEmpty)
+    }
+
+    @Test func suggestsFromTheSelectionAndHandsOffOnlyAnOpaqueTicket() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        var ctx = context()
+        ctx.selection = .init(app: "Notes", bundle: nil, text: "IIT Madras, NIT Trichy and BITS Pilani")
+        model.screenRead(ctx)
+        #expect(model.suggested.actions.map(\.label) == ["Compare colleges", "Track deadlines"])
+        model.goal = "Compare colleges"
+        #expect(model.suggested.actions.map(\.label).isEmpty)
+        var urls: [URL] = []
+        var closes = 0
+        model.openURL = { urls.append($0); return true }
+        model.closeForBrowser = { closes += 1 }
+        model.make()
+        model.handle(["type":"handoff", "ticket":"https://other.test"])
+        #expect(urls.isEmpty && closes == 0)
+        let ticket = UUID().uuidString
+        model.handle(["type":"handoff", "ticket":ticket])
+        model.handle(["type":"handoff", "ticket":ticket])
+        #expect(urls == [Config.origin.appendingPathComponent("app/from-mac").appending(queryItems: [.init(name:"ticket", value:ticket)])])
+        #expect(closes == 1 && model.phase == .asking && model.goal.isEmpty && model.included.isEmpty)
+    }
+
+    @Test func keepsSourcesWhenTheBrowserCannotOpen() {
+        let m = NotchModel()
+        m.account = .signedIn
+        m.screenRead(context())
+        m.goal = "Make a plan"
+        let ids = m.included.map(\.id)
+        m.openURL = { _ in false }
+        m.closeForBrowser = { Issue.record("The notch should stay open") }
+        m.make()
+        m.handle(["type": "handoff", "ticket": UUID().uuidString])
+        guard case .failed(let message) = m.phase else { Issue.record("Missing browser error"); return }
+        #expect(message.contains("default browser"))
+        #expect(m.included.map(\.id) == ids && !ids.isEmpty)
+        #expect(m.goal == "Make a plan")
     }
 
     @Test func sendsWhatIsUsedAndTheRequestToThePage() throws {
@@ -536,7 +614,7 @@ import Testing
     @Test func opensOnlyWebLinks() {
         let m = NotchModel()
         var opened: [URL] = []
-        m.openURL = { opened.append($0) }
+        m.openURL = { opened.append($0); return true }
         m.handle(["type": "open", "url": "file:///etc/passwd"])
         m.handle(["type": "open", "url": "javascript:alert(1)"])
         m.handle(["type": "open", "url": "https://shop.test/aero#:~:text=18%20h"])

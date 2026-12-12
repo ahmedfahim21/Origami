@@ -25,7 +25,7 @@ describe("privateAddress", () => {
 
 describe("fetchPage", () => {
   it("reads a public page into numbered blocks, with links resolved against it", async () => {
-    net.mockResolvedValue(page('<html><head><title>Air</title><meta property="og:image" content="/air.jpg"></head><body><main><h1>MacBook Air</h1><p>Price ₹99,900 with a long enough sentence to count as a block of text.</p></main></body></html>'));
+    net.mockResolvedValue(page('<html><head><title>Air</title><meta property="og:image" content="/air.jpg"></head><body><main><img data-src="side.jpg" alt="MacBook Air in blue"><h1>MacBook Air</h1><p>Price ₹99,900 with a long enough sentence to count as a block of text.</p></main></body></html>'));
     const doc = await fetchPage("https://shop.test/air", "t3");
     expect(doc.id).toBe("t3");
     expect(doc.url).toBe("https://shop.test/air");
@@ -33,7 +33,10 @@ describe("fetchPage", () => {
     expect(doc.blocks.length).toBeGreaterThan(0);
     expect(doc.blocks.every((b) => b.id.startsWith("t3."))).toBe(true);
     expect(doc.blocks.map((b) => b.text).join(" ")).toContain("₹99,900");
-    expect(doc.images?.[0]?.src).toBe("https://shop.test/air.jpg");
+    expect(doc.images).toEqual([
+      { src: "https://shop.test/air.jpg", alt: "Air", share: true },
+      { src: "https://shop.test/side.jpg", alt: "MacBook Air in blue" },
+    ]);
     expect(net.mock.calls[0]![1]!.redirect).toBe("manual");
   });
   it.each([

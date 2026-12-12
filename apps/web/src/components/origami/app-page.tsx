@@ -1,6 +1,7 @@
 "use client";
 
 import "./maps";
+import { DesktopWidget } from "./desktop-widget";
 import { siteOf, windowOf } from "@origami/core";
 import { Link2, LoaderCircle, MoreHorizontal, Plus, RotateCw, Share2, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -252,6 +253,7 @@ export function AppPage({ id }: { id: string }) {
                 <RotateCw className={busy === "Reading the pages again" ? "animate-spin" : undefined} /> <span className="hidden sm:inline">Refresh</span>
               </Button>
             )}
+            <DesktopWidget app={app} disabled={!!busy} />
             <SourcesSheet data={app.data!} openSource={openWebSource} />
             <Button variant="outline" size="sm" onClick={() => setSharing(true)}>
               <Share2 /> {app.shareId ? "Shared" : "Share"}

@@ -2,7 +2,7 @@ import { type AppData, windowUrl } from "@origami/core";
 import { describe, expect, it, vi } from "vitest";
 
 import { macCallback } from "./macConnect";
-import { appendScreen, clipForm, desktopCard, partsOf, type ScreenSource, sourceMessage } from "./notch";
+import { appendScreen, clipForm, desktopCard, partsOf, widgetCard, type ScreenSource, sourceMessage } from "./notch";
 
 const sources: ScreenSource[] = [
   { id: "s1", kind: "selection", app: "Preview", text: "Battery: 18 h\nPrice: ₹89,990" },
@@ -171,6 +171,12 @@ it("sends only confirmed, populated fields to native cards in display order", ()
       { id: "2", name: "Aero", tabId: "t1", facts: {} },
     ],
   };
+  const request = { title: "My widget", appId: "123", items: ["2"] };
+  expect(widgetCard({ appId: request.appId, title: "Interview", tasks: ["Trees", "Graphs"] }, data)).toEqual({
+    title: "Interview", kind: "plan", rows: [{ name: "Trees", details: [] }, { name: "Graphs", details: [] }],
+  });
+  expect(widgetCard(request, data)).toEqual({ title: "My widget", kind: "decide", rows: [{ name: "Aero", details: [] }] });
+  expect(() => widgetCard({ ...request, items: ["missing"] }, data)).toThrow("changed");
   expect(desktopCard("My picks", data)).toEqual({
     title: "My picks", kind: "decide",
     rows: [

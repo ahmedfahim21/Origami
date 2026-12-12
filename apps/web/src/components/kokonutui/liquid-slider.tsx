@@ -19,6 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 
 const WIDTH = 280;
@@ -160,7 +161,33 @@ export interface LiquidSliderProps {
 
 const defaultFormat = (value: number) => value.toLocaleString("en-US");
 
-export default function LiquidSlider({
+/** Older generated tools use this scalar API for everything from hours to rent. */
+export default function LiquidSlider(props: LiquidSliderProps) {
+  if (/^(ml|l|litres?|liters?|fl oz)$/i.test(props.unit?.trim() ?? "") && /water|drink|hydrat|liquid/i.test(props.label ?? "")) {
+    return <VolumeSlider {...props} />;
+  }
+  return <ScalarSlider {...props} />;
+}
+
+function ScalarSlider({ value, defaultValue, onValueChange, min = 0, max = 100, step = 1, label = "Amount", unit = "", formatValue = defaultFormat, className }: LiquidSliderProps) {
+  const [internal, setInternal] = useState(defaultValue ?? min);
+  const current = clamp(value ?? internal, min, max);
+  return (
+    <div className={cn("w-full min-w-0 space-y-2", className)}>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-sm text-muted-foreground">{label}</span>
+        <output className="text-xl tabular-nums">{formatValue(current)} {unit}</output>
+      </div>
+      <Slider aria-label={label} className="min-h-8" value={[current]} min={min} max={max} step={step}
+        onValueChange={([next]) => { setInternal(next); onValueChange?.(next); }} />
+      <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
+        <span>{formatValue(min)} {unit}</span><span>{formatValue(max)} {unit}</span>
+      </div>
+    </div>
+  );
+}
+
+function VolumeSlider({
   value: valueProp,
   defaultValue = 1250,
   onValueChange,

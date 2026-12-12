@@ -46,6 +46,11 @@ final class NotchModel: ObservableObject {
             }
         }
 
+        var progressTitle: String {
+            if case .tab = kind { return title }
+            return title == app ? title : "\(app) · \(title)"
+        }
+
         var symbol: String {
             switch kind {
             case .window: return "macwindow"
@@ -88,7 +93,7 @@ final class NotchModel: ObservableObject {
     private var restoring = false
     @Published var point: WindowSearch?
     var pointing: Bool { point != nil }
-    var canPoint: Bool { !adding && phase != .working && !changing && talk == .idle }
+    var canPoint: Bool { widgetDraft == nil && !adding && phase != .working && !changing && talk == .idle }
 
     /// A tiny selection often leaves out the subject. Ask locally before spending a build.
     var fragment: String? {
@@ -125,24 +130,91 @@ final class NotchModel: ObservableObject {
         didSet { if oldValue != appId { card = nil } }
     }
     @Published private(set) var card: DesktopCard?
-    var showCard: (DesktopCard) -> Void = { CardWindows.shared.show($0) }
+    private var widgetTickets = Set<String>()
 
-    var selectedChecklist: DesktopCard? {
-        guard !changing, !readingScreen, !adding, question == nil, !included.isEmpty else { return nil }
+    static func widgetTicket(_ url: URL) -> String? {
+        guard url.scheme == "origami-widget", url.host == "add", url.query == nil, url.fragment == nil,
+              url.user == nil, url.password == nil, url.port == nil, url.pathComponents.count == 2,
+              UUID(uuidString: url.lastPathComponent) != nil else { return nil }
+        return url.lastPathComponent
+    }
+
+    func requestWidget(_ ticket: String) {
+        guard UUID(uuidString: ticket) != nil, widgetTickets.insert(ticket).inserted else { return }
+        callPage("window.origami.widget(ticket)", ["ticket": ticket])
+    }
+
+    var widgetError: (String) -> Void = { message in
+        let alert = NSAlert()
+        alert.messageText = "Couldn’t add this widget"
+        alert.informativeText = message
+        alert.runModal()
+    }
+
+    var showCard: (DesktopCard) -> Bool = { CardWindows.shared.show($0, fromAccount: true) }
+
+    @Published var widgetDraft: WidgetDraft?
+    var cancelWidget: () -> Void = {}
+    var addLocalWidget: (DesktopCard) -> Bool = { CardWindows.shared.show($0) }
+
+    var canStartWidget: Bool {
+        widgetDraft == nil && !pointing && !changing && !adding && talk == .idle && phase != .working
+    }
+
+    /// Only selected lines, local OCR and explicit file or reminder lists are safe to add directly.
+    /// Other windows need an editable preview so app chrome never silently becomes a task.
+    var selectedWidget: WidgetDraft? {
+        guard canStartWidget, !readingScreen, question == nil, !included.isEmpty else { return nil }
         var parts: [String] = []
         for source in included {
             switch source.kind {
             case .selection(let text): parts.append(text)
             case .shot(let shot) where !shot.lines.isEmpty: parts.append(contentsOf: shot.lines)
+            case .window(_, let lines) where source.app == "Reminders" && lines.allSatisfy({ $0.hasPrefix("☑ ") || $0.hasPrefix("☐ ") }):
+                parts.append(contentsOf: lines)
             default: return nil
             }
         }
         let text = parts.joined(separator: "\n")
-        guard text.utf16.count <= 32_000, text.split(whereSeparator: \.isNewline).count <= 96,
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        do { return try .checklist(text) }
-        catch { log("Origami: checklist unavailable: \(error.localizedDescription)"); return nil }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let title: String
+        if included.count == 1, case .window(let name, _) = included[0].kind { title = name }
+        else { title = "" }
+        return WidgetDraft(text: text, title: title)
     }
+
+    func beginWidget() {
+        guard canStartWidget else { return }
+        if let selected = selectedWidget {
+            widgetDraft = selected
+        } else if !readingScreen, included.count == 1, case .window(let title, let lines) = included[0].kind {
+            widgetDraft = WidgetDraft(text: lines.joined(separator: "\n"), title: title)
+        } else {
+            let items = included.compactMap { source -> String? in
+                switch source.kind {
+                case .tab(let url, let title):
+                    // Don't turn query strings or private deep links into persistent desktop text.
+                    return title.isEmpty || title == url ? URL(string: url)?.host : title
+                case .selection(let text): return text
+                case .window(let title, _): return title.isEmpty ? source.app : title
+                case .shot(let shot): return shot.lines.joined(separator: "\n")
+                }
+            }
+            widgetDraft = WidgetDraft(text: items.joined(separator: "\n"), title: items.isEmpty ? "" : "Reading list")
+        }
+    }
+
+    func addWidget(_ draft: WidgetDraft) {
+        guard !draft.loading else { return }
+        do {
+            let card = try draft.card()
+            if addLocalWidget(card) { widgetDraft = nil }
+        } catch {
+            log("Origami: review widget input: \(error.localizedDescription)")
+            widgetDraft = draft
+        }
+    }
+
     @Published private(set) var suggestions: [String] = []
     @Published var change = ""
     @Published private(set) var changing = false
@@ -160,11 +232,37 @@ final class NotchModel: ObservableObject {
 
     /// Wired by the controller.
     var callPage: (_ js: String, _ args: [String: Any]) -> Void = { _, _ in }
-    var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    var closeForBrowser: () -> Void = {}
+    var openURL: (URL) -> Bool = { NSWorkspace.shared.open($0) }
 
     var included: [Source] { sources.filter(\.included) }
+    private var declinedSources = Set<String>()
+    var suggested: Suggestions.Match {
+        guard canMake, phase == .asking, !adding, question == nil, goal.isEmpty else {
+            return .init(actions: [], related: [])
+        }
+        return Suggestions.match(sources, excluding: declinedSources, vague: fragment != nil)
+    }
+
+    /// Only a second, explicit submission can send newly chosen sources.
+    func choose(_ action: Suggestions.Idea) {
+        let match = suggested
+        guard match.actions.contains(action) else { return }
+        goal = action.request
+        if action == match.actions.first && !match.related.isEmpty {
+            sources = sources.map { source in
+                var next = source
+                if match.related.contains(next.id) { next.included = true }
+                return next
+            }
+            reviewing = true
+            return
+        }
+        make()
+    }
+
     var canMake: Bool {
-        !pointing && talk == .idle && account == .signedIn && !changing && !readingScreen && !included.isEmpty && included.count <= 12
+        widgetDraft == nil && !pointing && talk == .idle && account == .signedIn && !changing && !readingScreen && !included.isEmpty && included.count <= 12
             && included.filter { if case .shot = $0.kind { return true }; return false }.count <= 4
             && phase != .working && phase != .showing
     }
@@ -241,6 +339,7 @@ final class NotchModel: ObservableObject {
             // The open tab of the front browser stands in for its window when the window had no readable text.
             next.append(Source(id: "b\(i)", app: t.app, kind: .tab(url: t.url, title: t.title), icon: Self.icon(t.bundle), included: focused && t.active && !frontRead && i == 0 && ctx.selection == nil))
         }
+        declinedSources = []
         sources = next
         if makeWhenRead {
             makeWhenRead = false
@@ -263,6 +362,7 @@ final class NotchModel: ObservableObject {
     func toggle(_ id: String) {
         guard phase != .working, !changing, let i = sources.firstIndex(where: { $0.id == id }) else { return }
         sources[i].included.toggle()
+        if sources[i].included { declinedSources.remove(id) } else { declinedSources.insert(id) }
     }
 
     func remove(_ id: String) {
@@ -342,7 +442,7 @@ final class NotchModel: ObservableObject {
         preview = []
         for i in sources.indices { sources[i].reading = .waiting; sources[i].note = nil }
         phase = .working
-        stage = "Starting"
+        stage = "Opening in your browser"
         ideaTitle = nil
         appId = nil
         notice = nil
@@ -390,7 +490,7 @@ final class NotchModel: ObservableObject {
 
     func openInOrigami() {
         guard let appId else { return }
-        openURL(Config.origin.appendingPathComponent("app/apps/\(appId)"))
+        _ = openURL(Config.origin.appendingPathComponent("app/apps/\(appId)"))
     }
 
     // MARK: From the page
@@ -405,6 +505,7 @@ final class NotchModel: ObservableObject {
             account = (body["signedIn"] as? Bool) == true ? .signedIn : .signedOut
             if account == .signedOut { handle(["type": "signedOut"]) }
         case "signedOut":
+            if account == .signedIn { widgetDraft = nil }
             clearQuestion()
             restoring = false
             goal = ""
@@ -422,16 +523,46 @@ final class NotchModel: ObservableObject {
             appId = nil
             sources = []
             phase = .asking
-        case "card":
-            guard let id = body["appId"] as? String, id == appId, account == .signedIn else { return }
+        case "handoff":
+            guard phase == .working, !restoring, account == .signedIn,
+                  let ticket = body["ticket"] as? String, UUID(uuidString: ticket) != nil else { return }
+            let url = Config.origin.appendingPathComponent("app/from-mac")
+                .appending(queryItems: [URLQueryItem(name: "ticket", value: ticket)])
+            guard openURL(url) else {
+                log("Origami: the default browser rejected a build handoff")
+                phase = .failed("Couldn’t open your browser. Check your default browser and try again. Your selection is still here.")
+                return
+            }
+            closeForBrowser()
+            startOver()
+            sources = []
+        case "widgetFailed":
+            guard let ticket = body["ticket"] as? String, widgetTickets.remove(ticket) != nil else { return }
+            widgetError(body["message"] as? String ?? "Sign in with the same account and try again.")
+        case "card", "widget":
+            let ticket = body["ticket"] as? String
+            if type == "widget" {
+                guard let ticket, widgetTickets.remove(ticket) != nil, account == .signedIn else { return }
+            } else {
+                guard let id = body["appId"] as? String, id == appId, account == .signedIn else { return }
+            }
             do {
                 guard let payload = body["card"] as? [String: Any], JSONSerialization.isValidJSONObject(payload) else {
                     throw CocoaError(.coderReadCorrupt)
                 }
                 let json = try JSONSerialization.data(withJSONObject: payload)
                 let snapshot = try JSONDecoder().decode(DesktopCard.self, from: json)
-                card = (1...96).contains(snapshot.rows.count) ? snapshot : nil
+                guard (1...96).contains(snapshot.rows.count) else { throw CocoaError(.coderReadCorrupt) }
+                if let ticket, type == "widget" {
+                    callPage("await window.origami.widgetResult(ticket, added)", ["ticket": ticket, "added": showCard(snapshot)])
+                } else { card = snapshot }
             } catch {
+                if let ticket, type == "widget" {
+                    log("Origami: invalid widget: \(error)")
+                    callPage("await window.origami.widgetResult(ticket, added)", ["ticket": ticket, "added": false])
+                    widgetError("The selected items couldn’t be displayed.")
+                    return
+                }
                 card = nil
                 log("Origami: invalid desktop card: \(error)")
                 notice = "Couldn’t read the desktop card."
@@ -524,7 +655,7 @@ final class NotchModel: ObservableObject {
                 log("Origami: refused to open \(body["url"] ?? "nothing")")
                 return
             }
-            openURL(url)
+            _ = openURL(url)
         case "focus":
             guard let app = body["app"] as? String else { return }
             let needles = [body["value"] as? String, body["quote"] as? String].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
@@ -536,7 +667,7 @@ final class NotchModel: ObservableObject {
         }
     }
 
-    static let maxTabsOffered = 6
+    static let maxTabsOffered = 12
 
     private static func icon(_ bundle: URL?) -> NSImage? {
         bundle.map { NSWorkspace.shared.icon(forFile: $0.path) }

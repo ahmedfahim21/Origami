@@ -4,6 +4,40 @@ import Testing
 @testable import OrigamiNotch
 
 @Suite struct DesktopCardTests {
+    @MainActor @Test func onlyARequestedMacWidgetCanOpenAMatchingCard() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        let ticket = UUID().uuidString
+        #expect(NotchModel.widgetTicket(URL(string: "origami-widget://add/" + ticket)!) == ticket)
+        #expect(NotchModel.widgetTicket(URL(string: "origami-widget://add/other")!) == nil)
+        #expect(NotchModel.widgetTicket(URL(string: "origami://session/" + ticket)!) == nil)
+        #expect(NotchModel.widgetTicket(URL(string: "origami-widget://add/" + ticket + "?title=ignore")!) == nil)
+        var cards: [DesktopCard] = []
+        var delivered: [Bool] = []
+        model.callPage = { js, args in
+            #expect(args["ticket"] as? String == ticket)
+            if js.contains("widgetResult") {
+                #expect(args.count == 2)
+                if let result = args["added"] as? Bool { delivered.append(result) }
+            }
+        }
+        model.showCard = { cards.append($0); return true }
+        let body: [String: Any] = ["type": "widget", "ticket": ticket,
+            "card": ["title": "Prep", "kind": "plan", "rows": [["name": "Study graphs", "details": []]] as [[String:Any]]] as [String:Any]]
+        model.handle(body)
+        #expect(cards.isEmpty)
+        model.requestWidget(ticket)
+        model.handle(body)
+        model.handle(body)
+        #expect(cards == [try DesktopCard.checklist("Study graphs", title: "Prep")])
+        #expect(model.card == nil && model.phase == .asking)
+        #expect(delivered == [true])
+        model.showCard = { _ in false }
+        model.requestWidget(ticket)
+        model.handle(body)
+        #expect(delivered == [true, false])
+    }
+
     @Test func selectedTextMakesAnOfflineChecklist() throws {
         let card = try DesktopCard.checklist("• Book train\r\n- [ ] Check in\n\n2. Pack\n₹1,200", title: " Travel ")
         #expect(card == DesktopCard(title: "Travel", kind: .plan, rows: ["Book train", "Check in", "Pack", "₹1,200"].map { .init(name: $0, details: []) }))
@@ -16,6 +50,15 @@ import Testing
         #expect(list.visible(done: [0, 2], limit: 2, page: 2) == [1, 0])
         #expect(list.key != card.remaining([]).key)
         #expect(list.key == WidgetList(text: list.text).key)
+    }
+
+    @Test func preservesCheckedRowsAndCopiesOnlyRemainingTasks() throws {
+        let card = try DesktopCard.checklist("- [x] Book train\n- [ ] Pack\n☑ Book hotel\n✓ Charge phone\n1. [X] Pack\n☐ Keys\n[Email] Sam\n1.2 kg", title: "Trip")
+        #expect(card.rows.map(\.name) == ["Book train", "Pack", "Book hotel", "Charge phone", "Pack", "Keys", "[Email] Sam", "1.2 kg"])
+        #expect(card.initiallyDone == [0, 2, 3, 4])
+        #expect(card.remaining(card.initiallyDone).text == "Trip :: Pack | Keys | [Email] Sam | 1.2 kg")
+        #expect(card.summary(card.initiallyDone) == "Trip\n☑ Book train\n☐ Pack\n☑ Book hotel\n☑ Charge phone\n☑ Pack\n☐ Keys\n☐ [Email] Sam\n☐ 1.2 kg")
+        #expect(throws: DesktopCard.InputError.empty) { try DesktopCard.checklist("- [x]\n☐") }
     }
 
     @Test func handlesEmptyOversizedAndPastedLists() {
@@ -52,9 +95,9 @@ import Testing
         context.selection = .init(app: "Notes", bundle: nil, text: "First\nSecond")
         context.windows = [.init(app: "Notes", bundle: nil, title: "Private", lines: ["Other"], front: true)]
         model.screenRead(context)
-        #expect(model.selectedChecklist?.rows.map(\.name) == ["First", "Second"])
+        #expect(try model.selectedWidget?.card().rows.map(\.name) == ["First", "Second"])
         model.toggle("w0")
-        #expect(model.selectedChecklist == nil)
+        #expect(model.selectedWidget == nil)
         #expect(model.phase == .asking)
     }
 }

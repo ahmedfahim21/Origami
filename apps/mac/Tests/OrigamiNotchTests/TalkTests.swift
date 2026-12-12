@@ -92,7 +92,7 @@ import Testing
         #expect(Recorder.meter(rms: 0.5) == 1)
     }
 
-    @Test func clipLimitIsWhatTheRouteAccepts() {
+    @MainActor @Test func clipLimitIsWhatTheRouteAccepts() {
         // 30 s of 16 kHz 16-bit mono plus the header must fit under the route's 1.2 MB cap.
         #expect(Int(Recorder.maxSeconds * Recorder.sampleRate) * 2 + 44 < 1_200_000)
     }

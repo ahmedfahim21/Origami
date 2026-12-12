@@ -182,9 +182,29 @@ const MAX_IMAGES = 40;
 const MIN_PICTURE_PX = 160;
 
 function httpUrl(raw: string | null | undefined, base: string | undefined): string | null {
-  if (!raw || !URL.canParse(raw.trim(), base)) return null;
+  if (!raw?.trim() || !URL.canParse(raw.trim(), base)) return null;
   const url = new URL(raw.trim(), base);
+  if (url.username || url.password) return null;
   return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+}
+
+/** Prefer a medium responsive image over either a tiny preview or a multi-megabyte original. */
+function pictureUrl(img: HTMLImageElement, base: string | undefined): string | null {
+  const attr = (name: string) => img.getAttribute(name);
+  const candidates = (attr("data-srcset") || attr("srcset") || "").split(",").flatMap((entry) => {
+    const match = entry.trim().match(/^(\S+)\s+(\d+(?:\.\d+)?)(w|x)$/);
+    if (!match) return [];
+    const src = httpUrl(match[1], base);
+    const width = Number(match[2]) * (match[3] === "x" ? 480 : 1);
+    return src && width >= MIN_PICTURE_PX ? [{ src, width }] : [];
+  });
+  const best = candidates.sort((a, b) => Math.abs(a.width - 960) - Math.abs(b.width - 960))[0];
+  if (best) return best.src;
+  for (const raw of [attr("data-src"), attr("data-original"), img.currentSrc, attr("src")]) {
+    const src = httpUrl(raw, base);
+    if (src && !/\/(?:spacer|blank|placeholder|pixel)(?:[.-]|$)/i.test(new URL(src).pathname)) return src;
+  }
+  return null;
 }
 
 /** Pictures that say what they show: the share image, then images with alt text big enough to be photos. */
@@ -192,20 +212,23 @@ export function readImages(doc: Document, isHidden: (el: Element) => boolean = (
   const base = URL.canParse(doc.baseURI) ? doc.baseURI : undefined;
   const out: PageImage[] = [];
   const seen = new Set<string>();
-  const add = (src: string | null, alt: string) => {
+  const add = (src: string | null, alt: string, share = false) => {
     if (!src || seen.has(src) || out.length >= MAX_IMAGES) return;
     seen.add(src);
-    out.push({ src, alt: clean(alt).slice(0, 300) });
+    out.push({ src, alt: clean(alt).slice(0, 300), ...(share && { share }) });
   };
   const share = readPreview(doc).image;
-  add(share, clean(doc.title));
+  add(share, clean(doc.title), true);
   for (const img of doc.querySelectorAll("img")) {
     const alt = img.getAttribute("alt") ?? "";
-    if (clean(alt).length < 3 || isHidden(img)) continue;
+    if (out.length >= MAX_IMAGES) break;
+    if (clean(alt).length < 3 || /\b(icon|logo|avatar|placeholder|pixel)\b/i.test(alt) || isHidden(img)) continue;
     const el = img as HTMLImageElement;
     const width = el.naturalWidth || Number(img.getAttribute("width")) || 0;
-    if (width < MIN_PICTURE_PX) continue;
-    add(httpUrl(el.currentSrc || img.getAttribute("src") || img.getAttribute("data-src"), base), alt);
+    const height = el.naturalHeight || Number(img.getAttribute("height")) || 0;
+    // The server DOM doesn't load files. Unknown dimensions don't imply a small picture.
+    if ((width > 0 && width < MIN_PICTURE_PX) || (height > 0 && height < 80)) continue;
+    add(pictureUrl(el, base), alt);
   }
   return out;
 }
