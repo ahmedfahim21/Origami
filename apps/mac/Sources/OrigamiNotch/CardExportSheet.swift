@@ -64,7 +64,7 @@ struct CardExportSheet: View {
 
 struct CardActions: View {
     enum Destination: String {
-        case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps"
+        case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps", updates = "Updates"
     }
     let document: CardDocument
     @State var destination = Destination.review
@@ -88,6 +88,7 @@ struct CardActions: View {
                 tab(.widget, "widget.small")
                 tab(.calendar, "calendar")
                 if places != nil { tab(.maps, "map") }
+                if document.card.live != nil { tab(.updates, "arrow.triangle.2.circlepath") }
                 Spacer()
             }
             .padding(16).frame(width: 180).background(.bar)
@@ -140,6 +141,8 @@ struct CardActions: View {
                             }
                         }.buttonStyle(.borderedProminent)
                     }.disabled(included == 0)
+                case .updates:
+                    if let live = document.card.live { UpdateEditor(live: live) }
                 case .widget:
                     SnapshotEditor(document: document)
                 case .calendar:
