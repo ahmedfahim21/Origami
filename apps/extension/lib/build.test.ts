@@ -9,7 +9,19 @@ import * as tabs from "./tabs";
 
 vi.mock("./api");
 vi.mock("./tabs");
-vi.mock("wxt/browser", () => ({ browser: { tabs: { get: vi.fn() } } }));
+const { stored } = vi.hoisted(() => ({ stored: new Map<string, unknown>() }));
+vi.mock("wxt/browser", () => ({
+  browser: {
+    tabs: { get: vi.fn() },
+    storage: {
+      local: {
+        get: async (key: string) => (stored.has(key) ? { [key]: stored.get(key) } : {}),
+        set: async (items: Record<string, unknown>) => Object.entries(items).forEach(([k, v]) => stored.set(k, structuredClone(v))),
+        remove: async (keys: string[]) => keys.forEach((k) => stored.delete(k)),
+      },
+    },
+  },
+}));
 
 const idea: Idea = { kind: "decide", title: "T", pitch: "P", item: "laptop", fields: [{ key: "price", label: "Price", kind: "number", unit: "₹", better: "lower" }] };
 const doc = (id: string): TabDoc => ({ id, url: `https://${id}.test/`, title: id, blocks: [{ id: `${id}.1`, text: "x" }] });
@@ -24,6 +36,7 @@ const events = (...list: ComposeEvent[]) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  stored.clear();
   extract.mockImplementation(async (d) => [found(d.id, d.id === "t1" ? 100 : 200)]);
   events({ type: "delta", text: "ro" }, { type: "delta", text: "ot" }, { type: "done", program: "root", repaired: false });
 });
@@ -83,12 +96,25 @@ describe("refreshApp", () => {
   it("updates what changed and nothing else", async () => {
     extract.mockImplementation(async (d) => [found(d.id, d.id === "t1" ? 90 : 200)]);
     const done = vi.fn();
-    const { data: next, changed, problems } = await refreshApp(data, done);
+    const { data: next, changed, unchanged, problems } = await refreshApp(data, done);
     expect(changed).toBe(1);
+    expect(unchanged).toBe(0);
     expect(problems).toEqual([]);
     expect(next.items[0]).toEqual({ ...data.items[0], facts: { price: { ...fact(90), was: "₹100" } } });
     expect(next.items[1]).toEqual(data.items[1]);
     expect(done.mock.calls).toEqual([[1], [2]]);
+  });
+  it("asks nothing of the model for a page whose words haven't changed, and says how many", async () => {
+    await refreshApp(data, () => {});
+    expect(extract).toHaveBeenCalledTimes(2);
+    vi.mocked(tabs.readFresh).mockImplementation(async (_, id) => (id === "t1" ? { ...doc(id), blocks: [{ id: "t1.1", text: "now cheaper" }] } : doc(id)));
+    extract.mockImplementation(async (d) => [found(d.id, 90)]);
+    const { data: next, changed, unchanged } = await refreshApp(data, () => {});
+    expect(extract).toHaveBeenCalledTimes(3);
+    expect(extract.mock.calls[2]![0].id).toBe("t1");
+    expect(unchanged).toBe(1);
+    expect(changed).toBe(1);
+    expect(next.items.map((i) => i.facts.price!.text)).toEqual(["₹90", "₹200"]);
   });
   it("reads each page afresh", async () => {
     await refreshApp(data, () => {});

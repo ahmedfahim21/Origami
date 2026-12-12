@@ -1,7 +1,8 @@
 import { addTab, type AppData, buildAppData, withPictures, type FoundItem, type Idea, nextTabId, refreshTab, siteOf, type TabDoc } from "@origami/core";
 import { browser } from "wxt/browser";
 
-import { compose, extract, refine } from "./api";
+import { compose, refine } from "./api";
+import { extractOnce } from "./extracted";
 import { readFresh, readTab } from "./tabs";
 
 /** Making an app from pages, and bringing one up to date. */
@@ -33,7 +34,7 @@ export async function buildApp(idea: Idea, docs: TabDoc[], onProgress: (p: Build
   const found = await Promise.all(
     docs.map(async (doc): Promise<FoundItem[]> => {
       try {
-        const items = await extract(doc, idea);
+        const { found: items } = await extractOnce(doc, idea);
         tabs[doc.id] = items.length ? { status: "done", note: `${items.length} found` } : { status: "failed", note: `No ${idea.item} found` };
         return items;
       } catch (err) {
@@ -70,6 +71,8 @@ export interface RefreshResult {
   data: AppData;
   /** How many values are different now. */
   changed: number;
+  /** Pages whose words were the same as last time, so nothing was asked of the model for them. */
+  unchanged: number;
   problems: string[];
 }
 
@@ -77,10 +80,13 @@ export interface RefreshResult {
 export async function refreshApp(data: AppData, onProgress: (done: number) => void): Promise<RefreshResult> {
   const problems: string[] = [];
   let done = 0;
+  let unchanged = 0;
   const read = await Promise.all(
     data.tabs.map(async ({ id, url }) => {
       try {
-        return { id, found: await extract(await readFresh(url, id), data.idea) };
+        const { found, kept } = await extractOnce(await readFresh(url, id), data.idea);
+        if (kept) unchanged++;
+        return { id, found };
       } catch (err) {
         problems.push(`${siteOf(url)}: ${message(err)}`);
         return null;
@@ -97,7 +103,7 @@ export async function refreshApp(data: AppData, onProgress: (done: number) => vo
     for (const id of missing) problems.push(`Couldn't find ${data.items.find((i) => i.id === id)!.name} this time`);
   }
   const changed = next.items.flatMap((i) => Object.values(i.facts)).filter((f) => f.was !== undefined).length;
-  return { data: next, changed, problems };
+  return { data: next, changed, unchanged, problems };
 }
 
 /** Run a change request; the whole new program once it's checked. Nothing changes on screen until then. */
@@ -125,7 +131,7 @@ export async function addPage(data: AppData, page: { tabId: number; url: string 
     () => false, // The tab was closed since: read the page fresh instead.
   );
   const doc = open ? await readTab(page.tabId, id) : await readFresh(page.url, id);
-  const found = await extract(doc, data.idea);
+  const { found } = await extractOnce(doc, data.idea);
   const site = siteOf(page.url);
   if (found.length === 0) throw new Error(`No ${data.idea.item} found on ${site}.`);
   const { data: grown, added } = addTab(data, doc, found);

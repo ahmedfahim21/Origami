@@ -192,9 +192,10 @@ export function GenTab({ first, openSource, className }: { first: SavedApp; open
     setNotice(null);
     setRefreshing(0);
     try {
-      const { data, changed, problems } = await refreshApp(built.data, setRefreshing);
+      const { data, changed, unchanged, problems } = await refreshApp(built.data, setRefreshing);
       update({ built: { ...built, data, readAt: Date.now() } });
-      setNotice({ text: [changed === 0 ? "Nothing changed" : `${changed} value${changed === 1 ? "" : "s"} changed`, ...problems].join(". ") });
+      const same = unchanged === built.data.tabs.length ? "No page has changed since it was read" : unchanged > 0 ? `${unchanged} of ${built.data.tabs.length} pages unchanged` : null;
+      setNotice({ text: [changed === 0 ? "Nothing changed" : `${changed} value${changed === 1 ? "" : "s"} changed`, ...(same ? [same] : []), ...problems].join(". ") });
     } catch (err) {
       setNotice({ text: message(err), tone: "error" });
     } finally {
