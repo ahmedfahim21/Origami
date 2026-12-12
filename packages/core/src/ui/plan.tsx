@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Clock, GripVertical, Minus, Plus } from "lucide-rea
 import { useState } from "react";
 
 import { BudgetSpec, ChecklistSpec, ItinerarySpec } from "../openui/specs";
-import { arrange, type DayStops, moveStop, nudge } from "./arrange";
+import { arrange, type DayStops, moveStop, nudge, retime } from "./arrange";
 import { idOf, ItemName, Part, RichText, useApp, useSaved, Value } from "./context";
 import { withUnit } from "./format";
 import { Button } from "./kit/button";
@@ -26,10 +26,9 @@ export const Itinerary = defineComponent({
       stops: (d.props.stops ?? []).map((s, m) => ({ key: idOf(s) ?? `d${n}.${m}`, ...s.props })),
     }));
     const stops = new Map(days.flatMap((d) => d.stops.map((s) => [s.key, s])));
-    const board = arrange(
-      days.map((d) => ({ day: d.key, stops: d.stops.map((s) => s.key) })),
-      saved,
-    );
+    const program = days.map((d) => ({ day: d.key, stops: d.stops.map((s) => s.key) }));
+    const board = arrange(program, saved);
+    const timeAt = retime(program, board, (key) => stops.get(key)?.time ?? "");
     const drop = (day: string, before: string | null) => {
       if (dragging) setSaved(moveStop(board, dragging, day, before));
       setDragging(null);
@@ -93,11 +92,17 @@ export const Itinerary = defineComponent({
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="min-w-0 truncate text-sm">{it && <ItemName item={it} />}</span>
-                        {stop.time && (
-                          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                        {timeAt.get(key) ? (
+                          <span
+                            data-time=""
+                            title={timeAt.get(key) !== stop.time && stop.time ? `Was ${stop.time} before you moved it` : undefined}
+                            className={cn("inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors", timeAt.get(key) !== stop.time && "text-brand")}
+                          >
                             <Clock className="size-3" aria-hidden />
-                            {stop.time}
+                            {timeAt.get(key)}
                           </span>
+                        ) : (
+                          stop.time && <span className="shrink-0 text-xs text-muted-foreground">Any time</span>
                         )}
                       </div>
                       {stop.note && (

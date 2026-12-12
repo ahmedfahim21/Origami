@@ -35,3 +35,17 @@ export function nudge(days: DayStops[], stop: string, by: -1 | 1): DayStops[] | 
   const next = days[d + by];
   return next ? moveStop(days, stop, next.day, by === -1 ? null : (next.stops[0] ?? null)) : null;
 }
+
+/**
+ * Times belong to places in a day, not to stops: a stop moved into the second
+ * slot of a day takes that slot's time, and the stop it pushed along takes the
+ * next one. Stops past a day's last slot have no time yet ("").
+ */
+export function retime(program: DayStops[], board: DayStops[], timeOf: (stop: string) => string): Map<string, string> {
+  const times = new Map<string, string>();
+  for (const { day, stops } of board) {
+    const slots = (program.find((d) => d.day === day)?.stops ?? []).map(timeOf);
+    stops.forEach((stop, n) => times.set(stop, slots[n] ?? ""));
+  }
+  return times;
+}
