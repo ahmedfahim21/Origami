@@ -1,3 +1,4 @@
+import { type FilterState, isActive, NO_FILTERS, passes } from "./filters";
 import { isElementNode } from "@openuidev/lang-core";
 import { cn } from "cn";
 import { createContext, type ReactNode, useContext } from "react";
@@ -49,6 +50,15 @@ export function useApp() {
 export function useSaved<T>(key: string, initial: T): [T, (value: T) => void] {
   const { saved, save } = useApp();
   return [key in saved ? (saved[key] as T) : initial, (value) => save(key, value)];
+}
+
+/**
+ * The app's shared filters, which every collection follows. `keeps` says
+ * whether an item is still in view.
+ */
+export function useFilters() {
+  const [state, setState] = useSaved<FilterState>("Filters", NO_FILTERS);
+  return { state, setState, active: isActive(state), keeps: (item: Item) => passes(item, state) };
 }
 
 /** The name the program gave a part, which stays the same when the app is edited. */

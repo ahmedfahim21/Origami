@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import { CompareTableSpec, RankerSpec, TakeSpec } from "../openui/specs";
 import type { Field, Item } from "../types";
-import { ItemName, Part, RichText, useApp, useSaved, Value } from "./context";
+import { ItemName, Part, RichText, useApp, useFilters, useSaved, Value } from "./context";
 import { Badge } from "./kit/badge";
 import { Button } from "./kit/button";
 import { Input } from "./kit/input";
@@ -66,10 +66,13 @@ export const Ranker = defineComponent({
       const start = Math.min(5, Math.max(0, Math.round(Number(c.props.weight) || 0)));
       return [{ field: f, weight: choices.weights[f.key] ?? start, limit: choices.limits[f.key] ?? null }];
     });
-    const ranked = rank(items(props.items), criteria);
+    const { keeps } = useFilters();
+    const all = items(props.items);
+    const ranked = rank(all.filter(keeps), criteria);
     const inPlay = ranked.filter((r) => r.ruledOut.length === 0).length;
+    const hidden = all.length - ranked.length;
     return (
-      <Part title="Ranked for you" aside={`${inPlay} of ${ranked.length} in the running`}>
+      <Part title="Ranked for you" aside={`${inPlay} of ${ranked.length} in the running${hidden ? ` · ${hidden} filtered out` : ""}`}>
         <div className="grid grid-cols-1 gap-6 @2xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-5 @2xl:border-r @2xl:pr-6">
             <p className="text-xs tracking-wide text-muted-foreground uppercase">What matters to you</p>
@@ -181,7 +184,9 @@ export const CompareTable = defineComponent({
     const { items, field, data } = useApp();
     const [sort, setSort] = useState<Sort | null>(null);
     const fields = (props.fields ?? []).flatMap((k) => field(k) ?? []);
+    const { keeps } = useFilters();
     const all = items(props.items);
+    const shownRows = all.filter(keeps);
     const header = (key: string, label: string) => {
       const on = sort?.key === key;
       const Icon = !on ? ArrowUpDown : sort.up ? ArrowUp : ArrowDown;
@@ -204,7 +209,7 @@ export const CompareTable = defineComponent({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {inOrder(all, fields, sort).map((item) => (
+            {inOrder(shownRows, fields, sort).map((item) => (
               <TableRow key={item.id}>
                 <TableHead scope="row" className="font-normal text-foreground">
                   <ItemName item={item} icon />
@@ -221,6 +226,7 @@ export const CompareTable = defineComponent({
             ))}
           </TableBody>
         </Table>
+        {shownRows.length < all.length && <p className="px-5 pt-2 pb-3 text-xs text-muted-foreground">{all.length - shownRows.length} hidden by your filters</p>}
       </Part>
     );
   },

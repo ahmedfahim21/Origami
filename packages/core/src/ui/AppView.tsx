@@ -14,9 +14,10 @@ import { TooltipProvider } from "./kit/tooltip";
 import { CompareTable, Ranker, Take } from "./decide";
 import { Flashcards, Quiz, Timeline } from "./learn";
 import { Budget, Checklist, Itinerary } from "./plan";
+import { Board, Calculator, Filters, Finder, Graph, Scatter } from "./explore";
 
 /** Parts that read fine at half width sit two to a row on wide screens; the rest take the full width. */
-const COMPACT = new Set(["Stats", "BarChart", "ProsCons", "List", "Tips", "Checklist", "Budget", "Flashcards", "Quiz"]);
+const COMPACT = new Set(["Stats", "BarChart", "ProsCons", "List", "Tips", "Checklist", "Budget", "Flashcards", "Quiz", "Finder"]);
 
 function Parts({ parts, renderNode }: { parts: unknown[]; renderNode: (node: unknown) => React.ReactNode }) {
   return (
@@ -24,7 +25,7 @@ function Parts({ parts, renderNode }: { parts: unknown[]; renderNode: (node: unk
       {parts.map((part, n) => (
         <div
           key={n}
-          className={cn("min-w-0 animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out", !(isElementNode(part) && COMPACT.has(part.typeName)) && "lg:col-span-2")}
+          className={cn("min-w-0 animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out", !(isElementNode(part) && COMPACT.has(part.typeName)) && "@4xl:col-span-2")}
           style={{ animationDelay: `${Math.min(n, 6) * 40}ms`, animationFillMode: "backwards" }}
         >
           {renderNode(part)}
@@ -112,7 +113,7 @@ const Tabs = defineComponent({
   },
 });
 
-const views = [App, Section, Tabs, Take, Ranker, CompareTable, Itinerary, Checklist, Budget, Quiz, Flashcards, Timeline, Gallery, MapPart, Tips, Stats, BarChart, ProsCons, List];
+const views = [App, Section, Tabs, Take, Ranker, CompareTable, Itinerary, Checklist, Budget, Quiz, Flashcards, Timeline, Gallery, MapPart, Tips, Stats, BarChart, ProsCons, List, Filters, Finder, Scatter, Graph, Board, Calculator];
 /** Parts their parent draws, such as a Ranker's criteria. */
 const drawnByParent = APP_SPECS.filter((spec) => !views.some((v) => v.name === spec.name)).map((spec) => defineComponent({ ...spec, props: spec.props as z.ZodObject, component: () => null }));
 

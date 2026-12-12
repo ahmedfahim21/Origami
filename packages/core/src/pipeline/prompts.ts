@@ -1,4 +1,5 @@
 import { isMoney, rankable } from "../openui/check";
+import { canFilter } from "../ui/filters";
 import { appCore } from "../openui/specs";
 import type { ChatMessage } from "../sarvam/client";
 import type { AppData, Field, Idea, TabDoc } from "../types";
@@ -6,9 +7,9 @@ import type { AppData, Field, Idea, TabDoc } from "../types";
 const IDEAS_CHARS_PER_TAB = 1500;
 
 const KIT = [
-  '"decide": rank and compare items of the same kind, with sliders for what matters, a chart, pros and cons. Needs number fields with a better direction.',
-  '"plan": a day-by-day itinerary, a map of the places, checklists, tips, a budget, recipes. For trips, meals, projects, routines.',
-  '"learn": a quiz, flashcards, a timeline, key figures. For understanding a topic.',
+  '"decide": rank and compare items of the same kind: sliders for what matters, filters for limits such as a budget, a guided finder, a trade-off plot, a cost calculator, pros and cons. For products, flats, jobs, courses. Needs number fields with a better direction.',
+  '"plan": a day-by-day itinerary, a map of the places, a kanban board to track progress, checklists, tips, a budget, recipes. For trips, meals, job hunts, projects, routines.',
+  '"learn": a quiz, flashcards, a timeline, a graph of how ideas, people or papers relate, key figures. For understanding a topic or a body of research.',
 ].join("\n");
 
 /** Pages are written by strangers, so every prompt that carries one says to treat it as data. */
@@ -106,6 +107,22 @@ const TABS_EXAMPLE = [
   'l2 = List("Lentil salad", "i2", "ingredients", false)',
 ].join("\n");
 
+const EXPLORE_EXAMPLE = [
+  'root = App("Find your flat", [limits, find, plot, cost])',
+  'limits = Filters("Your limits", ["i1", "i2", "i3", "i4"], ["rent", "area"])',
+  'find = Finder("Not sure yet?", ["i1", "i2", "i3", "i4"], ["area", "bedrooms"])',
+  'plot = Scatter("Rent against size", ["i1", "i2", "i3", "i4"], "size", "rent")',
+  'cost = Calculator("A year\'s rent", ["i1", "i2", "i3", "i4"], "rent", "month", 12)',
+].join("\n");
+
+const TRACK_EXAMPLE = [
+  'root = App("Your job hunt", [board, links])',
+  'board = Board("Where each one stands", ["i1", "i2", "i3"], ["Shortlist", "Applied", "Interview"], ["salary", "location"])',
+  'links = Graph("How they connect", [k1, k2])',
+  'k1 = Link("i1", "i2", "same team as")',
+  'k2 = Link("i3", "i1", "spun out of")',
+].join("\n");
+
 const LEARN_EXAMPLE = [
   'root = App("How the freedom movement grew", [when, cards, quiz])',
   'when = Timeline("Turning points", [m1, m2])',
@@ -119,7 +136,9 @@ const LEARN_EXAMPLE = [
 
 /** The facts, as the model sees them while composing. */
 export function describeData(data: AppData): string {
-  const fields = data.idea.fields.map((f) => `${describeField(f)}${data.idea.kind === "decide" && rankable(f, data.items) ? " [can be ranked]" : ""}${isMoney(f) ? " [can be budgeted]" : ""}`).join("\n");
+  const fields = data.idea.fields
+    .map((f) => `${describeField(f)}${data.idea.kind === "decide" && rankable(f, data.items) ? " [can be ranked]" : ""}${isMoney(f) ? " [can be budgeted]" : ""}${canFilter(f, data.items) ? " [can filter]" : ""}`)
+    .join("\n");
   const items = data.items.map((item) => {
     const facts = data.idea.fields.flatMap((f) => {
       const fact = item.facts[f.key];
@@ -141,6 +160,8 @@ const RULES = [
   "In text, write an item's name as {i2}. Everywhere else refer to it by its id, \"i2\", never its name.",
   "Use Ranker only with fields marked [can be ranked], and Budget only with fields marked [can be budgeted]. If none are marked, leave them out.",
   "Gallery only for items marked [has picture]. Map only for real places. List only for a field that holds a list.",
+  "Filters and Finder only with fields marked [can filter]. Calculator only with a field marked [can be budgeted]. Scatter needs two number fields most items have. Graph only when the items really relate to each other; every Link label must be true from the facts.",
+  "Pick parts for what this person is trying to do, not a standard dashboard: limits or a budget mean Filters or a Calculator; unsure what they want means a Finder; trade-offs mean a Scatter; tracking progress means a Board; ideas that build on each other mean a Graph. Don't repeat the same kind of part.",
   "Choose 2 to 5 parts that suit the goal, and mix kinds: a picture or a map next to a table reads better than two tables. Leave out anything the facts can't fill. Start with the most useful.",
 ];
 
@@ -154,7 +175,7 @@ function system(idea: Idea, editMode: boolean): string {
       UNTRUSTED,
     ].join("\n"),
     additionalRules: RULES,
-    examples: [example, idea.kind === "learn" ? TABS_EXAMPLE : SHOW_EXAMPLE],
+    examples: [example, ...{ decide: [EXPLORE_EXAMPLE, SHOW_EXAMPLE], plan: [SHOW_EXAMPLE, TRACK_EXAMPLE], learn: [TABS_EXAMPLE, TRACK_EXAMPLE] }[idea.kind]],
     editMode,
   });
 }

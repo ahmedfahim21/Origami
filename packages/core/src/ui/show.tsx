@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { BarChartSpec, GallerySpec, ListSpec, MapSpec, ProsConsSpec, StatsSpec, TipsSpec } from "../openui/specs";
 import { siteOf } from "../pipeline/appData";
 import type { Item } from "../types";
-import { ItemName, Part, RichText, useApp, useSaved, Value } from "./context";
+import { ItemName, Part, RichText, useApp, useFilters, useSaved, Value } from "./context";
 import { shown } from "./format";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./kit/accordion";
 import { Button } from "./kit/button";
@@ -31,10 +31,11 @@ export const Gallery = defineComponent({
   ...GallerySpec,
   component: function GalleryView({ props }) {
     const { item, field } = useApp();
+    const { keeps } = useFilters();
     const fields = (props.fields ?? []).flatMap((k) => field(k) ?? []);
     const tiles = (props.tiles ?? []).flatMap((t) => {
       const it = item(t.props.item);
-      return it ? [{ it, note: t.props.note }] : [];
+      return it && keeps(it) ? [{ it, note: t.props.note }] : [];
     });
     return (
       <Part title={props.title} data-part="gallery">
@@ -266,9 +267,11 @@ export const BarChart = defineComponent({
   ...BarChartSpec,
   component: function BarChartView({ props }) {
     const { items, field } = useApp();
+    const { keeps } = useFilters();
     const f = field(props.field);
     if (!f) return null;
     const rows = items(props.items)
+      .filter(keeps)
       .flatMap((it) => {
         const num = it.facts[f.key]?.num;
         return num == null ? [] : [{ it, num }];

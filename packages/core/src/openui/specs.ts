@@ -196,6 +196,59 @@ export const ListSpec = defineComponent({
   component: null,
 });
 
+export const FiltersSpec = defineComponent({
+  name: "Filters",
+  description:
+    "Controls that narrow the items: a range slider per number field and choices per short text field. Every Ranker, CompareTable, Gallery, BarChart, Scatter and Calculator in the app follows them. For when the user has limits, such as a budget or a must-have.",
+  props: z.object({ title: z.string(), items: itemIds, fields: z.array(z.string()) }),
+  component: null,
+});
+
+export const FinderSpec = defineComponent({
+  name: "Finder",
+  description:
+    "A decision tree: asks one question per field, with answers taken from the items' own values, and narrows to the items that fit. For helping someone who doesn't know what they want yet.",
+  props: z.object({ title: z.string(), items: itemIds, fields: z.array(z.string()) }),
+  component: null,
+});
+
+export const ScatterSpec = defineComponent({
+  name: "Scatter",
+  description: "Items plotted by two number fields, such as price against battery, to show trade-offs. Clicking a point shows its values and sources. Needs 3 or more items with both numbers.",
+  props: z.object({ title: z.string(), items: itemIds, x: z.string(), y: z.string() }),
+  component: null,
+});
+
+export const LinkSpec = defineComponent({
+  name: "Link",
+  description: "How one item relates to another, in a few words, such as \"influenced\", \"same chip as\" or \"near\".",
+  props: z.object({ from: itemId, to: itemId, label: z.string() }),
+  component: null,
+});
+
+export const GraphSpec = defineComponent({
+  name: "Graph",
+  description: "A relationship graph and entity explorer: items as nodes joined by Links. Selecting one highlights what it's connected to and shows its facts. For ideas, people, papers or places that relate to each other.",
+  props: z.object({ title: z.string(), links: z.array(LinkSpec.ref) }),
+  component: null,
+});
+
+export const BoardSpec = defineComponent({
+  name: "Board",
+  description:
+    "A kanban board: items as cards the user moves between 2 to 5 columns, such as [\"Shortlist\", \"Applied\", \"Interview\"] for jobs or [\"Maybe\", \"Visit\", \"Booked\"]. Cards show the given fields. Everything starts in the first column.",
+  props: z.object({ title: z.string(), items: itemIds, columns: z.array(z.string()), fields: z.array(z.string()) }),
+  component: null,
+});
+
+export const CalculatorSpec = defineComponent({
+  name: "Calculator",
+  description:
+    "An adjustable cost calculator: each item's price field times a quantity the user slides (per is the unit priced, such as \"night\", \"month\" or \"person\"; start is where the slider begins), with a budget box that marks what fits. Only for a field marked [can be budgeted].",
+  props: z.object({ title: z.string(), items: itemIds, field: z.string(), per: z.string(), start: z.number() }),
+  component: null,
+});
+
 /** Parts that hold no other parts. */
 const Leaf = z.union([
   TakeSpec.ref,
@@ -214,6 +267,12 @@ const Leaf = z.union([
   BarChartSpec.ref,
   ProsConsSpec.ref,
   ListSpec.ref,
+  FiltersSpec.ref,
+  FinderSpec.ref,
+  ScatterSpec.ref,
+  GraphSpec.ref,
+  BoardSpec.ref,
+  CalculatorSpec.ref,
 ]);
 
 export const TabSpec = defineComponent({
@@ -275,6 +334,13 @@ export const APP_SPECS = [
   BarChartSpec,
   ProsConsSpec,
   ListSpec,
+  FiltersSpec,
+  FinderSpec,
+  ScatterSpec,
+  GraphSpec,
+  LinkSpec,
+  BoardSpec,
+  CalculatorSpec,
   TabsSpec,
   TabSpec,
 ];
@@ -282,8 +348,9 @@ export const APP_SPECS = [
 export const APP_GROUPS = [
   { name: "Frame", components: ["App", "Section", "Tabs", "Tab", "Take"] },
   { name: "Showing", components: ["Gallery", "Tile", "Map", "Stats", "BarChart", "ProsCons", "List", "Tips", "Tip"] },
-  { name: "Deciding", components: ["Ranker", "Criterion", "CompareTable"] },
-  { name: "Planning", components: ["Itinerary", "Day", "Stop", "Checklist", "Check", "Budget", "BudgetLine"] },
+  { name: "Deciding", components: ["Ranker", "Criterion", "CompareTable", "Filters", "Finder", "Scatter", "Calculator"] },
+  { name: "Planning", components: ["Itinerary", "Day", "Stop", "Checklist", "Check", "Budget", "BudgetLine", "Board"] },
+  { name: "Exploring", components: ["Graph", "Link"] },
   { name: "Learning", components: ["Quiz", "Mcq", "Flashcards", "Card", "Timeline", "Moment"] },
 ];
 
