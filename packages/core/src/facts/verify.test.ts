@@ -27,6 +27,7 @@ describe("numbersIn", () => {
 
 describe("says", () => {
   it("accepts the same number written differently", () => expect(says("Price ₹1,29,999", "129999")).toBe(true));
+  it("does not accept nearby but different prices", () => expect(says("Price ₹89,990", "₹89,999")).toBe(false));
   it("rejects a changed number", () => expect(says("Price ₹1,29,999", "₹1,19,999")).toBe(false));
   it("accepts a rewording with its numbers intact", () =>
     expect(says("Up to 18 hours of battery life, or 15 hours browsing", "18 hours battery life")).toBe(true));
@@ -56,6 +57,12 @@ describe("numberFits", () => {
 });
 
 describe("verifyClaim", () => {
+  it("includes all supporting lines once when a value spans multiple blocks", () => {
+    expect(verifyClaim({ text: "18 hours", num: 18, blocks: ["t1.1", "t1.1", "t1.2"] },
+      [{ id: "t1.1", text: "Battery 18" }, { id: "t1.2", text: "hours" }])).toEqual({
+        text: "18 hours", num: 18, blockIds: ["t1.1", "t1.2"], quote: "Battery 18 hours", confirmed: true
+      });
+  });
   it("confirms a correctly cited fact", () => {
     expect(verifyClaim({ text: "₹1,29,999", num: 129999, blocks: ["t1.2"] }, blocks)).toEqual({
       text: "₹1,29,999",

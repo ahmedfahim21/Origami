@@ -1,0 +1,583 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import OrigamiNotch
+
+@Suite struct GeometryTests {
+    // A 14" MacBook Pro at its default scale: 1512 × 982 points, a 32-point notch 185 points wide.
+    let frame = NSRect(x: 0, y: 0, width: 1512, height: 982)
+    let visible = NSRect(x: 0, y: 0, width: 1512, height: 950)
+
+    @Test func findsTheNotchBetweenTheMenuBarAreas() {
+        let g = NotchGeometry.compute(screenFrame: frame, visibleFrame: visible, topInset: 32, leftArea: NSRect(x: 0, y: 950, width: 663.5, height: 32), rightArea: NSRect(x: 848.5, y: 950, width: 663.5, height: 32))
+        #expect(g.notch == NSRect(x: 663.5, y: 950, width: 185, height: 32))
+        #expect(g.headerHeight == 42)
+        for width in [NotchLayout.compactWidth, g.open.width] {
+            let frame = g.frame(for: NSSize(width: width, height: g.headerHeight))
+            let side = g.headerSideWidth(panelWidth: width)
+            #expect(frame.minX + side == g.notch.minX - 8)
+            #expect(frame.maxX - side == g.notch.maxX + 8)
+        }
+        #expect(g.open == NSRect(x: 366, y: 362, width: 780, height: 620))
+    }
+
+    @Test func usesAStripUnderTheMenuBarWithoutANotch() {
+        let g = NotchGeometry.compute(screenFrame: NSRect(x: 0, y: 0, width: 2560, height: 1440), visibleFrame: NSRect(x: 0, y: 0, width: 2560, height: 1415), topInset: 0, leftArea: nil, rightArea: nil)
+        #expect(g.notch == NSRect(x: 1180, y: 1415, width: 200, height: 25))
+        #expect(g.headerSideWidth(panelWidth: 560) == 278)
+        #expect(g.headerHeight == 42)
+        #expect(g.open.maxY == 1440)
+        #expect(g.open.midX == 1280)
+    }
+
+    @Test func shrinksToFitASmallScreen() {
+        let g = NotchGeometry.compute(screenFrame: NSRect(x: 0, y: 0, width: 700, height: 500), visibleFrame: NSRect(x: 0, y: 0, width: 700, height: 476), topInset: 0, leftArea: nil, rightArea: nil)
+        #expect(g.open.width == 660)
+        #expect(g.open.height == 400)
+    }
+}
+
+@Suite struct SignInTests {
+    let state = "abcdefghijklmnopqrstuvwx"
+
+    @Test func takesTheSessionWhenTheStateMatches() throws {
+        let url = URL(string: "origami://session#state=\(state)&access_token=a.b.c&refresh_token=r1")!
+        let tokens = try SignIn.tokens(from: url, state: state).get()
+        #expect(tokens.access == "a.b.c")
+        #expect(tokens.refresh == "r1")
+    }
+
+    @Test(arguments: [
+        "origami://session#state=someoneelse0000000000000&access_token=a&refresh_token=r",
+        "origami://other#state=abcdefghijklmnopqrstuvwx&access_token=a&refresh_token=r",
+        "https://session#state=abcdefghijklmnopqrstuvwx&access_token=a&refresh_token=r",
+        "origami://session#state=abcdefghijklmnopqrstuvwx&access_token=a",
+        "origami://session",
+    ])
+    func refusesAnyOtherAnswer(raw: String) {
+        if case .success = SignIn.tokens(from: URL(string: raw)!, state: state) { Issue.record("accepted \(raw)") }
+    }
+
+    @Test func makesUnguessableURLSafeStates() {
+        let a = SignIn.randomState(), b = SignIn.randomState()
+        #expect(a != b)
+        #expect(a.count == 32)
+        #expect(a.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })
+    }
+}
+
+@Suite struct ShapeTests {
+    @Test func putsThePageBetweenTheHeaderAndTheChangeBox() {
+        let r = NotchShape.pageFrame(in: NSRect(x: 0, y: 0, width: 780, height: 620), top: 42)
+        #expect(r == NSRect(x: 0, y: NotchLayout.changeBar, width: 780, height: 620 - 42 - NotchLayout.changeBar))
+    }
+
+    @Test func neverGivesThePageANegativeHeight() {
+        #expect(NotchShape.pageFrame(in: NSRect(x: 0, y: 0, width: 185, height: 32), top: 42).height == 0)
+    }
+
+    @Test func laysOutBothLayersWhenResized() {
+        let host = NSView(), page = NSView()
+        let shape = NotchShape(host: host, page: page)
+        shape.top = 42
+        shape.setFrameSize(NSSize(width: 780, height: 620))
+        #expect(host.frame == NSRect(x: 0, y: 0, width: 780, height: 620))
+        #expect(page.frame == NotchShape.pageFrame(in: shape.bounds, top: 42))
+        shape.top = 48
+        #expect(page.frame == NotchShape.pageFrame(in: shape.bounds, top: 48))
+    }
+
+    @MainActor @Test func openingAndReversingKeepsThePageAtItsFinalSize() async throws {
+        _ = NSApplication.shared
+        let panel = NotchPanel()
+        let shape = NotchShape(host: NSView(), page: NSView())
+        panel.contentView = shape
+        shape.top = 42
+        let full = NSRect(x: 100, y: 100, width: 780, height: 620)
+        let compact = NSRect(x: 210, y: 420, width: 560, height: 300)
+        let camera = NSSize(width: 185, height: 32)
+        shape.transition(to: full, from: camera, style: .grow, duration: 0.1)
+        #expect(shape.host.frame.size == full.size)
+        #expect(!panel.hasShadow)
+        #expect(panel.frame.maxY == full.maxY + 1)
+        #expect(panel.frame.midX == full.midX)
+        #expect(shape.page.frame.size == CGSize(width: 780, height: 498))
+        #expect(shape.layer?.mask?.position == CGPoint(x: 390, y: 620))
+        shape.transition(to: compact, from: full.size, style: .grow, duration: 0.1)
+        #expect(shape.host.frame.size == compact.size)
+        #expect(shape.host.frame.maxY == shape.bounds.maxY)
+        #expect(shape.host.frame.midX == shape.bounds.midX)
+        var closed = false
+        shape.transition(to: compact, from: camera, style: .grow, duration: 0.05, closing: true) { closed = true }
+        shape.transition(to: full, from: camera, style: .instant, duration: 0)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(!closed)
+        #expect(shape.destination == full)
+        #expect(shape.layer?.mask == nil)
+        #expect(shape.host.frame.size == full.size)
+    }
+
+    @Test func hangsAPanelOfAnySizeFromTheNotch() {
+        let g = NotchGeometry.compute(screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 982), visibleFrame: NSRect(x: 0, y: 0, width: 1512, height: 950), topInset: 32, leftArea: NSRect(x: 0, y: 950, width: 663.5, height: 32), rightArea: NSRect(x: 848.5, y: 950, width: 663.5, height: 32))
+        let f = g.frame(for: NSSize(width: 560, height: 180))
+        #expect(f == NSRect(x: 476, y: 802, width: 560, height: 180))
+        #expect(f.maxY == 982)
+    }
+}
+
+@Suite struct ScreenAccessTests {
+    @Test func grantedAccessSkipsTheSystemDialog() {
+        #expect(ScreenAccess.request(check: { true }, prompt: { Issue.record("Unexpected prompt"); return false }))
+    }
+
+    @Test func requestsBeforeOpeningSettingsAndAcceptsImmediateConsent() {
+        var calls = [String]()
+        let granted = ScreenAccess.request(check: { calls.append("check"); return false },
+                                           prompt: { calls.append("prompt"); return true })
+        #expect(granted)
+        #expect(calls == ["check", "prompt"])
+    }
+
+    @Test(arguments: [true, false]) func rechecksAfterTheSystemPrompt(allowed: Bool) {
+        var calls = [String]()
+        let granted = ScreenAccess.request(check: { calls.append("check"); return calls.count > 1 && allowed },
+                                           prompt: { calls.append("prompt"); return false })
+        #expect(granted == allowed)
+        #expect(calls == ["check", "prompt", "check"])
+    }
+}
+
+@Suite struct ReadingOrderTests {
+    @Test func readsTopToBottomThenLeftToRight() {
+        // Vision's boxes: y grows upward, so the top line has the largest y.
+        let boxes: [(CGRect, String)] = [
+            (CGRect(x: 0.6, y: 0.80, width: 0.2, height: 0.05), "₹89,990"),
+            (CGRect(x: 0.1, y: 0.50, width: 0.3, height: 0.05), "Aero 14"),
+            (CGRect(x: 0.1, y: 0.81, width: 0.3, height: 0.05), "Zen 13"),
+            (CGRect(x: 0.6, y: 0.49, width: 0.2, height: 0.05), "₹1,04,990"),
+        ]
+        #expect(RegionPicker.readingOrder(boxes) == ["Zen 13 | ₹89,990", "Aero 14 | ₹1,04,990"])
+    }
+
+    @Test func shrinksBigPicturesForSending() throws {
+        let ctx = try #require(CGContext(data: nil, width: 3000, height: 1000, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try #require(ctx.makeImage())
+        let png = RegionPicker.png(of: image, maxSide: 1568)
+        let back = try #require(NSBitmapImageRep(data: png))
+        #expect(back.pixelsWide == 1568)
+        #expect(back.pixelsHigh == 523)
+    }
+}
+
+@MainActor @Suite struct ModelTests {
+    func context(selection: Bool = false, frontRead: Bool = true) -> ScreenReader.Context {
+        var ctx = ScreenReader.Context()
+        if frontRead { ctx.windows.append(.init(app: "Preview", bundle: nil, title: "specs.pdf", lines: ["Zen 13", "18 h"], front: true)) }
+        ctx.windows.append(.init(app: "Notes", bundle: nil, title: "Shortlist", lines: ["Zen or Aero"], front: false))
+        ctx.tabs = [
+            .init(app: "Brave Browser", bundle: nil, url: "https://shop.test/aero", title: "Aero 14", active: true),
+            .init(app: "Brave Browser", bundle: nil, url: "https://shop.test/forge", title: "Forge 16", active: false),
+        ]
+        if selection { ctx.selection = .init(app: "Preview", bundle: nil, text: "Battery 18 h") }
+        return ctx
+    }
+
+    func shot(_ lines: [String] = ["Q3", "₹4.2M"]) throws -> Shot {
+        let ctx = try #require(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        return Shot(app: "Numbers", image: try #require(ctx.makeImage()), png: Data([1, 2, 3]), lines: lines)
+    }
+
+    @Test func usesTheFrontWindowAndOffersTheRest() {
+        let m = NotchModel()
+        m.startReading()
+        #expect(m.readingScreen)
+        m.screenRead(context())
+        #expect(!m.readingScreen)
+        #expect(m.sources.map(\.id) == ["w0", "w1", "b0", "b1"])
+        #expect(m.included.map(\.id) == ["w0"])
+    }
+
+    @Test func usesTheSelectionInsteadOfItsWindow() {
+        let m = NotchModel()
+        m.screenRead(context(selection: true))
+        #expect(m.included.map(\.id) == ["sel"])
+        #expect(m.sources.first?.title == "“Battery 18 h”")
+    }
+
+    @Test func usesTheOpenTabWhenTheBrowserWindowHadNoText() {
+        let m = NotchModel()
+        m.screenRead(context(frontRead: false))
+        #expect(m.included.map(\.title) == ["Aero 14"])
+    }
+
+    @Test func aBoxReplacesTheDefaultsAndKeepsOnRereading() throws {
+        let m = NotchModel()
+        m.screenRead(context())
+        m.add(shot: try shot())
+        #expect(m.included.count == 1)
+        guard case .shot = m.included[0].kind else { Issue.record("expected the box to be used"); return }
+        m.screenRead(context())
+        // Still the box alone: what else is on screen is offered, not used.
+        #expect(m.included.count == 1)
+        #expect(m.sources.count == 5)
+    }
+
+    @Test func addsRegionsOnlyAfterConfirmationAndCanUndo() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        model.handle(["type": "built", "appId": "saved", "title": "Laptops"])
+        var sent: [(String, [String: Any])] = []
+        model.callPage = { sent.append(($0, $1)) }
+        model.add(shot: try shot(["Aero"]))
+        model.add(shot: try shot(["Zen"]))
+        model.screenRead(context())
+        #expect(model.adding && model.phase == .asking)
+        #expect(model.included.map(\.app) == ["Numbers", "Numbers"])
+        #expect(sent.isEmpty)
+        model.make()
+        model.make()
+        #expect(sent.count == 1)
+        #expect(sent[0].0 == "window.origami.append(sources)")
+        let payload = try #require(sent[0].1["sources"] as? [[String: Any]])
+        #expect(payload.map { $0["lines"] as? [String] } == [["Zen"], ["Aero"]])
+        model.handle(["type": "updated", "count": 2])
+        #expect(model.phase == .showing && model.canUndo && !model.adding)
+        #expect(model.appId == "saved" && model.feedback == "Added 2 items")
+        model.undo()
+        #expect(sent.last?.0 == "window.origami.undo()")
+        model.handle(["type": "undone"])
+        #expect(!model.canUndo && !model.changing && model.appId == "saved")
+    }
+
+    @Test func failedAdditionCanBeCancelledWithoutLosingTheOpenApp() {
+        let model = NotchModel()
+        model.account = .signedIn
+        model.handle(["type": "built", "appId": "saved", "title": "Shortlist"])
+        model.beginAdding()
+        model.screenRead(context(selection: true))
+        model.make()
+        model.handle(["type": "failed", "message": "Nothing found"])
+        #expect(model.adding && !model.changing && model.notice == "Nothing found")
+        model.cancelAdding()
+        #expect(model.phase == .showing && model.appId == "saved")
+        #expect(model.included.isEmpty && model.notice == nil)
+    }
+
+    @Test func reopensRecentWithoutSendingCurrentSources() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        model.screenRead(context())
+        model.handle(["type": "recent", "apps": [["id": "saved", "title": "Dinner"]]])
+        var request: [String: Any] = [:]
+        model.callPage = { js, body in
+            #expect(js == "window.origami.resume(id)")
+            request = body
+        }
+        model.resume(try #require(model.recent.first))
+        #expect(request.keys.count == 1 && request["id"] as? String == "saved")
+        #expect(model.included.isEmpty && model.phase == .working)
+        model.handle(["type": "built", "appId": "saved", "title": "Dinner"])
+        #expect(model.phase == .showing && model.ideaTitle == "Dinner")
+        model.handle(["type": "signedOut"])
+        #expect(model.recent.isEmpty && model.appId == nil)
+    }
+
+    @Test func readableRegionNeverPassesPixelsToWebKit() throws {
+        let m = NotchModel()
+        let lines = [String(repeating: "A", count: 60)]
+        m.add(shot: try shot(lines))
+        let payload = try #require(m.included.first?.payload)
+        #expect(Set(payload.keys) == ["id", "kind", "app", "title", "lines"])
+        #expect(payload["id"] as? String == m.included.first?.id)
+        #expect(payload["kind"] as? String == "window")
+        #expect(payload["app"] as? String == "Numbers")
+        #expect(payload["title"] as? String == "Selection in Numbers")
+        #expect(payload["lines"] as? [String] == lines)
+    }
+
+    @Test func shortSelectionStaysLocalUntilClarified() throws {
+        let m = NotchModel()
+        m.account = .signedIn
+        m.screenRead(context(selection: true))
+        var sent: [[String: Any]] = []
+        m.callPage = { _, body in sent.append(body) }
+        m.make()
+        #expect(sent.isEmpty && m.phase == .asking)
+        #expect(m.question?.contains("Battery 18 h") == true)
+        m.add(shot: try shot())
+        #expect(m.included.count == 2)
+        m.spoke("Compare runtimes")
+        #expect(sent.count == 1 && m.phase == .working)
+        m.handle(["type": "clarify", "question": "Which matters most?", "choices": ["Battery life", "Price"]])
+        #expect(m.question == "Which matters most?" && m.choices == ["Battery life", "Price"])
+        #expect(m.phase == .asking && m.included.count == 2)
+        m.goal = "Battery life"
+        m.make()
+        let ask = try #require(sent.last?["ask"] as? [String: Any])
+        #expect(ask["goal"] as? String == "Compare runtimes\nBattery life")
+        #expect(ask["question"] as? String == "Which matters most?")
+        #expect(ask["interactive"] as? Bool == true)
+        #expect(m.question == nil && m.phase == .working)
+    }
+
+    @Test func backRestoresTheRequestWithoutResending() {
+        let m = NotchModel()
+        m.account = .signedIn
+        m.screenRead(context())
+        m.goal = "Help me decide"
+        var calls = 0
+        m.callPage = { _, _ in calls += 1 }
+        m.make()
+        m.handle(["type":"clarify", "question":"Which matters more?", "choices":["Price"]])
+        m.make()
+        m.dismissQuestion()
+        #expect(calls == 1 && m.goal == "Help me decide")
+        #expect(m.question == nil && m.notice == nil && m.choices.isEmpty && m.phase == .asking)
+        #expect(m.included.map(\.id) == ["w0"])
+    }
+
+    @Test func pointIsLocalEvenWhenSignedOutAndIgnoresBackgroundTabs() {
+        let model = NotchModel()
+        model.callPage = { _, _ in Issue.record("Point must not call the web page") }
+        model.account = .signedOut
+        model.point = WindowSearch(query: "zen")
+        model.point?.receive(context())
+        #expect(model.point?.matches.map(\.window.app) == ["Preview", "Notes"])
+        #expect(model.point?.matches.map(\.hit) == ["Zen", "Zen"])
+        model.point?.query = "Forge"
+        #expect(model.point?.matches.isEmpty == true)
+        model.point = nil
+        #expect(model.phase == .asking && model.sources.isEmpty)
+    }
+
+    @Test func compactNotchFitsWithSeveralSources() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        model.screenRead(context(selection: true))
+        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, togglePoint: {}, find: { _ in }, refreshPoint: {})
+        for search in [nil, WindowSearch(query: "Zen")] {
+            model.point = search
+            model.point?.receive(context())
+            let geometry = NotchGeometry(notch: NSRect(x: 0, y: 0, width: 185, height: 32), open: NSRect(origin: .zero, size: NotchGeometry.openSize), hasCameraCutout: true)
+            let root = NotchRoot(model: model, geometry: geometry, actions: actions)
+            let size = NSHostingView(rootView: root).fittingSize
+            #expect(size.width == NotchLayout.compactWidth)
+            #expect(size.height > 140 && size.height < 500)
+        }
+    }
+
+    @Test func offlinePanelUsesOneHeaderRowWithOrWithoutACamera() {
+        let model = NotchModel()
+        model.account = .unreachable("Start it with pnpm dev, then try again.")
+        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, togglePoint: {}, find: { _ in }, refreshPoint: {})
+        let sizes = [0, 185, 230].map { width in
+            let geometry = NotchGeometry(
+                notch: NSRect(x: 0, y: 0, width: CGFloat(width), height: width == 0 ? 25 : 32),
+                open: NSRect(origin: .zero, size: NotchGeometry.openSize),
+                hasCameraCutout: width > 0
+            )
+            let root = NotchRoot(model: model, geometry: geometry, actions: actions)
+            return NSHostingView(rootView: root).fittingSize
+        }
+        #expect(sizes[0].width == NotchLayout.compactWidth)
+        #expect(sizes[0] == sizes[1] && sizes[1] == sizes[2])
+    }
+
+    @Test func menuMarkIsAn18PointTemplate() {
+        for status in [nil, "hourglass", "questionmark", "checkmark", "exclamationmark"] {
+            let image = Ori.menuIcon(status: status)
+            #expect(image.isTemplate)
+            #expect(image.size == NSSize(width: 18, height: 18))
+            #expect(image.accessibilityDescription == "Origami")
+            #expect(image.tiffRepresentation != nil)
+        }
+    }
+
+    @Test func loadingReservesTheSourceListHeight() {
+        let model = NotchModel()
+        model.account = .signedIn
+        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, togglePoint: {}, find: { _ in }, refreshPoint: {})
+        let geometry = NotchGeometry(notch: NSRect(x: 0, y: 0, width: 185, height: 32), open: NSRect(origin: .zero, size: NotchGeometry.openSize), hasCameraCutout: true)
+        func size() -> NSSize {
+            NSHostingView(rootView: NotchRoot(model: model, geometry: geometry, actions: actions)).fittingSize
+        }
+        model.startReading()
+        let loading = size()
+        model.screenRead(context())
+        #expect(model.sources.count == 4)
+        #expect(size() == loading)
+        var smaller = context()
+        smaller.tabs = []
+        model.screenRead(smaller)
+        let loaded = size()
+        #expect(loaded.height < loading.height)
+        model.startReading()
+        #expect(size() == loaded)
+    }
+
+    @Test func togglesOnlyTheOneClicked() {
+        let m = NotchModel()
+        m.screenRead(context())
+        m.toggle("b1")
+        #expect(m.included.map(\.id) == ["w0", "b1"])
+        m.toggle("w0")
+        #expect(m.included.map(\.id) == ["b1"])
+    }
+
+    @Test func sendsWhatIsUsedAndTheRequestToThePage() throws {
+        let m = NotchModel()
+        var sent: [(String, [String: Any])] = []
+        m.callPage = { sent.append(($0, $1)) }
+        m.account = .signedIn
+        m.screenRead(context())
+        m.toggle("b1")
+        m.add(shot: try shot())
+        m.toggle("w0")
+        m.goal = "cheapest"
+        #expect(m.canMake)
+        m.make()
+        #expect(m.phase == .working)
+        #expect(sent.count == 1)
+        #expect(sent[0].0 == "window.origami.make(ask)")
+        let ask = try #require(sent[0].1["ask"] as? [String: Any])
+        #expect(ask["goal"] as? String == "cheapest")
+        let sources = try #require(ask["sources"] as? [[String: Any]])
+        #expect(sources.map { $0["kind"] as? String } == ["shot", "window"])
+        #expect(sources[0]["png"] as? String == Data([1, 2, 3]).base64EncodedString())
+        #expect(sources[0]["lines"] as? [String] == ["Q3", "₹4.2M"])
+        #expect(sources[1]["lines"] as? [String] == ["Zen 13", "18 h"])
+        #expect(sources[1]["title"] as? String == "specs.pdf")
+    }
+
+    @Test func makesNothingWhenSignedOutOrWithNothingChosen() {
+        let m = NotchModel()
+        var calls = 0
+        m.callPage = { _, _ in calls += 1 }
+        m.screenRead(context())
+        m.make()
+        #expect(calls == 0) // still checking who's signed in
+        m.account = .signedIn
+        m.toggle("w0")
+        #expect(!m.canMake)
+        m.make()
+        #expect(calls == 0)
+        #expect(m.phase == .asking)
+    }
+
+    @Test func followsThePageFromWorkingToShowing() {
+        let m = NotchModel()
+        m.callPage = { _, _ in }
+        m.handle(["type": "ready", "signedIn": true])
+        #expect(m.account == .signedIn)
+        m.screenRead(context())
+        m.make()
+        m.handle(["type": "source", "key": "w0", "state": "reading"])
+        #expect(m.sources[0].reading == .reading)
+        m.handle(["type": "idea", "title": "Compare laptops"])
+        m.handle(["type": "stage", "text": "Writing the app"])
+        m.handle(["type": "source", "key": "w0", "state": "done", "note": "2 found"])
+        #expect(m.sources[0].reading == .done)
+        #expect(m.sources[0].note == "2 found")
+        #expect(m.ideaTitle == "Compare laptops")
+        #expect(m.stage == "Writing the app")
+        #expect(m.phase == .working)
+        m.handle(["type": "showing"])
+        #expect(m.phase == .showing)
+        m.handle(["type": "built", "appId": "a1", "title": "Compare laptops", "suggestions": ["Rank by price"]])
+        #expect(m.appId == "a1")
+        #expect(m.suggestions == ["Rank by price"])
+        #expect(m.stage == nil)
+    }
+
+    @Test func aFailedChangeKeepsTheAppShowing() {
+        let m = NotchModel()
+        var sent: [String] = []
+        m.callPage = { js, _ in sent.append(js) }
+        m.handle(["type": "ready", "signedIn": true])
+        m.screenRead(context())
+        m.make()
+        m.handle(["type": "built", "appId": "a1", "title": "T", "suggestions": []])
+        m.change = "add a map"
+        m.sendChange()
+        #expect(sent.last == "window.origami.change(text)")
+        m.handle(["type": "failed", "message": "Sarvam is down"])
+        #expect(m.phase == .showing)
+        #expect(m.notice == "Sarvam is down")
+        m.handle(["type": "failed", "message": "x"])
+        #expect(m.phase == .showing)
+    }
+
+    @Test func aFailedBuildSaysWhyAndStartOverClearsIt() {
+        let m = NotchModel()
+        var sent: [String] = []
+        m.callPage = { js, _ in sent.append(js) }
+        m.handle(["type": "ready", "signedIn": true])
+        m.screenRead(context())
+        m.make()
+        m.handle(["type": "failed", "message": "Nothing to build"])
+        #expect(m.phase == .failed("Nothing to build"))
+        m.startOver()
+        #expect(m.phase == .asking)
+        #expect(sent.last == "window.origami.reset()")
+        #expect(m.included.map(\.id) == ["w0"]) // what's on screen stays
+    }
+
+    @Test func beingSignedOutStopsTheWork() {
+        let m = NotchModel()
+        m.callPage = { _, _ in }
+        m.handle(["type": "ready", "signedIn": true])
+        m.screenRead(context())
+        m.make()
+        m.handle(["type": "signedOut"])
+        #expect(m.account == .signedOut)
+        #expect(m.phase == .asking)
+    }
+
+    @Test func opensOnlyWebLinks() {
+        let m = NotchModel()
+        var opened: [URL] = []
+        m.openURL = { opened.append($0) }
+        m.handle(["type": "open", "url": "file:///etc/passwd"])
+        m.handle(["type": "open", "url": "javascript:alert(1)"])
+        m.handle(["type": "open", "url": "https://shop.test/aero#:~:text=18%20h"])
+        #expect(opened == [URL(string: "https://shop.test/aero#:~:text=18%20h")!])
+    }
+}
+
+@Suite struct MotionRules {
+    @Test(arguments: [false, true])
+    func `the shortcut never animates`(reduceMotion: Bool) {
+        #expect(Motion.style(byKeyboard: true, reduceMotion: reduceMotion) == .instant)
+    }
+
+    @Test func `other ways grow out of the notch`() {
+        #expect(Motion.style(byKeyboard: false, reduceMotion: false) == .grow)
+    }
+
+    @Test func `reduce motion only fades`() {
+        #expect(Motion.style(byKeyboard: false, reduceMotion: true) == .fade)
+    }
+
+    @Test func `durations stay short enough for UI`() {
+        for d in [Motion.openDuration, Motion.closeDuration, Motion.resizeDuration, Motion.fadeDuration] {
+            #expect(d > 0 && d <= 0.3)
+        }
+        #expect(Motion.closeDuration < Motion.openDuration)
+    }
+}
+
+@Suite struct OriTests {
+    /// The web's flavorOf picks these (packages/core/src/ui/kit/ori.tsx); the notch must agree.
+    @Test func picksTheSameFlavourAsTheWeb() {
+        #expect(Flavor.of("Which laptop for college") == .strawberry)
+        #expect(Flavor.of("Plan 3 days in Hampi") == .lemon)
+        #expect(Flavor.of("app-123") == .lavender)
+    }
+
+    @Test func foldStartsAndEndsFlatAndPeaksOnce() {
+        #expect(Ori.foldCurve(0) == 0)
+        #expect(abs(Ori.foldCurve(1)) < 0.000_1)
+        #expect(Ori.foldCurve(0.45) == 1)
+        #expect(Ori.foldCurve(0.2) > 0 && Ori.foldCurve(0.2) < 1)
+    }
+}

@@ -1,0 +1,544 @@
+import AppKit
+import Combine
+
+/// What the notch shows and what it will make an app from. The page in the web view does the
+/// making and reports back through `handle(_:)`; everything else here is drawn natively.
+@MainActor
+final class NotchModel: ObservableObject {
+    enum Phase: Equatable {
+        case asking
+        case working
+        case showing
+        case failed(String)
+    }
+
+    enum Account: Equatable {
+        case checking
+        case signedIn
+        case signedOut
+        case unreachable(String)
+    }
+
+    enum Reading: Equatable { case waiting, reading, done, failed }
+
+    struct Source: Identifiable {
+        enum Kind {
+            case window(title: String, lines: [String])
+            case selection(text: String)
+            case tab(url: String, title: String)
+            case shot(Shot)
+        }
+
+        let id: String
+        let app: String
+        let kind: Kind
+        let icon: NSImage?
+        var included: Bool
+        var reading: Reading = .waiting
+        var note: String?
+
+        var title: String {
+            switch kind {
+            case .window(let title, _): return title.isEmpty ? app : title
+            case .selection(let text): return "“\(text.prefix(40))\(text.count > 40 ? "…" : "")”"
+            case .tab(let url, let title): return title.isEmpty ? url : title
+            case .shot(let shot): return shot.title
+            }
+        }
+
+        var symbol: String {
+            switch kind {
+            case .window: return "macwindow"
+            case .selection: return "text.cursor"
+            case .tab: return "globe"
+            case .shot: return "viewfinder"
+            }
+        }
+
+        /// As the page's ScreenSource.
+        var payload: [String: Any] {
+            switch kind {
+            case .window(let title, let lines): return ["id": id, "kind": "window", "app": app, "title": title, "lines": lines]
+            case .selection(let text): return ["id": id, "kind": "selection", "app": app, "text": text]
+            case .tab(let url, let title): return ["id": id, "kind": "tab", "app": app, "url": url, "title": title]
+            case .shot(let shot):
+                // Keep the pixels in native memory when the text is enough.
+                if !shot.needsPicture {
+                    return ["id": id, "kind": "window", "app": app, "title": "Selection in \(app)", "lines": shot.lines]
+                }
+                return ["id": id, "kind": "shot", "app": app, "lines": shot.lines, "png": shot.png.base64EncodedString()]
+            }
+        }
+    }
+
+    @Published var phase: Phase = .asking
+    @Published var account: Account = .checking
+    @Published private(set) var sources: [Source] = []
+    @Published private(set) var readingScreen = false
+    @Published private(set) var problems: [String] = []
+    struct Recent: Identifiable {
+        let id: String
+        let title: String
+    }
+    @Published var reviewing = false
+    @Published var question: String?
+    @Published var choices: [String] = []
+    private var priorGoal = ""
+    private var previousQuestion = ""
+    private var restoring = false
+    @Published var point: WindowSearch?
+    var pointing: Bool { point != nil }
+    var canPoint: Bool { !adding && phase != .working && !changing && talk == .idle }
+
+    /// A tiny selection often leaves out the subject. Ask locally before spending a build.
+    var fragment: String? {
+        guard included.count == 1, case .selection(let raw) = included[0].kind else { return nil }
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count < 32, text.split(whereSeparator: \.isWhitespace).count <= 4,
+              !text.contains("\n"), !text.contains("://") else { return nil }
+        return text
+    }
+
+    func dismissQuestion() {
+        goal = priorGoal
+        clearQuestion()
+        notice = nil
+    }
+
+    private func clearQuestion() {
+        priorGoal = ""
+        previousQuestion = ""
+        question = nil
+        choices = []
+    }
+
+    @Published var pinned = false
+    @Published private(set) var adding = false
+    @Published private(set) var canUndo = false
+    @Published private(set) var preview: [String] = []
+    @Published private(set) var recent: [Recent] = []
+    @Published private(set) var feedback: String?
+    @Published var goal = ""
+    @Published private(set) var stage: String?
+    @Published private(set) var ideaTitle: String?
+    @Published private(set) var appId: String? {
+        didSet { if oldValue != appId { card = nil } }
+    }
+    @Published private(set) var card: DesktopCard?
+    var showCard: (DesktopCard) -> Void = { CardWindows.shared.show($0) }
+
+    var selectedChecklist: DesktopCard? {
+        guard !changing, !readingScreen, !adding, question == nil, !included.isEmpty else { return nil }
+        var parts: [String] = []
+        for source in included {
+            switch source.kind {
+            case .selection(let text): parts.append(text)
+            case .shot(let shot) where !shot.lines.isEmpty: parts.append(contentsOf: shot.lines)
+            default: return nil
+            }
+        }
+        let text = parts.joined(separator: "\n")
+        guard text.utf16.count <= 32_000, text.split(whereSeparator: \.isNewline).count <= 96,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        do { return try .checklist(text) }
+        catch { log("Origami: checklist unavailable: \(error.localizedDescription)"); return nil }
+    }
+    @Published private(set) var suggestions: [String] = []
+    @Published var change = ""
+    @Published private(set) var changing = false
+    /// A problem while an app is showing (a change that failed), shown without hiding the app.
+    @Published private(set) var notice: String?
+
+    /// Hold ⌃⌥ to talk: listening while held; what's heard goes into the ask (or the change).
+    enum Talk: Equatable { case idle, listening, hearing }
+    @Published private(set) var talk: Talk = .idle
+    /// The microphone's loudness, 0 to 1, for the meter.
+    @Published private(set) var level: Float = 0
+    @Published private(set) var talkProblem: String?
+    /// Let go while the screen was still being read: make once it's read.
+    private var makeWhenRead = false
+
+    /// Wired by the controller.
+    var callPage: (_ js: String, _ args: [String: Any]) -> Void = { _, _ in }
+    var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
+
+    var included: [Source] { sources.filter(\.included) }
+    var canMake: Bool {
+        !pointing && talk == .idle && account == .signedIn && !changing && !readingScreen && !included.isEmpty && included.count <= 12
+            && included.filter { if case .shot = $0.kind { return true }; return false }.count <= 4
+            && phase != .working && phase != .showing
+    }
+
+    func loadRecent() {
+        if account == .signedIn { callPage("window.origami.recent()", [:]) }
+    }
+
+    func resume(_ app: Recent) {
+        guard phase == .asking, !adding, account == .signedIn, !readingScreen else { return }
+        phase = .working
+        restoring = true
+        clearQuestion()
+        stage = "Opening saved app"
+        ideaTitle = app.title
+        preview = []
+        sources = []
+        callPage("window.origami.resume(id)", ["id": app.id])
+    }
+
+    /// A capture stays local until Add is pressed. The current app remains mounted.
+    func beginAdding() {
+        guard phase == .showing, !changing, appId != nil else { return }
+        sources = []
+        adding = true
+        phase = .asking
+        notice = nil
+        feedback = nil
+    }
+
+    func cancelAdding() {
+        guard adding, !changing else { return }
+        adding = false
+        sources = []
+        phase = .showing
+        notice = nil
+    }
+
+    func undo() {
+        guard phase == .showing, canUndo, !changing else { return }
+        changing = true
+        notice = nil
+        feedback = nil
+        stage = "Restoring your app"
+        callPage("window.origami.undo()", [:])
+    }
+
+
+    // MARK: What's on screen
+
+    func startReading() {
+        readingScreen = true
+        problems = []
+    }
+
+    /// What was read, as sources: the window the person was in and their selection are used;
+    /// other windows and tabs are offered. A box they dragged is used on its own.
+    func screenRead(_ ctx: ScreenReader.Context, keepShots: Bool = true) {
+        readingScreen = false
+        problems = ctx.problems
+        reviewing = false
+        let shots = keepShots ? sources.filter { if case .shot = $0.kind { return true } else { return false } } : []
+        let focused = shots.isEmpty
+        var next = shots
+        if let sel = ctx.selection, !sel.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            next.append(Source(id: "sel", app: sel.app, kind: .selection(text: sel.text), icon: Self.icon(sel.bundle), included: focused))
+        }
+        for (i, w) in ctx.windows.enumerated() {
+            next.append(Source(id: "w\(i)", app: w.app, kind: .window(title: w.title, lines: w.lines), icon: Self.icon(w.bundle), included: focused && w.front && ctx.selection == nil))
+        }
+        let frontRead = ctx.windows.contains { $0.front }
+        // A few tabs, not a browser's worth: the open one first, then the next few.
+        for (i, t) in ctx.tabs.prefix(Self.maxTabsOffered).enumerated() {
+            // The open tab of the front browser stands in for its window when the window had no readable text.
+            next.append(Source(id: "b\(i)", app: t.app, kind: .tab(url: t.url, title: t.title), icon: Self.icon(t.bundle), included: focused && t.active && !frontRead && i == 0 && ctx.selection == nil))
+        }
+        sources = next
+        if makeWhenRead {
+            makeWhenRead = false
+            make()
+        }
+    }
+
+    func add(shot: Shot) {
+        if phase == .showing { beginAdding() }
+        guard phase != .working, !changing else { return }
+        // A new region replaces automatic defaults but keeps prior hand-picked regions.
+        for i in sources.indices where question == nil {
+            if case .shot = sources[i].kind { continue }
+            sources[i].included = false
+        }
+        sources.insert(Source(id: "x\(shot.id.uuidString.prefix(8))", app: shot.app, kind: .shot(shot), icon: nil, included: true), at: 0)
+        if phase != .working { phase = .asking }
+    }
+
+    func toggle(_ id: String) {
+        guard phase != .working, !changing, let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        sources[i].included.toggle()
+    }
+
+    func remove(_ id: String) {
+        guard phase != .working else { return }
+        sources.removeAll { $0.id == id }
+    }
+
+    // MARK: Talking
+
+    func listening() {
+        talk = .listening
+        talkProblem = nil
+    }
+
+    /// Let go: Sarvam turns the clip into words through the page, which answers "heard".
+    func hearing(_ wav: Data) {
+        talk = .hearing
+        level = 0
+        callPage("window.origami.transcribe(wav)", ["wav": wav.base64EncodedString()])
+    }
+
+    func heardLevel(_ value: Float) { level = value }
+
+    func talkFailed(_ message: String) {
+        talk = .idle
+        level = 0
+        talkProblem = message
+    }
+
+    /// Let go: make the app from what was said, or change the one on show.
+    func spoke(_ words: String) {
+        talk = .idle
+        level = 0
+        guard !words.isEmpty, !adding else { return }
+        switch phase {
+        case .showing:
+            change = words
+            sendChange()
+        case .working:
+            return
+        case .asking, .failed:
+            goal = words
+            if readingScreen { makeWhenRead = true } else { make() }
+        }
+    }
+
+    // MARK: Making
+
+    func make() {
+        guard canMake else { return }
+        if adding {
+            changing = true
+            stage = "Reading your selection"
+            notice = nil
+            callPage("window.origami.append(sources)", ["sources": included.map(\.payload)])
+            return
+        }
+        let reply = goal.trimmingCharacters(in: .whitespacesAndNewlines)
+        if question != nil && reply.isEmpty && !previousQuestion.isEmpty {
+            notice = "Answer the question or go back to edit your request."
+            return
+        }
+        if reply.isEmpty, let fragment {
+            question = "What does “\(fragment)” refer to, and what would you like to do with it?"
+            choices = []
+            return
+        }
+        let request = [priorGoal, reply].filter { !$0.isEmpty }.joined(separator: "\n")
+        guard request.utf16.count <= 500 else {
+            notice = "Shorten your request to 500 characters."
+            return
+        }
+        let context = previousQuestion
+        goal = request
+        clearQuestion()
+        reviewing = false
+        preview = []
+        for i in sources.indices { sources[i].reading = .waiting; sources[i].note = nil }
+        phase = .working
+        stage = "Starting"
+        ideaTitle = nil
+        appId = nil
+        notice = nil
+        callPage("window.origami.make(ask)", ["ask": ["sources": included.map(\.payload), "goal": goal, "interactive": true, "question": context]])
+    }
+
+    func stop() {
+        restoring = false
+        callPage("window.origami.stop()", [:])
+        phase = .asking
+        preview = []
+        stage = nil
+    }
+
+    /// Back to asking, keeping what's on screen, for another app.
+    func startOver() {
+        guard !changing else { return }
+        clearQuestion()
+        reviewing = false
+        callPage("window.origami.reset()", [:])
+        adding = false
+        canUndo = false
+        preview = []
+        feedback = nil
+        phase = .asking
+        stage = nil
+        ideaTitle = nil
+        appId = nil
+        suggestions = []
+        notice = nil
+        makeWhenRead = false
+        goal = ""
+        change = ""
+    }
+
+    func sendChange() {
+        let text = change.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard phase == .showing, !changing, text.count >= 3 else { return }
+        changing = true
+        notice = nil
+        feedback = nil
+        stage = "Changing the app"
+        callPage("window.origami.change(text)", ["text": text])
+    }
+
+    func openInOrigami() {
+        guard let appId else { return }
+        openURL(Config.origin.appendingPathComponent("app/apps/\(appId)"))
+    }
+
+    // MARK: From the page
+
+    func handle(_ body: [String: Any]) {
+        guard let type = body["type"] as? String else {
+            log("Origami: the page sent something unexpected: \(body)")
+            return
+        }
+        switch type {
+        case "ready":
+            account = (body["signedIn"] as? Bool) == true ? .signedIn : .signedOut
+            if account == .signedOut { handle(["type": "signedOut"]) }
+        case "signedOut":
+            clearQuestion()
+            restoring = false
+            goal = ""
+            change = ""
+            ideaTitle = nil
+            notice = nil
+            preview = []
+            account = .signedOut
+            if phase == .working { phase = .asking }
+            changing = false
+            pinned = false
+            recent = []
+            adding = false
+            canUndo = false
+            appId = nil
+            sources = []
+            phase = .asking
+        case "card":
+            guard let id = body["appId"] as? String, id == appId, account == .signedIn else { return }
+            do {
+                guard let payload = body["card"] as? [String: Any], JSONSerialization.isValidJSONObject(payload) else {
+                    throw CocoaError(.coderReadCorrupt)
+                }
+                let json = try JSONSerialization.data(withJSONObject: payload)
+                let snapshot = try JSONDecoder().decode(DesktopCard.self, from: json)
+                card = (1...96).contains(snapshot.rows.count) ? snapshot : nil
+            } catch {
+                card = nil
+                log("Origami: invalid desktop card: \(error)")
+                notice = "Couldn’t read the desktop card."
+            }
+        case "recent":
+            recent = (body["apps"] as? [[String: String]] ?? []).compactMap { row in
+                guard let id = row["id"], let title = row["title"] else { return nil }
+                return Recent(id: id, title: title)
+            }
+        case "clarify":
+            guard phase == .working, let prompt = body["question"] as? String else { return }
+            priorGoal = goal
+            previousQuestion = prompt
+            goal = ""
+            question = prompt
+            choices = body["choices"] as? [String] ?? []
+            stage = nil
+            phase = .asking
+        case "preview":
+            guard phase == .working else { return }
+            preview = body["rows"] as? [String] ?? []
+        case "updated":
+            changing = false
+            canUndo = true
+            stage = nil
+            cancelAdding()
+            let count = body["count"] as? Int ?? 0
+            feedback = "Added \(count) \(count == 1 ? "item" : "items")"
+        case "undone":
+            changing = false
+            stage = nil
+            canUndo = false
+            feedback = "Change undone"
+        case "stage":
+            stage = body["text"] as? String
+        case "idea":
+            ideaTitle = body["title"] as? String
+        case "source":
+            guard let key = body["key"] as? String, let i = sources.firstIndex(where: { $0.id == key }) else { return }
+            switch body["state"] as? String {
+            case "reading": sources[i].reading = .reading
+            case "done": sources[i].reading = .done
+            default: sources[i].reading = .failed
+            }
+            sources[i].note = body["note"] as? String
+        case "showing":
+            if phase == .working { phase = .showing }
+        case "built":
+            restoring = false
+            preview = []
+            changing = false
+            adding = false
+            feedback = nil
+            canUndo = false
+            appId = body["appId"] as? String
+            ideaTitle = (body["title"] as? String) ?? ideaTitle
+            suggestions = body["suggestions"] as? [String] ?? []
+            stage = nil
+            phase = .showing
+        case "changed":
+            canUndo = true
+            feedback = "Changes saved"
+            stage = nil
+            changing = false
+            change = ""
+        case "failed":
+            let message = body["message"] as? String ?? "Something went wrong."
+            if restoring {
+                restoring = false
+                phase = .asking
+                ideaTitle = nil
+            }
+            if account == .checking {
+                account = .unreachable(message)
+            } else if phase == .showing || adding || phase == .asking {
+                stage = nil
+                changing = false
+                notice = message
+            } else {
+                phase = .failed(message)
+                stage = nil
+            }
+        case "heard":
+            let words = (body["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if words.isEmpty { talkFailed("Didn't catch any words. Try again a little closer to the microphone.") } else { spoke(words) }
+        case "heardFailed":
+            talkFailed(body["message"] as? String ?? "Couldn't hear that.")
+        case "open":
+            guard let raw = body["url"] as? String, let url = URL(string: raw), ["http", "https"].contains(url.scheme) else {
+                log("Origami: refused to open \(body["url"] ?? "nothing")")
+                return
+            }
+            openURL(url)
+        case "focus":
+            guard let app = body["app"] as? String else { return }
+            let needles = [body["value"] as? String, body["quote"] as? String].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
+            Pointing.point(app: app, title: body["title"] as? String, needles: needles, flavor: ideaTitle.map(Flavor.of)) { [weak self] why in
+                self?.notice = why
+            }
+        default:
+            log("Origami: unknown message from the page: \(type)")
+        }
+    }
+
+    static let maxTabsOffered = 6
+
+    private static func icon(_ bundle: URL?) -> NSImage? {
+        bundle.map { NSWorkspace.shared.icon(forFile: $0.path) }
+    }
+}

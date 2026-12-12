@@ -35,7 +35,21 @@ function mergeSame(found: FoundItem[]): FoundItem[] {
 }
 
 export function siteOf(url: string): string {
-  return new URL(url).hostname.replace(/^www\./, "");
+  return windowOf(url)?.app ?? new URL(url).hostname.replace(/^www\./, "");
+}
+
+const WINDOW = "origami-window:";
+
+/** The address of a window on the person's Mac, used as a source the way a web page's URL is. */
+export function windowUrl(app: string, title: string): string {
+  return `${WINDOW}//app/${encodeURIComponent(app)}/${encodeURIComponent(title)}`;
+}
+
+/** The app and window title of a windowUrl, or null for a web page. */
+export function windowOf(url: string): { app: string; title: string } | null {
+  if (!url.startsWith(WINDOW)) return null;
+  const [, , , app = "", title = ""] = url.split("/");
+  return { app: decodeURIComponent(app), title: decodeURIComponent(title) };
 }
 
 /**
@@ -105,7 +119,7 @@ export function nextTabId(data: AppData): string {
  * Returns the ids of the items added.
  */
 export function addTab(data: AppData, tab: TabRef, found: FoundItem[]): { data: AppData; added: string[] } {
-  if (data.tabs.some((t) => t.id === tab.id || t.url === tab.url)) throw new Error("This page is already in the app.");
+  if (data.tabs.some((t) => t.id === tab.id || (t.url === tab.url && !windowOf(tab.url)))) throw new Error("This page is already in the app.");
   const ref = { id: tab.id, url: tab.url, title: tab.title };
   let next = Math.max(0, ...data.items.map((i) => Number(i.id.slice(1)) || 0)) + 1;
   const items = found.map((item) => {

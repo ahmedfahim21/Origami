@@ -1,0 +1,184 @@
+import AppKit
+import ApplicationServices
+import Combine
+import Carbon.HIToolbox
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var notch: NotchController!
+    private var hotKeys: [HotKey] = []
+    private var hotKeyProblems: [String] = []
+    private var progress: AnyCancellable?
+    private var statusItem: NSStatusItem!
+    private var talkKeys: TalkKeys!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        notch = NotchController()
+        NSApp.servicesProvider = self
+        talkKeys = TalkKeys { [weak self] in self?.notch.talk($0) }
+        // A shortcut starts with the same two keys as talking: it wins, and the hold isn't talk.
+        register(kVK_Space, Config.shortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.toggle(byKeyboard: true) }
+        register(kVK_ANSI_F, Config.pointLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.togglePoint() }
+        register(kVK_ANSI_X, Config.selectShortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.selectOnScreen() }
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        progress = notch.model.$phase.combineLatest(notch.model.$question, notch.model.$changing)
+            .sink { [weak self] phase, question, changing in
+                let symbol: String?
+                let hint: String
+                if changing || phase == .working {
+                    symbol = "hourglass"
+                    hint = "Origami is working"
+                } else if question != nil {
+                    symbol = "questionmark"
+                    hint = "Origami needs your input"
+                } else if phase == .showing {
+                    symbol = "checkmark"
+                    hint = "Your app is ready"
+                } else if case .failed = phase {
+                    symbol = "exclamationmark"
+                    hint = "Origami needs attention"
+                } else {
+                    symbol = nil
+                    hint = "Origami"
+                }
+                self?.statusItem.button?.image = Ori.menuIcon(status: symbol)
+                self?.statusItem.button?.setAccessibilityLabel(hint)
+                self?.statusItem.button?.toolTip = "\(hint)  \(Config.shortcutLabel)"
+            }
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+
+        // For checking without the shortcut: `--open` opens the panel at launch and logs what it shows;
+        // `--make "what"` then makes an app from what's used by default and logs it until it's done.
+        let args = CommandLine.arguments
+        if args.contains("--open") || args.contains("--make") || args.contains("--hear") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.notch.open() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.notch.logState() }
+        }
+        if let i = args.firstIndex(of: "--make") {
+            let goal = i + 1 < args.count ? args[i + 1] : ""
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                guard let self else { return }
+                self.notch.model.goal = goal
+                self.notch.model.make()
+                self.notch.logState()
+            }
+        }
+
+        // `--hear clip.wav` sends a recording as if it had been said while holding ⌃⌥.
+        if let i = args.firstIndex(of: "--hear"), i + 1 < args.count {
+            let path = args[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                guard let self else { return }
+                guard let clip = FileManager.default.contents(atPath: path) else {
+                    log("Origami: --hear couldn't read \(path)")
+                    return
+                }
+                self.notch.model.hearing(clip)
+                self.notch.logState()
+            }
+        }
+
+        // Ask for access from explicit commands, never on every launch.
+        log("Origami: access at launch accessibility=\(AXIsProcessTrusted()) screen=\(CGPreflightScreenCaptureAccess()) bundle=\(Bundle.main.bundlePath)")
+    }
+
+    private func register(_ key: Int, _ label: String, action: @escaping () -> Void) {
+        do {
+            hotKeys.append(try HotKey(keyCode: key, modifiers: controlKey | optionKey, label: label) { MainActor.assumeIsolated(action) })
+        } catch {
+            hotKeyProblems.append(String(describing: error))
+            log("Origami: \(error)")
+        }
+    }
+
+    // Rebuilt each time it opens, so it only offers what works right now.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        add(menu, notch.isOpen ? "Close Origami" : "Open Origami  \(Config.shortcutLabel)", #selector(toggle))
+        if notch.model.canPoint { add(menu, "Find on Screen  \(Config.pointLabel)", #selector(point)) }
+        if !notch.model.pointing && notch.model.phase != .working && !notch.model.changing && !notch.model.readingScreen { add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select)) }
+        if NSPasteboard.general.availableType(from: [.string]) != nil {
+            add(menu, "Checklist from Clipboard", #selector(clipboardList))
+        }
+        let talkHint = NSMenuItem(title: "Talk: hold \(Config.talkLabel), let go to make", action: nil, keyEquivalent: "")
+        talkHint.isEnabled = false
+        menu.addItem(talkHint)
+        for problem in hotKeyProblems {
+            let item = NSMenuItem(title: problem, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        if !AXIsProcessTrusted() { add(menu, "Allow Reading Windows…", #selector(openAccessibilitySettings)) }
+        if !CGPreflightScreenCaptureAccess() { add(menu, "Allow Screen Capture…", #selector(requestScreenCapture)) }
+        add(menu, "Check Permissions…", #selector(checkPermissions))
+        if !AXIsProcessTrusted() || !CGPreflightScreenCaptureAccess() {
+            add(menu, "Show Origami in Finder", #selector(revealApp))
+        }
+        if notch.model.account == .signedOut { add(menu, "Sign In…", #selector(signIn)) }
+        add(menu, "Reload", #selector(reload), key: "r")
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit Origami", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    private func add(_ menu: NSMenu, _ title: String, _ action: Selector, key: String = "") {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        menu.addItem(item)
+    }
+
+    @objc private func clipboardList() {
+        do { try CardWindows.shared.makeList(NSPasteboard.general.string(forType: .string) ?? "") }
+        catch { NSAlert(error: error).runModal() }
+    }
+
+    @objc func makeChecklist(_ pasteboard: NSPasteboard, userData: String?, error outError: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        do { try CardWindows.shared.makeList(pasteboard.string(forType: .string) ?? "") }
+        catch { outError.pointee = error.localizedDescription as NSString }
+    }
+
+    @objc private func toggle() { notch.toggle(byKeyboard: false) }
+    @objc private func point() { notch.togglePoint() }
+    @objc private func select() { notch.selectOnScreen() }
+    @objc private func signIn() { notch.startSignIn() }
+    @objc private func reload() { notch.reload() }
+
+    @objc private func openAccessibilitySettings() {
+        guard !AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) else { return }
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    @objc private func checkPermissions() {
+        let accessibility = AXIsProcessTrusted()
+        let screen = CGPreflightScreenCaptureAccess()
+        log("Origami: access check accessibility=\(accessibility) screen=\(screen) bundle=\(Bundle.main.bundlePath)")
+        let alert = NSAlert()
+        alert.messageText = "Origami permissions"
+        let help = accessibility && screen ? "Both permissions are active." :
+            "If an enabled switch doesn’t match, quit and reopen Origami. If it still differs, remove the old entry in Settings and add this copy using the + button."
+        alert.informativeText = """
+        Accessibility   \(accessibility ? "Allowed" : "Unavailable")
+        Screen capture   \(screen ? "Allowed" : "Unavailable")
+
+        \(help)
+
+        \(Bundle.main.bundlePath)
+        """
+        alert.addButton(withTitle: "Done")
+        alert.addButton(withTitle: "Show in Finder")
+        NSApp.activate()
+        if alert.runModal() == .alertSecondButtonReturn { revealApp() }
+    }
+
+    @objc private func requestScreenCapture() {
+        NSApp.activate()
+        if !ScreenAccess.request() { ScreenAccess.showSetup() }
+    }
+
+    @objc private func revealApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+    }
+}

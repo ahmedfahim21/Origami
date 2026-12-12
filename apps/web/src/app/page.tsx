@@ -1,3 +1,79 @@
-export default function Page() {
-  return <p>Origami&apos;s server is running. Open the extension in Chrome to use it.</p>;
+import { OrigamiMark } from "@origami/core/kit";
+import Link from "next/link";
+import { Playground } from "@/components/origami/landing/demo-app";
+import { ThemeButton } from "@/components/origami/theme";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
+import { serverClient } from "@/lib/supabase/server";
+
+const questions = [
+  [
+    "How do I use the Mac notch?",
+    "With Origami running, press ⌃⌥Space to choose windows, selected text or tabs. Press ⌃⌥X to capture a region. Review the sources before making an app. Press ⌃⌥F to find text in visible windows locally, even offline.",
+  ],
+  [
+    "What can I make?",
+    "Try a shortlist of apartments ranked by commute, a cooking schedule that works backwards from dinner, or a quiz made from your notes online. Describe the controls you want, then adjust them instantly.",
+  ],
+  [
+    "How does Origami choose sources?",
+    "Paste up to 12 public links to use just those pages. With a goal alone, Origami searches the web. Open Sources to inspect the pages, or select a value to check the passage behind it. Check important details in context.",
+  ],
+  ["Can I change an app later?", "Your apps are saved in your library. Ask for a new layout, add a page or refresh the original sources to check for changes."],
+  [
+    "What’s free?",
+    "Try the examples here without signing in. A free account includes 15 app builds, 20 searches, 200 page reads and 40 changes per rolling 24 hours. Interacting with an existing app doesn't spend your allowance.",
+  ],
+  [
+    "Who can see my apps?",
+    "Apps are private until you create a link. Anyone with the link can see the app, its values, source details and quoted passages. Your personal interactions stay private. Stop sharing to revoke the link.",
+  ],
+];
+
+export default async function Landing() {
+  const { data } = await (await serverClient()).auth.getClaims();
+  const signedIn = Boolean(data?.claims);
+  return (
+    <div className="min-h-dvh">
+      <header className="mx-auto flex h-[72px] max-w-6xl items-center gap-5 px-5 sm:px-8">
+        <Link href="/" className="flex items-center gap-2 text-[21px] tracking-[-.04em]">
+          <OrigamiMark className="size-8" />
+          Origami
+        </Link>
+        <nav className="ml-auto flex items-center gap-1 text-sm sm:gap-6">
+          <a href="#examples" className="hidden text-muted-foreground hover:text-foreground sm:block">
+            Examples
+          </a>
+          <a href="#questions" className="hidden text-muted-foreground hover:text-foreground sm:block">
+            Questions
+          </a>
+          <ThemeButton />
+          <Button asChild className="rounded-full px-5">
+            <Link href={signedIn ? "/app" : "/login"}>{signedIn ? "Open Origami" : "Sign in"}</Link>
+          </Button>
+        </nav>
+      </header>
+      <main className="px-4 sm:px-8">
+        <Playground signedIn={signedIn} />
+        <section id="questions" className="mx-auto max-w-[720px] py-20">
+          <h2 className="mb-6 text-3xl tracking-tight">Questions</h2>
+          <Accordion type="single" collapsible>
+            {questions.map(([q, a]) => (
+              <AccordionItem key={q} value={q}>
+                <AccordionTrigger className="py-5 text-base">{q}</AccordionTrigger>
+                <AccordionContent className="text-base leading-relaxed text-muted-foreground">{a}</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </section>
+      </main>
+      <footer className="mx-auto flex max-w-[960px] items-center gap-2 border-t px-4 py-7 text-sm text-muted-foreground">
+        <OrigamiMark className="size-5" />
+        Origami
+        <a className="ml-auto hover:text-foreground" href="#maker">
+          Back to builder ↑
+        </a>
+      </footer>
+    </div>
+  );
 }

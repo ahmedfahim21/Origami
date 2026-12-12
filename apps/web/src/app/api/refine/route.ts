@@ -1,8 +1,10 @@
-import { refineApp, refineRequest } from "@origami/core/server";
+import { refineRequest, writeApp } from "@origami/core/server";
 
-import { handle, preflight } from "@/lib/handle";
+import { handle } from "@/lib/handle";
 import { lines } from "@/lib/stream";
+import { writer } from "@/lib/writer";
 
-/** Change an app as asked. Streams ComposeEvents; "done" carries the whole new program. */
-export const POST = handle(refineRequest, async ({ data, program, request, about }, signal) => lines(refineApp(data, program, request, { about, signal })));
-export const OPTIONS = preflight;
+/** Change an app as asked. Streams the same events as writing one; "done" carries the whole new code. */
+export const POST = handle("change", refineRequest, async ({ data, program, request, about }, { signal }) =>
+  lines(writeApp(data, { ...writer, about, signal, change: { code: program, request } })),
+);

@@ -1,3 +1,5 @@
+"use client";
+
 /* From Cult UI (pnpm dlx shadcn add @cult-ui/prompt-composer). Base UI's Button swapped for <button>, so the kit uses one set of primitives. */
 import {
   forwardRef,

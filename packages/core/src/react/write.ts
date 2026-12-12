@@ -1,0 +1,101 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { CLAUDE_MODEL } from "../claude/client";
+import { explain } from "../explain";
+import type { AppData } from "../types";
+import { type Allowed, checkAppCode, cleanCode } from "./check";
+import { changeUser, repairUser, writeSystem, writeUser } from "./prompt";
+
+/**
+ * Writes an app as React code, streamed, then checks it and has one go at fixing what fails.
+ * Emits the same events as the old OpenUI composer, so callers only see a different `program`.
+ */
+
+export type WriteEvent =
+  | { type: "delta"; text: string }
+  | { type: "repairing"; problems: string[] }
+  | { type: "done"; program: string; repaired: boolean }
+  | { type: "error"; message: string };
+
+export interface Turn {
+  system: string;
+  messages: { role: "user" | "assistant"; content: string }[];
+}
+
+/** Streams the model's answer as text. Swappable so tests run without the network. */
+export type StreamText = (turn: Turn, signal?: AbortSignal) => AsyncIterable<string>;
+
+export const WRITE_MODEL = CLAUDE_MODEL;
+
+export const streamClaude: StreamText = async function* (turn, signal) {
+  if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new Error("ANTHROPIC_API_KEY is not set. Add it to apps/web/.env.");
+  const startedAt = Date.now();
+  const stream = new Anthropic({ maxRetries: 2 }).messages.stream(
+    {
+      model: WRITE_MODEL,
+      max_tokens: 32000,
+      system: turn.system,
+      messages: turn.messages,
+      output_config: { effort: "medium" },
+    },
+    { signal },
+  );
+  let first = 0;
+  for await (const event of stream) {
+    if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+      first ||= Date.now();
+      yield event.delta.text;
+    }
+  }
+  const message = await stream.finalMessage();
+  console.info("claude", JSON.stringify({ tag: "write app", model: message.model, firstTextMs: first ? first - startedAt : null, ms: Date.now() - startedAt, in: message.usage.input_tokens, out: message.usage.output_tokens, stop: message.stop_reason }));
+  if (message.stop_reason === "refusal") throw new Error("Claude declined to write this app.");
+  if (message.stop_reason === "max_tokens") throw new Error("The app was too long to finish writing.");
+};
+
+export interface WriteOptions {
+  allowed: Allowed;
+  catalog: string;
+  about?: string;
+  goal?: string;
+  /** To change an existing app instead of writing a new one. */
+  change?: { code: string; request: string };
+  signal?: AbortSignal;
+  stream?: StreamText;
+}
+
+export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerator<WriteEvent> {
+  const stream = opts.stream ?? streamClaude;
+  const system = writeSystem(opts.catalog);
+  const first = opts.change ? changeUser(data, opts.change.code, opts.change.request, opts.about) : writeUser(data, opts.about, opts.goal);
+  try {
+    let code = "";
+    for await (const text of stream({ system, messages: [{ role: "user", content: first }] }, opts.signal)) {
+      code += text;
+      yield { type: "delta", text };
+    }
+    let checked = checkAppCode(code, opts.allowed, data);
+    if (checked.ok) return yield { type: "done", program: cleanCode(code), repaired: false };
+
+    console.warn("write app: repairing", JSON.stringify(checked.errors));
+    yield { type: "repairing", problems: checked.errors };
+    const firstTry = cleanCode(code);
+    code = "";
+    const messages = [
+      { role: "user" as const, content: first },
+      { role: "assistant" as const, content: firstTry },
+      { role: "user" as const, content: repairUser(firstTry, checked.errors) },
+    ];
+    for await (const text of stream({ system, messages }, opts.signal)) {
+      code += text;
+      yield { type: "delta", text };
+    }
+    checked = checkAppCode(code, opts.allowed, data);
+    if (checked.ok) return yield { type: "done", program: cleanCode(code), repaired: true };
+    console.error("write app: still failing after repair", JSON.stringify(checked.errors));
+    yield { type: "error", message: `Origami couldn't write a working app: ${checked.errors[0]}` };
+  } catch (err) {
+    if (opts.signal?.aborted) return;
+    console.error("write app failed", err);
+    yield { type: "error", message: explain(err).message };
+  }
+}

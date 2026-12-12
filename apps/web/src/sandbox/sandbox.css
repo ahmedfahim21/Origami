@@ -1,0 +1,26 @@
+/* The sandbox's styles: Origami's theme, the font, and every class the catalog's components use.
+   Each app's own classes are compiled per app by /api/sandbox. */
+@import "@origami/core/ui.css";
+@import "@fontsource-variable/geist";
+
+@source not "../app";
+@source not "../lib";
+@source "../components/ui";
+@source "../components/kokonutui";
+@source "./";
+
+/* Hierarchy comes from size and color, never weight (DESIGN.md): every weight utility is regular. */
+@theme {
+  --font-weight-medium: 400;
+  --font-weight-semibold: 400;
+  --font-weight-bold: 400;
+}
+
+/* A generated grid's intrinsic column width must never set the frame width. */
+#root :where(.grid, .flex) > :not(.shrink-0) { min-width: 0; }
+#root :where(h1, h2, h3, p, td, th) { overflow-wrap: anywhere; }
+@media (width < 480px) {
+  #root > div > div { padding-inline: 0.75rem; }
+  #root :where(.flex.justify-between, .flex:has(> .whitespace-nowrap)) { flex-wrap: wrap; }
+  #root :where(table) { display: block; overflow-x: auto; }
+}

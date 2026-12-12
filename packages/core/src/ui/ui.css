@@ -1,7 +1,8 @@
 /*
- * Origami's look: shadcn (radix-nova, neutral) on Tailwind v4, with one ember accent.
- * Variables sit on :root and :host so the same theme works on extension pages and
- * inside the pointer's shadow root. Dark follows the system.
+ * Origami's look (DESIGN.md): ink on paper, Apple's greys, and colour that belongs to the
+ * ice-cream flavours (apps, charts, Ori). shadcn (radix-nova) on Tailwind v4.
+ * Variables sit on :root and :host so the same theme works on pages and inside a
+ * shadow root. Dark follows the system unless <html> has class "light" or "dark".
  */
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -9,6 +10,18 @@
 @import "./kit/shadcn.css";
 
 @source "../";
+
+/* dark: matches an explicit "dark" class, or a dark system when no "light" class overrides it. */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:not(:where(.light, .light *)) {
+      @slot;
+    }
+  }
+}
 
 /* Hover styles only for a real mouse (Cult UI uses this). */
 @custom-variant fine-hover (@media (hover: hover) and (pointer: fine));
@@ -37,6 +50,23 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-good: var(--good);
+  --color-mint: var(--mint);
+  --color-strawberry: var(--strawberry);
+  --color-blueberry: var(--blueberry);
+  --color-lemon: var(--lemon);
+  --color-lavender: var(--lavender);
+  --color-peach: var(--peach);
+  --color-mint-ink: var(--mint-ink);
+  --color-strawberry-ink: var(--strawberry-ink);
+  --color-blueberry-ink: var(--blueberry-ink);
+  --color-lemon-ink: var(--lemon-ink);
+  --color-lavender-ink: var(--lavender-ink);
+  --color-peach-ink: var(--peach-ink);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   /* Tracking follows size: small text opens up, large text tightens (Apple's UI typography). */
   --text-xs--letter-spacing: 0.012em;
   --text-sm--letter-spacing: 0.004em;
@@ -55,57 +85,253 @@
   --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-:root,
-:host {
-  --background: oklch(0.99 0.002 60);
-  --foreground: oklch(0.16 0.005 60);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.16 0.005 60);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.16 0.005 60);
-  --primary: oklch(0.21 0.006 60);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.965 0.003 60);
-  --secondary-foreground: oklch(0.21 0.006 60);
-  --muted: oklch(0.965 0.003 60);
-  --muted-foreground: oklch(0.52 0.01 60);
-  --accent: oklch(0.96 0.004 60);
-  --accent-foreground: oklch(0.21 0.006 60);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.915 0.004 60);
-  --input: oklch(0.915 0.004 60);
-  --ring: oklch(0.7 0.01 60);
-  --brand: oklch(0.64 0.19 41);
-  --brand-foreground: oklch(0.99 0 0);
-  --good: oklch(0.56 0.13 155);
-  --radius: 0.625rem;
+/* Tailwind's own hues, folded onto the flavours: library components that hard-code sky, orange,
+   rose and the rest come out in Origami's palette, in apps and on the site alike. */
+@theme {
+  --color-sky-50: color-mix(in oklab, #a7c7ff 25%, white);
+  --color-sky-100: color-mix(in oklab, #a7c7ff 45%, white);
+  --color-sky-200: color-mix(in oklab, #a7c7ff 70%, white);
+  --color-sky-300: #a7c7ff;
+  --color-sky-400: color-mix(in oklab, #a7c7ff 50%, #7aa9f7);
+  --color-sky-500: #7aa9f7;
+  --color-sky-600: color-mix(in oklab, #7aa9f7 60%, #1d4a8f);
+  --color-sky-700: color-mix(in oklab, #7aa9f7 30%, #1d4a8f);
+  --color-sky-800: #1d4a8f;
+  --color-sky-900: color-mix(in oklab, #1d4a8f 80%, black);
+  --color-sky-950: color-mix(in oklab, #1d4a8f 60%, black);
+  --color-blue-50: color-mix(in oklab, #a7c7ff 25%, white);
+  --color-blue-100: color-mix(in oklab, #a7c7ff 45%, white);
+  --color-blue-200: color-mix(in oklab, #a7c7ff 70%, white);
+  --color-blue-300: #a7c7ff;
+  --color-blue-400: color-mix(in oklab, #a7c7ff 50%, #7aa9f7);
+  --color-blue-500: #7aa9f7;
+  --color-blue-600: color-mix(in oklab, #7aa9f7 60%, #1d4a8f);
+  --color-blue-700: color-mix(in oklab, #7aa9f7 30%, #1d4a8f);
+  --color-blue-800: #1d4a8f;
+  --color-blue-900: color-mix(in oklab, #1d4a8f 80%, black);
+  --color-blue-950: color-mix(in oklab, #1d4a8f 60%, black);
+  --color-cyan-50: color-mix(in oklab, #a7c7ff 25%, white);
+  --color-cyan-100: color-mix(in oklab, #a7c7ff 45%, white);
+  --color-cyan-200: color-mix(in oklab, #a7c7ff 70%, white);
+  --color-cyan-300: #a7c7ff;
+  --color-cyan-400: color-mix(in oklab, #a7c7ff 50%, #7aa9f7);
+  --color-cyan-500: #7aa9f7;
+  --color-cyan-600: color-mix(in oklab, #7aa9f7 60%, #1d4a8f);
+  --color-cyan-700: color-mix(in oklab, #7aa9f7 30%, #1d4a8f);
+  --color-cyan-800: #1d4a8f;
+  --color-cyan-900: color-mix(in oklab, #1d4a8f 80%, black);
+  --color-cyan-950: color-mix(in oklab, #1d4a8f 60%, black);
+  --color-indigo-50: color-mix(in oklab, #cdb8ff 25%, white);
+  --color-indigo-100: color-mix(in oklab, #cdb8ff 45%, white);
+  --color-indigo-200: color-mix(in oklab, #cdb8ff 70%, white);
+  --color-indigo-300: #cdb8ff;
+  --color-indigo-400: color-mix(in oklab, #cdb8ff 50%, #a98bf5);
+  --color-indigo-500: #a98bf5;
+  --color-indigo-600: color-mix(in oklab, #a98bf5 60%, #4b2f99);
+  --color-indigo-700: color-mix(in oklab, #a98bf5 30%, #4b2f99);
+  --color-indigo-800: #4b2f99;
+  --color-indigo-900: color-mix(in oklab, #4b2f99 80%, black);
+  --color-indigo-950: color-mix(in oklab, #4b2f99 60%, black);
+  --color-violet-50: color-mix(in oklab, #cdb8ff 25%, white);
+  --color-violet-100: color-mix(in oklab, #cdb8ff 45%, white);
+  --color-violet-200: color-mix(in oklab, #cdb8ff 70%, white);
+  --color-violet-300: #cdb8ff;
+  --color-violet-400: color-mix(in oklab, #cdb8ff 50%, #a98bf5);
+  --color-violet-500: #a98bf5;
+  --color-violet-600: color-mix(in oklab, #a98bf5 60%, #4b2f99);
+  --color-violet-700: color-mix(in oklab, #a98bf5 30%, #4b2f99);
+  --color-violet-800: #4b2f99;
+  --color-violet-900: color-mix(in oklab, #4b2f99 80%, black);
+  --color-violet-950: color-mix(in oklab, #4b2f99 60%, black);
+  --color-purple-50: color-mix(in oklab, #cdb8ff 25%, white);
+  --color-purple-100: color-mix(in oklab, #cdb8ff 45%, white);
+  --color-purple-200: color-mix(in oklab, #cdb8ff 70%, white);
+  --color-purple-300: #cdb8ff;
+  --color-purple-400: color-mix(in oklab, #cdb8ff 50%, #a98bf5);
+  --color-purple-500: #a98bf5;
+  --color-purple-600: color-mix(in oklab, #a98bf5 60%, #4b2f99);
+  --color-purple-700: color-mix(in oklab, #a98bf5 30%, #4b2f99);
+  --color-purple-800: #4b2f99;
+  --color-purple-900: color-mix(in oklab, #4b2f99 80%, black);
+  --color-purple-950: color-mix(in oklab, #4b2f99 60%, black);
+  --color-fuchsia-50: color-mix(in oklab, #cdb8ff 25%, white);
+  --color-fuchsia-100: color-mix(in oklab, #cdb8ff 45%, white);
+  --color-fuchsia-200: color-mix(in oklab, #cdb8ff 70%, white);
+  --color-fuchsia-300: #cdb8ff;
+  --color-fuchsia-400: color-mix(in oklab, #cdb8ff 50%, #a98bf5);
+  --color-fuchsia-500: #a98bf5;
+  --color-fuchsia-600: color-mix(in oklab, #a98bf5 60%, #4b2f99);
+  --color-fuchsia-700: color-mix(in oklab, #a98bf5 30%, #4b2f99);
+  --color-fuchsia-800: #4b2f99;
+  --color-fuchsia-900: color-mix(in oklab, #4b2f99 80%, black);
+  --color-fuchsia-950: color-mix(in oklab, #4b2f99 60%, black);
+  --color-pink-50: color-mix(in oklab, #ffb5c2 25%, white);
+  --color-pink-100: color-mix(in oklab, #ffb5c2 45%, white);
+  --color-pink-200: color-mix(in oklab, #ffb5c2 70%, white);
+  --color-pink-300: #ffb5c2;
+  --color-pink-400: color-mix(in oklab, #ffb5c2 50%, #f58ea2);
+  --color-pink-500: #f58ea2;
+  --color-pink-600: color-mix(in oklab, #f58ea2 60%, #8a1f35);
+  --color-pink-700: color-mix(in oklab, #f58ea2 30%, #8a1f35);
+  --color-pink-800: #8a1f35;
+  --color-pink-900: color-mix(in oklab, #8a1f35 80%, black);
+  --color-pink-950: color-mix(in oklab, #8a1f35 60%, black);
+  --color-rose-50: color-mix(in oklab, #ffb5c2 25%, white);
+  --color-rose-100: color-mix(in oklab, #ffb5c2 45%, white);
+  --color-rose-200: color-mix(in oklab, #ffb5c2 70%, white);
+  --color-rose-300: #ffb5c2;
+  --color-rose-400: color-mix(in oklab, #ffb5c2 50%, #f58ea2);
+  --color-rose-500: #f58ea2;
+  --color-rose-600: color-mix(in oklab, #f58ea2 60%, #8a1f35);
+  --color-rose-700: color-mix(in oklab, #f58ea2 30%, #8a1f35);
+  --color-rose-800: #8a1f35;
+  --color-rose-900: color-mix(in oklab, #8a1f35 80%, black);
+  --color-rose-950: color-mix(in oklab, #8a1f35 60%, black);
+  --color-red-50: color-mix(in oklab, #ffb5c2 25%, white);
+  --color-red-100: color-mix(in oklab, #ffb5c2 45%, white);
+  --color-red-200: color-mix(in oklab, #ffb5c2 70%, white);
+  --color-red-300: #ffb5c2;
+  --color-red-400: color-mix(in oklab, #ffb5c2 50%, #f58ea2);
+  --color-red-500: #f58ea2;
+  --color-red-600: color-mix(in oklab, #f58ea2 60%, #8a1f35);
+  --color-red-700: color-mix(in oklab, #f58ea2 30%, #8a1f35);
+  --color-red-800: #8a1f35;
+  --color-red-900: color-mix(in oklab, #8a1f35 80%, black);
+  --color-red-950: color-mix(in oklab, #8a1f35 60%, black);
+  --color-orange-50: color-mix(in oklab, #ffc9a3 25%, white);
+  --color-orange-100: color-mix(in oklab, #ffc9a3 45%, white);
+  --color-orange-200: color-mix(in oklab, #ffc9a3 70%, white);
+  --color-orange-300: #ffc9a3;
+  --color-orange-400: color-mix(in oklab, #ffc9a3 50%, #f5a77a);
+  --color-orange-500: #f5a77a;
+  --color-orange-600: color-mix(in oklab, #f5a77a 60%, #8a3d0c);
+  --color-orange-700: color-mix(in oklab, #f5a77a 30%, #8a3d0c);
+  --color-orange-800: #8a3d0c;
+  --color-orange-900: color-mix(in oklab, #8a3d0c 80%, black);
+  --color-orange-950: color-mix(in oklab, #8a3d0c 60%, black);
+  --color-amber-50: color-mix(in oklab, #ffc9a3 25%, white);
+  --color-amber-100: color-mix(in oklab, #ffc9a3 45%, white);
+  --color-amber-200: color-mix(in oklab, #ffc9a3 70%, white);
+  --color-amber-300: #ffc9a3;
+  --color-amber-400: color-mix(in oklab, #ffc9a3 50%, #f5a77a);
+  --color-amber-500: #f5a77a;
+  --color-amber-600: color-mix(in oklab, #f5a77a 60%, #8a3d0c);
+  --color-amber-700: color-mix(in oklab, #f5a77a 30%, #8a3d0c);
+  --color-amber-800: #8a3d0c;
+  --color-amber-900: color-mix(in oklab, #8a3d0c 80%, black);
+  --color-amber-950: color-mix(in oklab, #8a3d0c 60%, black);
+  --color-yellow-50: color-mix(in oklab, #ffe38a 25%, white);
+  --color-yellow-100: color-mix(in oklab, #ffe38a 45%, white);
+  --color-yellow-200: color-mix(in oklab, #ffe38a 70%, white);
+  --color-yellow-300: #ffe38a;
+  --color-yellow-400: color-mix(in oklab, #ffe38a 50%, #f5c84a);
+  --color-yellow-500: #f5c84a;
+  --color-yellow-600: color-mix(in oklab, #f5c84a 60%, #6b5200);
+  --color-yellow-700: color-mix(in oklab, #f5c84a 30%, #6b5200);
+  --color-yellow-800: #6b5200;
+  --color-yellow-900: color-mix(in oklab, #6b5200 80%, black);
+  --color-yellow-950: color-mix(in oklab, #6b5200 60%, black);
+  --color-lime-50: color-mix(in oklab, #a8e6cf 25%, white);
+  --color-lime-100: color-mix(in oklab, #a8e6cf 45%, white);
+  --color-lime-200: color-mix(in oklab, #a8e6cf 70%, white);
+  --color-lime-300: #a8e6cf;
+  --color-lime-400: color-mix(in oklab, #a8e6cf 50%, #5fcf9f);
+  --color-lime-500: #5fcf9f;
+  --color-lime-600: color-mix(in oklab, #5fcf9f 60%, #0f5c42);
+  --color-lime-700: color-mix(in oklab, #5fcf9f 30%, #0f5c42);
+  --color-lime-800: #0f5c42;
+  --color-lime-900: color-mix(in oklab, #0f5c42 80%, black);
+  --color-lime-950: color-mix(in oklab, #0f5c42 60%, black);
+  --color-green-50: color-mix(in oklab, #a8e6cf 25%, white);
+  --color-green-100: color-mix(in oklab, #a8e6cf 45%, white);
+  --color-green-200: color-mix(in oklab, #a8e6cf 70%, white);
+  --color-green-300: #a8e6cf;
+  --color-green-400: color-mix(in oklab, #a8e6cf 50%, #5fcf9f);
+  --color-green-500: #5fcf9f;
+  --color-green-600: color-mix(in oklab, #5fcf9f 60%, #0f5c42);
+  --color-green-700: color-mix(in oklab, #5fcf9f 30%, #0f5c42);
+  --color-green-800: #0f5c42;
+  --color-green-900: color-mix(in oklab, #0f5c42 80%, black);
+  --color-green-950: color-mix(in oklab, #0f5c42 60%, black);
+  --color-emerald-50: color-mix(in oklab, #a8e6cf 25%, white);
+  --color-emerald-100: color-mix(in oklab, #a8e6cf 45%, white);
+  --color-emerald-200: color-mix(in oklab, #a8e6cf 70%, white);
+  --color-emerald-300: #a8e6cf;
+  --color-emerald-400: color-mix(in oklab, #a8e6cf 50%, #5fcf9f);
+  --color-emerald-500: #5fcf9f;
+  --color-emerald-600: color-mix(in oklab, #5fcf9f 60%, #0f5c42);
+  --color-emerald-700: color-mix(in oklab, #5fcf9f 30%, #0f5c42);
+  --color-emerald-800: #0f5c42;
+  --color-emerald-900: color-mix(in oklab, #0f5c42 80%, black);
+  --color-emerald-950: color-mix(in oklab, #0f5c42 60%, black);
+  --color-teal-50: color-mix(in oklab, #a8e6cf 25%, white);
+  --color-teal-100: color-mix(in oklab, #a8e6cf 45%, white);
+  --color-teal-200: color-mix(in oklab, #a8e6cf 70%, white);
+  --color-teal-300: #a8e6cf;
+  --color-teal-400: color-mix(in oklab, #a8e6cf 50%, #5fcf9f);
+  --color-teal-500: #5fcf9f;
+  --color-teal-600: color-mix(in oklab, #5fcf9f 60%, #0f5c42);
+  --color-teal-700: color-mix(in oklab, #5fcf9f 30%, #0f5c42);
+  --color-teal-800: #0f5c42;
+  --color-teal-900: color-mix(in oklab, #0f5c42 80%, black);
+  --color-teal-950: color-mix(in oklab, #0f5c42 60%, black);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root,
-  :host {
-    --background: oklch(0.15 0.004 60);
-    --foreground: oklch(0.97 0.002 60);
-    --card: oklch(0.195 0.005 60);
-    --card-foreground: oklch(0.97 0.002 60);
-    --popover: oklch(0.21 0.005 60);
-    --popover-foreground: oklch(0.97 0.002 60);
-    --primary: oklch(0.93 0.003 60);
-    --primary-foreground: oklch(0.2 0.005 60);
-    --secondary: oklch(0.26 0.006 60);
-    --secondary-foreground: oklch(0.97 0.002 60);
-    --muted: oklch(0.26 0.006 60);
-    --muted-foreground: oklch(0.71 0.01 60);
-    --accent: oklch(0.27 0.006 60);
-    --accent-foreground: oklch(0.97 0.002 60);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.56 0.01 60);
-    --brand: oklch(0.72 0.17 45);
-    --good: oklch(0.72 0.14 155);
-  }
+:root,
+:host {
+  /* Light by default, dark when the system is, unless the page picks one (class "light" or "dark" on <html>). */
+  color-scheme: light dark;
+  /* Ink and paper: the page is grouped grey, cards are white; black ink is the accent. */
+  --background: light-dark(#f5f5f7, #000000);
+  --foreground: light-dark(#0a0a0a, #f5f5f7);
+  --card: light-dark(#ffffff, #1c1c1e);
+  --card-foreground: light-dark(#0a0a0a, #f5f5f7);
+  --popover: light-dark(#ffffff, #2c2c2e);
+  --popover-foreground: light-dark(#0a0a0a, #f5f5f7);
+  --primary: light-dark(#0a0a0a, #f5f5f7);
+  --primary-foreground: light-dark(#ffffff, #0a0a0a);
+  --secondary: light-dark(#e9e9ee, #2c2c2e);
+  --secondary-foreground: light-dark(#0a0a0a, #f5f5f7);
+  --muted: light-dark(#ececf0, #2c2c2e);
+  --muted-foreground: light-dark(#6e6e73, #98989d);
+  --accent: light-dark(#ececf0, #2c2c2e);
+  --accent-foreground: light-dark(#0a0a0a, #f5f5f7);
+  --destructive: light-dark(#e5484d, #ff6369);
+  --border: light-dark(#e2e2e7, #38383a);
+  --input: light-dark(#d9d9de, #48484a);
+  --ring: light-dark(#a1a1a6, #636366);
+  /* "brand" is ink now: the old orange is gone. */
+  --brand: var(--primary);
+  --brand-foreground: var(--primary-foreground);
+  --good: light-dark(#1f9d6b, #5fd3a6);
+  /* The flavours: soft fills for surfaces and Ori, with an ink of each for text on them. */
+  --mint: #a8e6cf;
+  --strawberry: #ffb5c2;
+  --blueberry: #a7c7ff;
+  --lemon: #ffe38a;
+  --lavender: #cdb8ff;
+  --peach: #ffc9a3;
+  --mint-ink: #0f5c42;
+  --strawberry-ink: #8a1f35;
+  --blueberry-ink: #1d4a8f;
+  --lemon-ink: #6b5200;
+  --lavender-ink: #4b2f99;
+  --peach-ink: #8a3d0c;
+  /* Chart series: the flavours a step deeper so thin lines and small bars hold up on white. */
+  --chart-1: light-dark(#7aa9f7, #a7c7ff);
+  --chart-2: light-dark(#5fcf9f, #a8e6cf);
+  --chart-3: light-dark(#f58ea2, #ffb5c2);
+  --chart-4: light-dark(#a98bf5, #cdb8ff);
+  --chart-5: light-dark(#f5c84a, #ffe38a);
+  --radius: 0.875rem;
 }
+:root.light {
+  color-scheme: light;
+}
+:root.dark {
+  color-scheme: dark;
+}
+
 
 @layer base {
   * {
@@ -126,7 +352,7 @@
 
 /* A value whose source line was found on its page. */
 ::highlight(origami) {
-  background: color-mix(in oklch, var(--brand, #f97316) 35%, transparent);
+  background: color-mix(in oklch, var(--lemon, #ffe38a) 70%, transparent);
 }
 
 @layer base {
@@ -139,7 +365,7 @@
     transition: transform 150ms var(--ease-out-soft), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
   }
   [data-press]:active {
-    transform: scale(0.98);
+    transform: scale(0.97);
     transition-duration: 80ms;
   }
 }
@@ -205,6 +431,58 @@
   .surface,
   .surface-inset {
     box-shadow: 0 0 0 1px var(--foreground);
+  }
+}
+
+/* Ori's moods (kit/ori.tsx). Springs with no overshoot; nothing else in Origami loops. */
+.ori .ori-sheet,
+.ori .ori-eyes,
+.ori .ori-flap {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ori-idle .ori-eyes {
+  animation: ori-blink 4.8s infinite;
+}
+.ori-reading .ori-eyes {
+  animation: ori-scan 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.ori-folding .ori-sheet {
+  animation: ori-fold 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.ori-folding .ori-flap {
+  transform-origin: 0% 100%;
+  animation: ori-flap 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.ori-done .ori-sheet {
+  animation: ori-hop 520ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+@keyframes ori-blink {
+  0%, 93%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}
+@keyframes ori-scan {
+  0%, 100% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+}
+@keyframes ori-fold {
+  0%, 100% { transform: rotate(0) scale(1); }
+  45% { transform: rotate(-7deg) scale(0.94, 0.97); }
+}
+@keyframes ori-flap {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.35); }
+}
+@keyframes ori-hop {
+  0% { transform: translateY(0); }
+  40% { transform: translateY(-9%); }
+  100% { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ori .ori-sheet,
+  .ori .ori-eyes,
+  .ori .ori-flap {
+    animation: none !important;
   }
 }
 
