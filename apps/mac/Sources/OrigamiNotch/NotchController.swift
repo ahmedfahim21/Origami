@@ -95,7 +95,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         shape = NotchShape(host: host, page: webView)
         shape.top = geometry.notch.height + NotchLayout.header
         panel.contentView = shape
-        panel.onCancel = { [weak self] in self?.close() }
+        panel.onCancel = { [weak self] in self?.close(byKeyboard: true) }
 
         model.callPage = { [weak self] js, args in self?.callPage(js, args) }
         watching = model.objectWillChange.sink { [weak self] _ in
@@ -111,6 +111,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     private func root() -> NotchRoot {
         NotchRoot(model: model, notchHeight: geometry.notch.height, openSize: geometry.open.size, actions: NotchActions(
             close: { [weak self] in self?.close() },
+            closeByKey: { [weak self] in self?.close(byKeyboard: true) },
             selectOnScreen: { [weak self] in self?.selectOnScreen() },
             signIn: { [weak self] in self?.startSignIn() },
             reload: { [weak self] in self?.reload() }
@@ -145,36 +146,45 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         guard isOpen else { return }
         let target = targetFrame()
         guard target != panel.frame else { return }
+        if Motion.reduceMotion {
+            panel.setFrame(target, display: true)
+            return
+        }
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.28
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+            ctx.duration = Motion.resizeDuration
+            ctx.timingFunction = Motion.easeInOut
+            ctx.allowsImplicitAnimation = true
             panel.animator().setFrame(target, display: true)
         }
     }
 
     // MARK: Open and close
 
+    /// The shortcut: opens or closes at once, with no animation to wait for.
     func toggle() {
-        isOpen ? close() : open()
+        isOpen ? close(byKeyboard: true) : open(byKeyboard: true)
     }
 
     /// Opens from the notch. Reads the screen again unless an app is being made or shown.
-    func open(reading: Bool = true) {
+    func open(reading: Bool = true, byKeyboard: Bool = false) {
         guard !isOpen else { return }
         isOpen = true
         if reading && model.phase == .asking && model.account == .signedIn {
             readScreen(front: NSWorkspace.shared.frontmostApplication)
         }
         let target = targetFrame()
-        panel.setFrame(geometry.notch, display: true)
-        host.alphaValue = 0
+        let style = Motion.style(byKeyboard: byKeyboard, reduceMotion: Motion.reduceMotion)
+        panel.setFrame(style == .grow ? geometry.notch : target, display: true)
+        host.alphaValue = style == .instant ? 1 : 0
         panel.orderFrontRegardless()
         panel.makeKey()
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.32
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
-            panel.animator().setFrame(target, display: true)
-            host.animator().alphaValue = 1
+        if style != .instant {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = style == .grow ? Motion.openDuration : Motion.fadeDuration
+                ctx.timingFunction = Motion.easeOut
+                if style == .grow { panel.animator().setFrame(target, display: true) }
+                host.animator().alphaValue = 1
+            }
         }
         // A click in any other app closes the panel; whatever is being made carries on.
         clickAway = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -185,14 +195,20 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         }
     }
 
-    func close() {
+    /// Closes back into the notch, the way it came out.
+    func close(byKeyboard: Bool = false) {
         guard isOpen else { return }
         isOpen = false
         stopWatchingClicks()
+        let style = Motion.style(byKeyboard: byKeyboard, reduceMotion: Motion.reduceMotion)
+        if style == .instant {
+            panel.orderOut(nil)
+            return
+        }
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.2
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            panel.animator().setFrame(geometry.notch, display: true)
+            ctx.duration = style == .grow ? Motion.closeDuration : Motion.fadeDuration
+            ctx.timingFunction = Motion.easeOut
+            if style == .grow { panel.animator().setFrame(geometry.notch, display: true) }
             host.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {

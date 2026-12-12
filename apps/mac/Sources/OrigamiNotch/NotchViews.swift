@@ -9,6 +9,8 @@ enum NotchLayout {
 
 struct NotchActions {
     var close: () -> Void
+    /// Esc: closes at once, like the shortcut.
+    var closeByKey: () -> Void
     var selectOnScreen: () -> Void
     var signIn: () -> Void
     var reload: () -> Void
@@ -26,12 +28,19 @@ struct NotchRoot: View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: notchHeight)
             header
-            content
+            // Each screen fades in as the panel resizes to fit it. The old one leaves at once, so the
+            // panel is only ever measured with one screen in it.
+            ZStack(alignment: .topLeading) {
+                content
+                    .id(contentKey)
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            }
+            .animation(Motion.contentIn, value: contentKey)
         }
         .frame(width: model.phase == .showing ? openSize.width : NotchLayout.compactWidth, height: model.phase == .showing ? openSize.height : nil, alignment: .top)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
-        .onExitCommand(perform: actions.close)
+        .onExitCommand(perform: actions.closeByKey)
     }
 
     private var header: some View {
@@ -50,6 +59,22 @@ struct NotchRoot: View {
         }
         .padding(.horizontal, 14)
         .frame(height: NotchLayout.header)
+    }
+
+    /// Which screen is showing; a change fades the new one in.
+    private var contentKey: String {
+        switch model.account {
+        case .checking: return "checking"
+        case .unreachable: return "unreachable"
+        case .signedOut: return "signedOut"
+        case .signedIn:
+            switch model.phase {
+            case .asking: return "asking"
+            case .working: return "working"
+            case .failed: return "failed"
+            case .showing: return "showing"
+            }
+        }
     }
 
     private var isFailed: Bool { if case .failed = model.phase { return true } else { return false } }
@@ -88,7 +113,7 @@ private struct HeaderButton: View {
             .padding(.horizontal, 7).padding(.vertical, 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .foregroundStyle(.secondary)
         .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.06)))
     }
@@ -142,7 +167,7 @@ private struct AskView: View {
                         .background(Circle().fill(model.canMake ? .white : .white.opacity(0.15)))
                         .foregroundStyle(model.canMake ? .black : .secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(!model.canMake)
                 .help(model.included.isEmpty ? "Choose something to use first" : "Make it (Return)")
             }
@@ -156,6 +181,7 @@ private struct AskView: View {
                 }
             } else {
                 Chips(model: model, selectOnScreen: selectOnScreen)
+                    .transition(.opacity)
             }
             ForEach(model.problems, id: \.self) { problem in
                 Label(problem, systemImage: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(.orange.opacity(0.9))
@@ -163,6 +189,7 @@ private struct AskView: View {
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 14)
+        .animation(Motion.contentIn, value: model.readingScreen)
         .onAppear { focused = true }
     }
 }
@@ -170,27 +197,33 @@ private struct AskView: View {
 private struct Chips: View {
     @ObservedObject var model: NotchModel
     let selectOnScreen: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Moves a chip between "used" and "also on screen", sliding it there unless motion is reduced.
+    private func move(_ id: String) {
+        withAnimation(reduceMotion ? nil : Motion.spring) { model.toggle(id) }
+    }
 
     var body: some View {
         let used = model.sources.filter(\.included)
         let offered = model.sources.filter { !$0.included }
         VStack(alignment: .leading, spacing: 8) {
             Flow(spacing: 6) {
-                ForEach(used) { s in Chip(source: s, used: true) { model.toggle(s.id) } }
+                ForEach(used) { s in Chip(source: s, used: true) { move(s.id) } }
                 Button(action: selectOnScreen) {
                     Label("Select on screen", systemImage: "viewfinder").font(.system(size: 11))
                         .padding(.horizontal, 9).padding(.vertical, 5)
                         .overlay(Capsule().strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .foregroundStyle(.secondary)
                 .help("Drag over anything on screen to use it (\(Config.selectShortcutLabel))")
             }
             if !offered.isEmpty {
-                Text("Also on screen").font(.system(size: 10)).foregroundStyle(.tertiary)
+                Text("Also on screen").font(.system(size: 11)).foregroundStyle(.tertiary)
                 Flow(spacing: 6) {
-                    ForEach(offered) { s in Chip(source: s, used: false) { model.toggle(s.id) } }
+                    ForEach(offered) { s in Chip(source: s, used: false) { move(s.id) } }
                 }
             }
         }
@@ -222,7 +255,7 @@ private struct Chip: View {
             .foregroundStyle(used ? .primary : .secondary)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .help(used ? "\(source.app) · Used. Click to leave it out." : "\(source.app) · Click to use it too.")
     }
 }
@@ -231,17 +264,17 @@ private struct Chip: View {
 
 private struct WorkingView: View {
     @ObservedObject var model: NotchModel
-    @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(model.ideaTitle ?? model.stage ?? "Starting")
+            Text(model.ideaTitle ?? "Choosing what to make")
                 .font(.system(size: 15))
-                .opacity(pulse ? 0.55 : 1)
-                .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
-                .onAppear { pulse = true }
-            if model.ideaTitle != nil, let stage = model.stage {
-                Text(stage).font(.system(size: 11)).foregroundStyle(.secondary)
+                .contentTransition(.opacity)
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text(model.stage ?? "Starting").font(.system(size: 11)).foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
             }
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(model.included) { s in
@@ -254,6 +287,8 @@ private struct WorkingView: View {
                             case .failed: Image(systemName: "xmark").foregroundStyle(.orange)
                             }
                         }
+                        .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.9)))
+                        .id(s.reading)
                         .font(.system(size: 9)).frame(width: 12)
                         Text("\(s.app) · \(s.title)").lineLimit(1).truncationMode(.middle)
                         if let note = s.note { Text(note).foregroundStyle(.tertiary).lineLimit(1) }
@@ -261,6 +296,9 @@ private struct WorkingView: View {
                     .font(.system(size: 11))
                 }
             }
+            .animation(Motion.spring, value: model.included.map(\.reading))
+            .animation(Motion.contentIn, value: model.ideaTitle)
+            .animation(Motion.contentIn, value: model.stage)
             HStack {
                 Spacer()
                 Button("Stop", action: model.stop).buttonStyle(.bordered).controlSize(.small)

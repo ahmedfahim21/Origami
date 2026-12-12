@@ -286,3 +286,25 @@ import Testing
         #expect(opened == [URL(string: "https://shop.test/aero#:~:text=18%20h")!])
     }
 }
+
+@Suite struct MotionRules {
+    @Test(arguments: [false, true])
+    func `the shortcut never animates`(reduceMotion: Bool) {
+        #expect(Motion.style(byKeyboard: true, reduceMotion: reduceMotion) == .instant)
+    }
+
+    @Test func `other ways grow out of the notch`() {
+        #expect(Motion.style(byKeyboard: false, reduceMotion: false) == .grow)
+    }
+
+    @Test func `reduce motion only fades`() {
+        #expect(Motion.style(byKeyboard: false, reduceMotion: true) == .fade)
+    }
+
+    @Test func `durations stay short enough for UI`() {
+        for d in [Motion.openDuration, Motion.closeDuration, Motion.resizeDuration, Motion.fadeDuration] {
+            #expect(d > 0 && d <= 0.3)
+        }
+        #expect(Motion.closeDuration < Motion.openDuration)
+    }
+}
