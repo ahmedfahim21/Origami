@@ -3,7 +3,7 @@ import ApplicationServices
 
 /// Reads what's on screen when the person asks: the text of the windows they can see (through
 /// Accessibility), what they've selected, and their browser's tabs (through the browser's own
-/// scripting). Nothing is read until the shortcut is pressed.
+/// scripting). Background suggestions use a separate, opt-in title-only path.
 final class ScreenReader {
     static let browsers: [String: Browser] = [
         "com.google.Chrome": .chromium, "com.google.Chrome.canary": .chromium, "com.brave.Browser": .chromium,
@@ -105,6 +105,49 @@ final class ScreenReader {
             pids.append(pid)
         }
         return pids.compactMap { NSRunningApplication(processIdentifier: $0) }.filter { $0.activationPolicy == .regular }.prefix(Self.maxApps).map { $0 }
+    }
+
+    /// Do not traverse window contents, read selections or request new Automation access.
+    func titles(front: NSRunningApplication?, done: @escaping ([Suggestions.Title]) -> Void) {
+        queue.async {
+            var names: [Suggestions.Title] = []
+            for app in self.visibleApps(front: front) {
+                guard let id = app.bundleIdentifier, let name = app.localizedName else { continue }
+                if let browser = Self.browsers[id] {
+                    let target = NSAppleEventDescriptor(bundleIdentifier: id)
+                    guard AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, false) == noErr else { continue }
+                    let field = browser == .safari ? "name" : "title"
+                    let active = browser == .safari ? "current tab" : "active tab"
+                    let script = """
+                    with timeout of 2 seconds
+                      tell application id "\(id)"
+                        if (count of windows) = 0 then return {}
+                        tell front window
+                          return {\(field) of \(active)} & (\(field) of every tab)
+                        end tell
+                      end tell
+                    end timeout
+                    """
+                    DispatchQueue.main.sync {
+                        var error: NSDictionary?
+                        let result = NSAppleScript(source: script)?.executeAndReturnError(&error)
+                        if let error { log("Origami: tab title check failed \(error[NSAppleScript.errorNumber] ?? "unknown")"); return }
+                        guard let result else { return }
+                        for i in 0..<min(24, result.numberOfItems) {
+                            if let title = result.atIndex(i + 1)?.stringValue { names.append(.init(app: name, name: title)) }
+                        }
+                    }
+                } else if AXIsProcessTrusted() {
+                    let element = AXUIElementCreateApplication(app.processIdentifier)
+                    AXUIElementSetMessagingTimeout(element, 0.25)
+                    if let window = self.mainWindow(of: element, front: app == front),
+                       let title = self.string(window, kAXTitleAttribute) { names.append(.init(app: name, name: title)) }
+                }
+                if app == front && names.isEmpty { break }
+            }
+            let result = names
+            DispatchQueue.main.async { done(result) }
+        }
     }
 
     // MARK: Accessibility

@@ -399,6 +399,24 @@ final class NotchModel: ObservableObject {
         }
     }
 
+    func prepare(_ hint: Suggestions.Hint) {
+        let allowed = Set(hint.titles)
+        var matched = Set<Suggestions.Title>()
+        for index in sources.indices {
+            let item = sources[index]
+            let key = Suggestions.Title(app: item.app, name: item.title)
+            switch item.kind {
+            case .window, .tab:
+                sources[index].included = allowed.contains(key) && matched.insert(key).inserted
+            default: sources[index].included = false
+            }
+        }
+        manuallySelected = true
+        reviewing = true
+        goal = hint.action.request
+        if matched.count < hint.titles.count { notice = "Some windows changed. Check the sources before continuing." }
+    }
+
     func add(shot: Shot) {
         if phase == .showing { beginAdding() }
         guard phase != .working, !changing else { return }

@@ -8,6 +8,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var notch: NotchController!
     private var hotKeys: [HotKey] = []
     private var hotKeyProblems: [String] = []
+    private var hintTimer: Timer?
+    private var checkingTitles = false
+    private var hint: Suggestions.Hint?
+    private var suggestEnabled: Bool { UserDefaults.standard.bool(forKey: "suggestFromTitles") }
+
+    private var canSuggest: Bool {
+        let m = notch.model
+        return suggestEnabled && !notch.isOpen && m.account == .signedIn && m.phase == .asking &&
+            m.canStartWidget && m.goal.isEmpty && m.question == nil && !m.readingScreen &&
+            NSWorkspace.shared.frontmostApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier
+    }
+
+    private func updateHint(_ next: Suggestions.Hint?) {
+        hint = next
+        statusItem.button?.title = next.map { "  " + $0.action.label } ?? ""
+        statusItem.length = next == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
+    }
+
+    private func checkTitles() {
+        guard canSuggest else { updateHint(nil); return }
+        guard !checkingTitles else { return }
+        checkingTitles = true
+        let front = NSWorkspace.shared.frontmostApplication
+        notch.reader.titles(front: front) { [weak self] names in
+            guard let self else { return }
+            self.checkingTitles = false
+            self.updateHint(self.canSuggest && front == NSWorkspace.shared.frontmostApplication ? Suggestions.ambient(names) : nil)
+        }
+    }
+
+    @objc private func toggleHints() {
+        UserDefaults.standard.set(!suggestEnabled, forKey: "suggestFromTitles")
+        scheduleHints()
+    }
+
+    private func scheduleHints() {
+        hintTimer?.invalidate()
+        updateHint(nil)
+        guard suggestEnabled else { return }
+        checkTitles()
+        hintTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkTitles() }
+        }
+        hintTimer?.tolerance = 3
+    }
+
+    @objc private func useHint() {
+        guard let hint, canSuggest else { return }
+        updateHint(nil)
+        notch.reviewSuggestion(hint)
+    }
+
     private var progress: AnyCancellable?
     private var statusItem: NSStatusItem!
     private var pendingWidgets: [String] = []
@@ -63,6 +115,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+        statusItem.button?.imagePosition = .imageLeading
+        scheduleHints()
 
         // For checking without the shortcut: `--open` opens the panel at launch and logs what it shows;
         // `--make "what"` then makes an app from what's used by default and logs it until it's done.
@@ -117,6 +171,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Rebuilt each time it opens, so it only offers what works right now.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        if let hint, canSuggest { add(menu, "\(hint.action.label) · Review \(hint.titles.count) sources…", #selector(useHint)) }
+        if !notch.isOpen && notch.model.account == .signedIn && notch.model.phase == .asking && !notch.model.readingScreen {
+            for recent in notch.model.recent.prefix(3) {
+                add(menu, "Resume " + String(recent.title.prefix(46)), #selector(resumeRecent(_:)))
+                menu.items.last?.representedObject = recent.id
+            }
+        }
         add(menu, notch.isOpen ? "Close Origami" : "Open Origami  \(Config.shortcutLabel)", #selector(toggle))
         if notch.model.canPoint { add(menu, "Find on Screen  \(Config.pointLabel)", #selector(point)) }
         if !notch.model.pointing && notch.model.phase != .working && !notch.model.changing && !notch.model.readingScreen { add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select)) }
@@ -140,6 +201,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         if !AXIsProcessTrusted() { add(menu, "Allow Reading Windows…", #selector(openAccessibilitySettings)) }
         if !CGPreflightScreenCaptureAccess() { add(menu, "Allow Screen Capture…", #selector(requestScreenCapture)) }
+        add(menu, "Suggest from Open Titles", #selector(toggleHints))
+        menu.items.last?.state = suggestEnabled ? .on : .off
+        menu.items.last?.toolTip = "Periodically match visible app window and browser tab titles locally. Review before sending."
         add(menu, "Check Permissions…", #selector(checkPermissions))
         if !AXIsProcessTrusted() || !CGPreflightScreenCaptureAccess() {
             add(menu, "Show Origami in Finder", #selector(revealApp))
@@ -154,6 +218,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = self
         menu.addItem(item)
+    }
+
+    @objc private func resumeRecent(_ sender: NSMenuItem) {
+        guard let item = notch.model.recent.first(where: { $0.id == sender.representedObject as? String }) else { return }
+        notch.open(reading: false)
+        notch.model.resume(item)
     }
 
     @objc private func newWidget() { notch.newWidget() }
