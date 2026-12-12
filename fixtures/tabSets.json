@@ -1,0 +1,12 @@
+[
+  { "name": "phones", "pick": "decide", "urls": ["https://www.gsmarena.com/samsung_galaxy_s25-13610.php", "https://www.gsmarena.com/google_pixel_9-13219.php", "https://www.gsmarena.com/apple_iphone_16-13317.php", "https://www.gsmarena.com/oneplus_13-13477.php"] },
+  { "name": "evs", "pick": "decide", "urls": ["https://en.wikipedia.org/wiki/Tata_Nexon", "https://en.wikipedia.org/wiki/MG_ZS_(crossover)", "https://en.wikipedia.org/wiki/BYD_Atto_3", "https://en.wikipedia.org/wiki/Hyundai_Kona_Electric"] },
+  { "name": "databases", "pick": "decide", "urls": ["https://neon.com/pricing", "https://supabase.com/pricing", "https://turso.tech/pricing", "https://planetscale.com/pricing"] },
+  { "name": "colleges", "pick": "decide", "urls": ["https://en.wikipedia.org/wiki/IIT_Bombay", "https://en.wikipedia.org/wiki/National_Institute_of_Technology_Karnataka", "https://en.wikipedia.org/wiki/International_Institute_of_Information_Technology,_Hyderabad", "https://en.wikipedia.org/wiki/BITS_Pilani"] },
+  { "name": "hampi", "pick": "plan", "urls": ["https://en.wikivoyage.org/wiki/Hampi", "https://en.wikivoyage.org/wiki/Badami", "https://en.wikipedia.org/wiki/Virupaksha_Temple,_Hampi", "https://en.wikivoyage.org/wiki/Hospet"] },
+  { "name": "dinner", "pick": "plan", "urls": ["https://en.wikibooks.org/wiki/Cookbook:Dal_Makhani", "https://en.wikibooks.org/wiki/Cookbook:Aloo_Gobi", "https://en.wikibooks.org/wiki/Cookbook:Naan", "https://en.wikibooks.org/wiki/Cookbook:Kheer"] },
+  { "name": "papers", "pick": "learn", "urls": ["https://arxiv.org/abs/1706.03762", "https://arxiv.org/abs/1810.04805", "https://arxiv.org/abs/2005.14165", "https://arxiv.org/abs/2203.02155"] },
+  { "name": "freedom", "pick": "learn", "urls": ["https://en.wikipedia.org/wiki/Salt_March", "https://en.wikipedia.org/wiki/Quit_India_Movement", "https://en.wikipedia.org/wiki/Non-cooperation_movement_(1919%E2%80%931922)", "https://en.wikipedia.org/wiki/Swadeshi_movement"] },
+  { "name": "planets", "pick": "learn", "urls": ["https://science.nasa.gov/mars/facts/", "https://science.nasa.gov/jupiter/jupiter-facts/", "https://science.nasa.gov/saturn/facts/", "https://science.nasa.gov/venus/venus-facts/"] },
+  { "name": "unrelated", "pick": null, "urls": ["https://en.wikibooks.org/wiki/Cookbook:Naan", "https://arxiv.org/abs/1706.03762", "https://en.wikipedia.org/wiki/Tata_Nexon"] }
+]

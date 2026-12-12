@@ -1,0 +1,146 @@
+import type { AppData, Fact, Idea, Item, TabDoc, TabRef } from "../types";
+
+/** An item before it has an id: ids are given once every tab is in. */
+export type FoundItem = Omit<Item, "id">;
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The tab a fact was read from: its block ids start with the tab's id ("t3.12"). */
+export function tabOfFact(fact: Fact): string | undefined {
+  return fact.blockIds[0]?.split(".")[0];
+}
+
+/**
+ * A name specific enough that two pages naming it mean the same thing: "Google
+ * Pixel 10 Pro" on a spec sheet and in a review. A bare "Free" from two sites is
+ * two different plans, so one-word names never merge.
+ */
+const specific = (name: string) => name.trim().split(/\s+/).length >= 2;
+
+/** One item per specific name, its facts gathered from every page; a confirmed value beats an unconfirmed one. */
+function mergeSame(found: FoundItem[]): FoundItem[] {
+  const out: FoundItem[] = [];
+  for (const item of found) {
+    const same = specific(item.name) ? out.find((o) => sameName(o.name, item.name)) : undefined;
+    if (!same) {
+      out.push({ ...item, facts: { ...item.facts } });
+      continue;
+    }
+    for (const [key, fact] of Object.entries(item.facts)) {
+      const have = same.facts[key];
+      if (!have || (!have.confirmed && fact.confirmed)) same.facts[key] = fact;
+    }
+  }
+  return out;
+}
+
+export function siteOf(url: string): string {
+  return new URL(url).hostname.replace(/^www\./, "");
+}
+
+/**
+ * Put every tab's items together. The same thing found on several pages becomes
+ * one item; names that still clash ("Free" from two sites) get the site added.
+ */
+export function buildAppData(idea: Idea, tabs: TabRef[], all: FoundItem[]): AppData {
+  const found = mergeSame(all);
+  const refs = tabs.map(({ id, url, title }) => ({ id, url, title }));
+  const site = new Map(refs.map((t) => [t.id, siteOf(t.url)]));
+  return {
+    idea,
+    tabs: refs,
+    items: found.map((item, n) => {
+      const clashes = found.some((other, m) => m !== n && sameName(other.name, item.name));
+      return { ...item, id: `i${n + 1}`, name: clashes ? `${item.name} (${site.get(item.tabId)})` : item.name };
+    }),
+  };
+}
+
+/**
+ * Put a tab's freshly read facts into an app. Ids and names stay, so the app's
+ * program still works. A value that can't be found or confirmed this time is
+ * left as it was; items the page no longer shows are listed in `missing`.
+ */
+export function refreshTab(data: AppData, tabId: string, found: FoundItem[]): { data: AppData; missing: string[] } {
+  const involved = (item: Item) => item.tabId === tabId || Object.values(item.facts).some((f) => tabOfFact(f) === tabId);
+  const mine = data.items.filter(involved);
+  const site = siteOf(data.tabs.find((t) => t.id === tabId)!.url);
+  const matchFor = (item: Item) =>
+    found.find((f) => sameName(f.name, item.name) || sameName(`${f.name} (${site})`, item.name)) ?? (mine.length === 1 && found.length === 1 ? found[0] : undefined);
+
+  const missing: string[] = [];
+  const items = data.items.map((item) => {
+    if (!involved(item)) return item;
+    const match = matchFor(item);
+    if (!match) {
+      if (item.tabId === tabId) missing.push(item.id);
+      return item;
+    }
+    const facts: Record<string, Fact> = {};
+    for (const key of new Set([...Object.keys(item.facts), ...Object.keys(match.facts)])) {
+      const { was: _, ...before } = item.facts[key] ?? ({} as Fact);
+      const now = match.facts[key];
+      // A value read from another page is that page's to change.
+      if (item.facts[key] && tabOfFact(item.facts[key]!) !== undefined && tabOfFact(item.facts[key]!) !== tabId) {
+        facts[key] = item.facts[key]!;
+        continue;
+      }
+      if (!now || (!now.confirmed && before.confirmed)) facts[key] = before as Fact;
+      else if (item.facts[key] && now.text !== before.text) facts[key] = { ...now, was: before.text };
+      else facts[key] = now;
+    }
+    return { ...item, facts };
+  });
+  return { data: { ...data, items }, missing };
+}
+
+/** The id the next tab added to an app gets. */
+export function nextTabId(data: AppData): string {
+  return `t${Math.max(0, ...data.tabs.map((t) => Number(t.id.slice(1)) || 0)) + 1}`;
+}
+
+/**
+ * Add another page's items to an app ("Add to GenTab"). Existing ids and names
+ * stay; new items get the next ids, and a name that clashes gets the site added.
+ * Returns the ids of the items added.
+ */
+export function addTab(data: AppData, tab: TabRef, found: FoundItem[]): { data: AppData; added: string[] } {
+  if (data.tabs.some((t) => t.id === tab.id || t.url === tab.url)) throw new Error("This page is already in the app.");
+  const ref = { id: tab.id, url: tab.url, title: tab.title };
+  let next = Math.max(0, ...data.items.map((i) => Number(i.id.slice(1)) || 0)) + 1;
+  const items = found.map((item) => {
+    const clashes = data.items.some((i) => sameName(i.name, item.name)) || found.some((o) => o !== item && sameName(o.name, item.name));
+    return { ...item, tabId: tab.id, id: `i${next++}`, name: clashes ? `${item.name} (${siteOf(tab.url)})` : item.name };
+  });
+  return { data: { ...data, tabs: [...data.tabs, ref], items: [...data.items, ...items] }, added: items.map((i) => i.id) };
+}
+
+const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+
+/**
+ * A picture for each item, from its own page: one whose alt text names it, or,
+ * when the page is about that item alone, the page's share image. Never a guess
+ * across pages.
+ */
+export function withPictures(data: AppData, docs: Pick<TabDoc, "id" | "images">[]): AppData {
+  const images = new Map(docs.map((d) => [d.id, d.images ?? []]));
+  const perTab = new Map<string, number>();
+  for (const item of data.items) perTab.set(item.tabId, (perTab.get(item.tabId) ?? 0) + 1);
+  return {
+    ...data,
+    items: data.items.map((item) => {
+      // Only items from the pages given; the rest are left exactly as they are.
+      if (item.image || !images.has(item.tabId)) return item;
+      const pics = images.get(item.tabId)!;
+      const name = words(item.name.replace(/\s*\([^)]*\)$/, ""));
+      const named = name.length
+        ? pics.find((p) => {
+            const alt = new Set(words(p.alt));
+            return name.filter((w) => alt.has(w)).length / name.length >= 0.6;
+          })
+        : undefined;
+      const image = named?.src ?? (perTab.get(item.tabId) === 1 ? pics[0]?.src : undefined) ?? null;
+      return { ...item, image };
+    }),
+  };
+}

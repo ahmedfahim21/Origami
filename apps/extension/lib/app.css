@@ -1,0 +1,5 @@
+@import "@origami/core/ui.css";
+@import "@fontsource-variable/geist";
+
+@source "../entrypoints";
+@source "./";

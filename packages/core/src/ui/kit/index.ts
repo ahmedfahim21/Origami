@@ -1,0 +1,23 @@
+/** shadcn components, with no OpenUI: light enough for a content script. */
+export * from "./alert";
+export * from "./alert-dialog";
+export * from "./badge";
+export * from "./button";
+export * from "./card";
+export * from "./checkbox";
+export * from "./dropdown-menu";
+export * from "./input";
+export * from "./kbd";
+export * from "./label";
+export * from "./progress";
+export * from "./scroll-area";
+export * from "./separator";
+export * from "./skeleton";
+export * from "./tabs";
+export * from "./textarea";
+export * from "./tooltip";
+export { cn } from "cn";
+export { favicon, SiteIcon } from "./site-icon";
+export { EmberGlow } from "./ember-glow";
+export { OrigamiMark } from "./origami-mark";
+export { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./dialog";

@@ -1,0 +1,215 @@
+import type { Block, PageImage, TabDoc } from "../types";
+
+/**
+ * Turn a page into numbered blocks of text, so the model can say which block a
+ * fact came from and we can check it and scroll to it. Runs in the page (the
+ * extension) and in tests (linkedom), so it uses only plain DOM.
+ */
+
+const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "NAV", "FOOTER", "IFRAME", "BUTTON", "SELECT", "CANVAS", "VIDEO", "AUDIO"]);
+const INLINE = new Set(
+  "A ABBR B BDI BDO CITE CODE DATA DFN EM FONT I KBD LABEL MARK Q S SAMP SMALL SPAN STRONG SUB SUP TIME U VAR WBR INS DEL BIG".split(" "),
+);
+const MAX_BLOCK_CHARS = 500;
+const ELEMENT = 1;
+const TEXT = 3;
+
+export interface ReadOptions {
+  /** Stop after this much text. ~4 chars a token in English. */
+  maxChars?: number;
+  /** The extension passes a real visibility test; linkedom has no layout. */
+  isHidden?: (el: Element) => boolean;
+}
+
+const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** Break a long run at sentence ends, so a cited block is small enough to point at. */
+function pieces(text: string): string[] {
+  if (text.length <= MAX_BLOCK_CHARS) return [text];
+  const out: string[] = [];
+  let current = "";
+  for (const sentence of text.split(/(?<=[.!?।])\s+/)) {
+    if (current && current.length + sentence.length > MAX_BLOCK_CHARS) {
+      out.push(current);
+      current = sentence;
+    } else current = current ? `${current} ${sentence}` : sentence;
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+/** A page's machine-readable data (schema.org), as "path: value" lines. Shops put price and rating here. */
+function structuredData(doc: Document): string[] {
+  const out: string[] = [];
+  const visit = (value: unknown, path: string, depth: number) => {
+    if (value === null || value === undefined || depth > 4) return;
+    if (Array.isArray(value)) return value.slice(0, 30).forEach((v) => visit(v, path, depth + 1));
+    if (typeof value === "object") {
+      for (const [k, v] of Object.entries(value)) {
+        if (k.startsWith("@") || /^(image|logo|url|sameAs|breadcrumb|review|publisher|mainEntityOfPage|potentialAction)$/i.test(k)) continue;
+        visit(v, path ? `${path}.${k}` : k, depth + 1);
+      }
+      return;
+    }
+    const text = clean(String(value));
+    if (text && !/^https?:/.test(text)) out.push(`${path}: ${text.slice(0, MAX_BLOCK_CHARS)}`);
+  };
+  for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
+    let data: unknown;
+    try {
+      data = JSON.parse(script.textContent ?? "");
+    } catch (err) {
+      // The site's own broken markup; the visible page is still read below.
+      console.warn("skipped malformed structured data:", err instanceof Error ? err.message : err);
+      continue;
+    }
+    visit(data, "", 0);
+  }
+  return out.slice(0, 60);
+}
+
+/** A line of visible text, and the first and last nodes it's made of. */
+export interface Line {
+  text: string;
+  start: Node;
+  end: Node;
+}
+
+/** Where a page's content is. */
+function contentOf(doc: Document): Element {
+  const main = doc.querySelector("main, [role=main], article") ?? doc.body;
+  // A short <main> usually means the page's content lives elsewhere.
+  return main !== doc.body && clean(main.textContent ?? "").length < 1500 ? doc.body : main;
+}
+
+/** Visible text, one line per paragraph, heading, list item or table row. */
+export function visibleLines(doc: Document, isHidden: (el: Element) => boolean): Line[] {
+  const out: Line[] = [];
+  let run: Node[] = [];
+  let term = "";
+  const flush = () => {
+    const text = clean(run.map((n) => n.nodeValue ?? " ").join(""));
+    const said = run.filter((n) => n.nodeValue?.trim());
+    run = [];
+    if (text) out.push({ text, start: said[0]!, end: said.at(-1)! });
+  };
+  const walk = (node: Node) => {
+    if (node.nodeType === TEXT) {
+      run.push(node);
+      return;
+    }
+    if (node.nodeType !== ELEMENT) return;
+    const el = node as Element;
+    const tag = el.tagName.toUpperCase();
+    if (SKIP.has(tag) || el.getAttribute("aria-hidden") === "true" || isHidden(el)) return;
+    if (tag === "BR") {
+      run.push(el);
+      return;
+    }
+    if (INLINE.has(tag)) {
+      el.childNodes.forEach(walk);
+      return;
+    }
+    flush();
+    const add = (text: string) => {
+      if (text) out.push({ text, start: el, end: el });
+    };
+    const own = () => clean(el.textContent ?? "");
+    if (tag === "TR" && !el.querySelector("table")) {
+      add([...el.children].map((c) => clean(c.textContent ?? "")).filter(Boolean).join(" | "));
+      return;
+    }
+    if (tag === "DT") {
+      term = own();
+      return;
+    }
+    if (tag === "DD") {
+      const text = own();
+      add(text && term ? `${term}: ${text}` : text);
+      return;
+    }
+    if (/^H[1-6]$/.test(tag)) {
+      const text = own();
+      add(text && `# ${text}`);
+      return;
+    }
+    el.childNodes.forEach(walk);
+    flush();
+  };
+  walk(contentOf(doc));
+  flush();
+  return out;
+}
+
+export function readBlocks(doc: Document, tabId: string, { maxChars = 48_000, isHidden = () => false }: ReadOptions = {}): Block[] {
+  const blocks: Block[] = [];
+  const seen = new Set<string>();
+  let total = 0;
+  for (const text of [...structuredData(doc), ...visibleLines(doc, isHidden).map((l) => l.text)]) {
+    for (const piece of pieces(text)) {
+      if (piece.length < 2 || seen.has(piece)) continue;
+      if (total + piece.length > maxChars) return blocks;
+      seen.add(piece);
+      total += piece.length;
+      blocks.push({ id: `${tabId}.${blocks.length + 1}`, text: piece });
+    }
+  }
+  return blocks;
+}
+
+const MAX_IMAGES = 40;
+/** Smaller than this is an icon or a thumbnail strip, not a picture of the thing. */
+const MIN_PICTURE_PX = 160;
+
+function httpUrl(raw: string | null | undefined, base: string | undefined): string | null {
+  if (!raw || !URL.canParse(raw.trim(), base)) return null;
+  const url = new URL(raw.trim(), base);
+  return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+}
+
+/** Pictures that say what they show: the share image, then images with alt text big enough to be photos. */
+export function readImages(doc: Document, isHidden: (el: Element) => boolean = () => false): PageImage[] {
+  const base = URL.canParse(doc.baseURI) ? doc.baseURI : undefined;
+  const out: PageImage[] = [];
+  const seen = new Set<string>();
+  const add = (src: string | null, alt: string) => {
+    if (!src || seen.has(src) || out.length >= MAX_IMAGES) return;
+    seen.add(src);
+    out.push({ src, alt: clean(alt).slice(0, 300) });
+  };
+  const share = readPreview(doc).image;
+  add(share, clean(doc.title));
+  for (const img of doc.querySelectorAll("img")) {
+    const alt = img.getAttribute("alt") ?? "";
+    if (clean(alt).length < 3 || isHidden(img)) continue;
+    const el = img as HTMLImageElement;
+    const width = el.naturalWidth || Number(img.getAttribute("width")) || 0;
+    if (width < MIN_PICTURE_PX) continue;
+    add(httpUrl(el.currentSrc || img.getAttribute("src") || img.getAttribute("data-src"), base), alt);
+  }
+  return out;
+}
+
+export function readPage(doc: Document, tab: { id: string; url: string }, options?: ReadOptions): TabDoc {
+  return { ...tab, title: clean(doc.title) || tab.url, blocks: readBlocks(doc, tab.id, options), images: readImages(doc, options?.isHidden) };
+}
+
+/** What a link card shows for a page: its share image and summary, from its own meta tags. */
+export interface Preview {
+  image: string | null;
+  description: string | null;
+}
+
+export function readPreview(doc: Document): Preview {
+  const meta = (...names: string[]) => {
+    for (const n of names) {
+      const v = doc.querySelector(`meta[property="${n}"], meta[name="${n}"]`)?.getAttribute("content")?.trim();
+      if (v) return v;
+    }
+    return null;
+  };
+  // A page's own tag may be junk; a card without a picture is fine.
+  const image = httpUrl(meta("og:image", "twitter:image", "og:image:url"), URL.canParse(doc.baseURI) ? doc.baseURI : undefined);
+  const description = meta("og:description", "description", "twitter:description");
+  return { image, description: description ? clean(description).slice(0, 300) : null };
+}
