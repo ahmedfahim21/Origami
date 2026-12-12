@@ -4,7 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { supabaseEnv } from "./lib/supabase/env";
 
 /** Pages that need an account. Everything else (the landing page, sign-in, shared apps) is open. */
-const PRIVATE = /^\/(app|tasks|apps|settings|connect)(\/|$)/;
+const PRIVATE = /^\/(app|connect)(\/|$)/;
 
 /**
  * Keeps the Supabase session fresh (it rotates its token in the cookie), and sends anyone
