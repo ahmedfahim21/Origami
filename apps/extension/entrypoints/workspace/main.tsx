@@ -691,8 +691,8 @@ function Workspaces() {
           </div>
         </header>
 
-        {/* Clips the reading sheet, which waits just off the right edge while it's closed. */}
-        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Clips the reading sheet, which waits just off the right edge while it's closed. clip, not hidden: a hidden box still scrolls to show whatever gets focus in the sheet. */}
+        <div className="relative flex min-h-0 flex-1 overflow-clip">
           <main className="relative min-w-0 flex-1 overflow-y-auto">
             {notice && (
               <p role="alert" className="sticky top-0 z-20 flex items-center gap-2 bg-destructive/5 px-4 py-2 text-sm text-destructive glass">
