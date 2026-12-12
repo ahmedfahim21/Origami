@@ -170,6 +170,16 @@ import Testing
 }
 
 @MainActor @Suite struct ModelTests {
+    @Test func progressKeepsThePageTitleAndAvoidsRepeatingTheBrowser() {
+        func label(_ kind: NotchModel.Source.Kind) -> String {
+            NotchModel.Source(id: "t1", app: "Safari", kind: kind, icon: nil, included: true).progressTitle
+        }
+        #expect(label(.tab(url: "https://example.org", title: "Course guide")) == "Course guide")
+        #expect(label(.tab(url: "https://example.org", title: "")) == "https://example.org")
+        #expect(label(.window(title: "Shortlist", lines: [])) == "Safari · Shortlist")
+        #expect(label(.window(title: "", lines: [])) == "Safari")
+    }
+
     func context(selection: Bool = false, frontRead: Bool = true) -> ScreenReader.Context {
         var ctx = ScreenReader.Context()
         if frontRead { ctx.windows.append(.init(app: "Preview", bundle: nil, title: "specs.pdf", lines: ["Zen 13", "18 h"], front: true)) }

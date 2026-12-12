@@ -46,6 +46,11 @@ final class NotchModel: ObservableObject {
             }
         }
 
+        var progressTitle: String {
+            if case .tab = kind { return title }
+            return title == app ? title : "\(app) · \(title)"
+        }
+
         var symbol: String {
             switch kind {
             case .window: return "macwindow"

@@ -340,7 +340,6 @@ private struct AskView: View {
         VStack(alignment: .leading, spacing: 10) {
             if model.adding {
                 HStack(spacing: 10) {
-                    Ori(mood: model.changing ? .reading : .still, size: 24)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(model.ideaTitle ?? "Current app").font(.system(size: 15)).lineLimit(1)
                         Text(model.changing ? model.stage ?? "Adding…" : "Add new items and keep your settings")
@@ -559,12 +558,10 @@ private struct WorkingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Ori(mood: .folding, size: 24)
-                Text(model.ideaTitle ?? "Choosing what to make")
-                    .font(.system(size: 15))
-                    .contentTransition(.opacity)
-            }
+            Text(model.ideaTitle ?? "Choosing what to make")
+                .font(.title3).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentTransition(.opacity)
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
                 Text(model.stage ?? "Starting").font(.system(size: 11)).foregroundStyle(.secondary)
@@ -584,8 +581,13 @@ private struct WorkingView: View {
                         .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.9)))
                         .id(s.reading)
                         .font(.system(size: 9)).frame(width: 12)
-                        Text("\(s.app) · \(s.title)").lineLimit(1).truncationMode(.middle)
-                        if let note = s.note { Text(note).foregroundStyle(.tertiary).lineLimit(1) }
+                        Text(s.progressTitle).lineLimit(1).truncationMode(.middle)
+                            .help("\(s.app) · \(s.title)")
+                        Spacer(minLength: 4)
+                        if let note = s.note {
+                            Text(note).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                                .frame(maxWidth: 165, alignment: .trailing).layoutPriority(1).help(note)
+                        }
                     }
                     .font(.system(size: 11))
                 }
