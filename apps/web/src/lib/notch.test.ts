@@ -185,3 +185,32 @@ it("sends only confirmed, populated fields to native cards in display order", ()
     ],
   });
 });
+
+it("keeps units and file references on a merged comparison without exposing file contents", () => {
+  const data: AppData = {
+    idea: {
+      title: "College offers", kind: "decide", item: "college", pitch: "Compare fees",
+      fields: [
+        { key: "fees", kind: "number", label: "Fees", unit: "INR/year", better: "lower" },
+        { key: "seats", kind: "number", label: "Seats", unit: null, better: null },
+        { key: "address", kind: "text", label: "Location", unit: null, better: null },
+      ],
+    },
+    tabs: ["College.csv", "Offer.pdf", "Other.pdf"].map((title, i) => ({
+      id: "t" + i, url: windowUrl("Imported file", title), title,
+    })),
+    items: [{ id: "i1", tabId: "t0", name: "IIT Madras", facts: {
+      fees: { confirmed: true, text: "120000", num: 120000, blockIds: ["t1.5"], quote: "Page 3 · fees 120000, confidential notes" },
+      seats: { confirmed: true, text: "80", num: 80, blockIds: ["t0.1"], quote: "Row 2 · seats = 80" },
+      address: { confirmed: false, text: "other", num: null, blockIds: ["t2.1"], quote: "Page 1 · hidden" },
+    } }],
+  };
+  const before = structuredClone(data);
+  expect(desktopCard("Shortlist", data)).toEqual({
+    title: "Shortlist", kind: "decide", rows: [{ name: "IIT Madras", details: [
+      { label: "Fees (INR/year)", value: "120000" }, { label: "Seats", value: "80" },
+      { label: "Source", value: "Offer.pdf · Page 3 · College.csv · Row 2" },
+    ] }],
+  });
+  expect(data).toEqual(before);
+});

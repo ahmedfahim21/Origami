@@ -53,21 +53,6 @@ struct DesktopCard: Codable, Equatable {
         WidgetList(title: title, items: rows.indices.filter { !done.contains($0) }.map { rows[$0].name })
     }
 
-    var spreadsheet: String {
-        var fields: [String] = []
-        for detail in rows.flatMap(\.details) where !fields.contains(detail.label) { fields.append(detail.label) }
-        func cell(_ raw: String) -> String {
-            let value = raw.components(separatedBy: .newlines).joined(separator: " ")
-                .replacingOccurrences(of: "\t", with: " ").trimmingCharacters(in: .whitespaces)
-            if let first = value.first, "=+-@".contains(first) { return "'" + value }
-            return value
-        }
-        let body = rows.map { row in
-            [row.name] + fields.map { field in row.details.first { $0.label == field }?.value ?? "" }
-        }
-        return ([["Item"] + fields] + body).map { $0.map(cell).joined(separator: "\t") }.joined(separator: "\n")
-    }
-
     func summary(_ done: Set<Int>) -> String {
         ([title] + rows.enumerated().map { index, row in
             let prefix = kind == .plan ? (done.contains(index) ? "☑ " : "☐ ") : ""
@@ -80,6 +65,7 @@ struct DesktopCard: Codable, Equatable {
 @MainActor final class CardWindows: NSObject, NSWindowDelegate {
     static let shared = CardWindows()
     private var panels: [UUID: NSPanel] = [:]
+    private var reviews: [NSWindow: String] = [:]
     private var shelf: WidgetShelf?
     private var account: String?
     private var cascade = NSPoint.zero
@@ -95,6 +81,7 @@ struct DesktopCard: Codable, Equatable {
     }
 
     func setAccount(_ user: String?) {
+        for (window, owner) in reviews where !owner.isEmpty && owner != user { window.close() }
         account = user
         guard let shelf else { return }
         for widget in shelf.widgets {
@@ -104,6 +91,27 @@ struct DesktopCard: Codable, Equatable {
                 panels.removeValue(forKey: widget.id)?.close()
             }
         }
+    }
+
+    /// An ephemeral review can be opened directly from the notch, without saving a floating card.
+    @discardableResult func review(_ card: DesktopCard, fromAccount: Bool) -> Bool {
+        guard !fromAccount || account != nil else {
+            report(URLError(.userAuthenticationRequired))
+            return false
+        }
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = "Use in apps and widgets"
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        window.delegate = self
+        let view = NSHostingView(rootView: CardExportSheet(card: card, done: card.initiallyDone) { [weak window] in window?.close() })
+        window.contentView = view
+        window.setContentSize(CardExportSheet.preferredSize)
+        window.center()
+        reviews[window] = fromAccount ? account : ""
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        return true
     }
 
     @discardableResult func show(_ card: DesktopCard, fromAccount: Bool = false) -> Bool {
@@ -189,6 +197,7 @@ struct DesktopCard: Codable, Equatable {
     }
 
     func windowWillClose(_ notification: Notification) {
+        if let window = notification.object as? NSWindow { reviews.removeValue(forKey: window) }
         guard !terminating, let panel = notification.object as? NSPanel,
               let id = panels.first(where: { $0.value === panel })?.key else { return }
         panels.removeValue(forKey: id)
@@ -241,21 +250,20 @@ struct CardView: View {
                     .help(floating ? "Stop floating above other windows" : "Keep on top")
                     .accessibilityLabel(floating ? "Unpin" : "Pin")
                 Menu {
-                    if done.count < card.rows.count {
+                    if card.kind != .plan && done.count < card.rows.count {
                         Button("Copy for Widget") {
                             message = WidgetExport.copy(card.remaining(done)) ? WidgetExport.instructions : "Couldn’t copy the list."
                         }
                     }
                     Button("Copy summary for Notes") { copy(card.summary(done)) }
-                    Button("Copy table for Numbers") { copy(card.spreadsheet) }
                 } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 23)
                 .accessibilityLabel("Copy and export")
                 ShareLink(item: card.summary(done)) { Image(systemName: "square.and.arrow.up") }
                     .help("Share a text summary")
-                Button { showingExport = true } label: { Image(systemName: "doc.richtext") }
-                    .help("Preview and export PDF")
-                    .accessibilityLabel("Preview and export PDF")
+                Button { showingExport = true } label: { Label("Use…", systemImage: "square.and.arrow.down") }
+                    .help("Use in apps and widgets")
+                    .accessibilityLabel("Use in apps and widgets")
                     .sheet(isPresented: $showingExport) { CardExportSheet(card: card, done: done) }
             }.buttonStyle(.borderless).frame(height: 18)
             HStack {

@@ -49,10 +49,15 @@ The full tool is a separate generated React view checked against the component c
 
 These are previews of the native views with sample data. macOS provides the background and controls placement.
 
-1. Launch the bundled Origami.app once. Right-click the desktop, choose [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) and search for Origami. Add Checklist or Focus. Running the Swift executable alone skips the extension.
+1. Launch the bundled Origami.app once. Right-click the desktop, choose [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) and search for Origami. Add Checklist, Focus or Snapshot. Running the Swift executable alone skips the extension.
 2. For a checklist, select lines in Notes and press ⌃⌥W. Choose Copy for Widget. From a saved web app on Mac, choose Widget, select the names or use Edit as list, choose Copy for Widget and confirm in the Mac app.
 3. Click Import list on the empty widget or the import arrow on an existing list. Widgets with a blank List follow the most recent import. To keep a different list, right-click the widget → Edit Widget → List and enter `Packing :: Tickets | Adapter | Keys`. Identical lists share progress.
 4. For Focus, use Edit Widget to set the subject and a duration from 1 to 120 minutes. Start and stop it on the desktop. The timer has no alarm.
+5. For Snapshot, choose Widget → Use on Mac in a saved app, or press ⌃⌥W → Use in apps… for a local table. Open Widget in the review window. Pick a row and one or two values, then choose Copy Snapshot. Click Import on the desktop widget. The small size shows the first value and medium shows both. To keep up to four separate snapshots, select a different slot in Edit Widget before importing. Use the × button to clear that slot.
+
+<p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Small and medium desktop widget previews for Indiranagar, with monthly rent and walking time to the metro"></p>
+
+Snapshots stay as imported until you replace them. Save Widget.json exports the same values for the [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple). There is no automatic transfer to a watch.
 
 <p align="center"><img width="540" src="apps/web/public/guide/compose.webp" alt="Offline editor with separate Open floating card and Copy for Widget actions"></p>
 
@@ -70,12 +75,14 @@ Choose Open floating card for a resizable window with more room for answers or d
 | Press | Action |
 | --- | --- |
 | ⌃⌥Space | Open Make. Pick a suggestion, type a goal or let Origami infer one. Review shows the selected sources. |
-| ⌃⌥W | Prepare a checklist for WidgetKit or open a floating card, even when signed out. |
+| ⌃⌥W | Prepare a checklist, study deck or table and use it with Mac apps, even when signed out. |
 | ⌃⌥F | Point searches visible windows locally. Search for text or filter by amounts, dates or links. Click a result to bring it forward, copy its value or collect lines with + and choose Make list. Highlighting depends on the app exposing text positions. |
 | ⌃⌥X | Drag over a region. Repeat for more captures. In a reopened app, confirm Add to extend its data. |
 | Hold ⌃⌥ | Speak a request or edit. Releasing the keys sends the recording for transcription and submits the request. |
 
 You can also start a floating checklist from Services → Make Checklist in Origami, the menu bar clipboard action or Make Desktop Checklist in Shortcuts.
+
+In Shortcuts, connect a text source to Make Origami PDF and send its output to Quick Look, Save File or Share. It accepts one task per line, `question :: answer` pairs or a table with a header and tab or pipe separators. Checked tasks stay checked in the PDF.
 
 ## Run it
 
@@ -103,11 +110,19 @@ The default web origin is `http://127.0.0.1:4747`. To change it, set `ORIGAMI_UR
 - A handoff URL carries a single-use, account-bound ticket. The Next.js server holds the pending content in memory. Sarvam Token Factory chooses a tool or asks for context and extracts facts. Claude interprets pictures and writes the interactive app. Each submitted build, including a model follow-up, counts against the build allowance.
 - Check cited passages for important decisions. Source photos can contact the original image host. The bundled [paper illustrations](apps/web/public/art) are decorative.
 - Supabase stores accounts and apps. A share link exposes values, source details, quotations and future updates. Personal control settings remain private. Stop sharing before adding sensitive material.
-- Desktop snapshots are stored locally in `~/Library/Application Support/app.origami.notch/widgets.json`. Account cards require the same account to reopen. Local cards and imported widget lists are visible to anyone using that Mac login. Copy for Widget replaces the clipboard. The extension reads the Origami clipboard format on import and stores the imported list locally.
+- Floating cards are stored locally in `~/Library/Application Support/app.origami.notch/widgets.json`. Account cards require the same account to reopen. Local cards and imported widget lists are visible to anyone using that Mac login. Copy for Widget and Copy Snapshot replace the clipboard. The extension reads the corresponding Origami format only on import. Each imported list or snapshot stays in extension storage on that Mac login, even after sign-out.
 
-## Export a PDF
+## Use a result on your Mac
 
-Use the document icon on a floating card to preview it with [OpenUI Apple](https://ahmedfahim21.github.io/OpenUIApple/). Choose comparison rows for a PDF shortlist, edit a checklist copy or save a study guide. The preview runs locally. It preserves supplied labels and units and leaves the original card unchanged.
+Start with ⌃⌥W → Use in apps…, a reopened app in the notch → Use → Use in apps and widgets…, or Widget → Use on Mac in the browser. On a floating card choose Use…. These routes open the same local [OpenUIApple](https://github.com/ahmedfahim21/OpenUIApple) review. Closing it leaves the original untouched.
+
+<p align="center"><img width="760" src="apps/web/public/guide/review.webp" alt="Native shortlist review for three Bengaluru flats with PDF sharing and CSV export"></p>
+
+- Review a comparison and uncheck rows to exclude them across destinations. Filtering the table only changes what is visible. On a checklist the checkboxes record progress, so the exported plan still contains every task.
+- Share or drag the PDF, save it to preview with Quick Look, or choose Save CSV for Numbers. File references stay with unchanged rows. Renaming the card preserves them. Editing a row drops its automatic reference and editing the headings drops all automatic references.
+- In Calendar choose a row, start time and duration. Save the event and choose Open event to review the `.ics` file before importing. Origami leaves your calendars untouched.
+- Maps appears when selected rows have unambiguous numeric latitude and longitude columns. Pick a place to open in Maps. Origami never looks up places from private notes.
+- In Widget select a summary or an individual row. Check the preview before copying. Only its title, chosen labels and values, and timestamp go into the snapshot.
 
 ## Test it
 
@@ -125,4 +140,4 @@ For a manual check, select two lines in Notes, press ⌃⌥W and import a checkl
 
 ### Mac preview archive
 
-Run `apps/mac/scripts/package.sh`. It builds the host and extension, unpacks the archive for signature and version checks, then writes a ZIP and SHA-256 checksum in `apps/mac/build`. The CI configuration runs the web and Mac checks on pull requests and main. A version tag such as `v0.2.0` runs both jobs before creating a draft prerelease for review. CI previews use ad hoc signing for Apple silicon, require the matching local web server for generation and have no Apple notarization.
+Run `apps/mac/scripts/package.sh`. It builds the host and extension, unpacks the archive for signature and version checks, then writes a ZIP and SHA-256 checksum in `apps/mac/build`. GitHub Actions workflows are local during development. This preview requires the matching local web server for generation and has no Apple notarization.

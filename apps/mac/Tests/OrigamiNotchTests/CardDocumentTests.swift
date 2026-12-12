@@ -31,6 +31,11 @@ struct CardDocumentTests {
         second.performClick(nil)
         #expect(export.preview.state == ["$row0":"true", "$row1":"false"])
         #expect(export.selected == [0])
+        #expect(export.reviewedIndices == [0])
+        let csv = try export.csv()
+        #expect(String(decoding: csv, as: UTF8.self) == "\"Item\",\"Fees (INR/year)\",\"Source\"\r\n\"Bengaluru Institute\",\"120,000\",\"Offer A.pdf p. 3\"\r\n")
+        #expect(throws: CardDocument.DocumentError.self) { try export.snapshot(row: 1) }
+        #expect(throws: CardDocument.DocumentError.self) { try export.calendarData(row: 1, start: .now, minutes: 30) }
         let data = try #require(try export.pdf().dataRepresentation())
         let text = try #require(PDFDocument(data: data)?.string)
         for expected in ["College offers", "Bengaluru Institute", "Fees (INR/year)", "120,000", "Source", "Offer A.pdf p. 3"] {
@@ -41,6 +46,8 @@ struct CardDocumentTests {
         let first = try #require(controls.first { $0.title == "Bengaluru Institute" })
         first.performClick(nil)
         #expect(throws: CardDocument.DocumentError.self) { try export.pdf() }
+        #expect(throws: CardDocument.DocumentError.self) { try export.csv() }
+        #expect(throws: CardDocument.DocumentError.self) { try export.snapshot(row: nil) }
     }
 
     @Test func checklistEscapesTextAndPreservesProgress() throws {

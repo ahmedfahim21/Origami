@@ -48,15 +48,37 @@ import Testing
         model.handle(gallery)
         #expect(copies == [WidgetList(title: "Prep", items: ["Study graphs"])])
         #expect(delivered == [true, false, true])
+        var reviewed: [DesktopCard] = []
+        model.reviewCard = { card, fromAccount in
+            #expect(fromAccount)
+            reviewed.append(card)
+            return true
+        }
+        var request = body
+        request["destination"] = "review"
+        model.handle(request)
+        #expect(reviewed.isEmpty)
+        model.requestWidget(ticket)
+        model.handle(request)
+        model.handle(request)
+        #expect(reviewed == cards)
+        #expect(copies.count == 1 && model.card == nil)
+        #expect(delivered == [true, false, true, true])
+        request["destination"] = "checklist"
+        model.requestWidget(ticket)
+        model.handle(request)
+        #expect(copies.count == 2 && reviewed == cards)
+        #expect(delivered == [true, false, true, true, true])
     }
 
-    @Test func widgetImportIsExplicitAndNumbersRowsCannotInjectFormulas() throws {
+    @Test @MainActor func widgetImportIsExplicitAndNumbersRowsCannotInjectFormulas() throws {
         let list = WidgetList(title: "Today", items: ["Study", "Read"])
         #expect(WidgetList.imported(list.text) == list)
         #expect(WidgetList.imported("") == nil)
         #expect(WidgetList.imported(String(repeating: "A|", count: 97)) == nil)
         let card = try WidgetDraft(text: "Item|Price\nChai|₹20\n=1+2|@a").card()
-        #expect(card.spreadsheet == "Item\tPrice\nChai\t₹20\n'=1+2\t'@a")
+        let csv = try CardDocument(card, done: []).csv()
+        #expect(String(decoding: csv, as: UTF8.self) == "\"Item\",\"Price\"\r\n\"Chai\",\"₹20\"\r\n\"'=1+2\",\"'@a\"\r\n")
     }
 
     @Test func selectedTextMakesAnOfflineChecklist() throws {

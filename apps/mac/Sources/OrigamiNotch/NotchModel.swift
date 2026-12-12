@@ -167,6 +167,7 @@ final class NotchModel: ObservableObject {
         guard alert.runModal() == .alertFirstButtonReturn else { return false }
         return WidgetExport.copy(list)
     }
+    var reviewCard: (DesktopCard, Bool) -> Bool = { CardWindows.shared.review($0, fromAccount: $1) }
     var showCard: (DesktopCard) -> Bool = { CardWindows.shared.show($0, fromAccount: true) }
 
     @Published var widgetDraft: WidgetDraft?
@@ -202,9 +203,7 @@ final class NotchModel: ObservableObject {
     func beginWidget() {
         guard canStartWidget else { return }
         if included.count == 1, case .file(let file) = included[0].kind {
-            var draft = WidgetDraft(text: file.table ?? file.lines.joined(separator: "\n"), title: file.name)
-            if file.table != nil { draft.format = .table }
-            widgetDraft = draft
+            widgetDraft = WidgetDraft(file: file)
         } else if let selected = selectedWidget {
             widgetDraft = selected
         } else if !readingScreen, included.count == 1, case .window(let title, let lines) = included[0].kind {
@@ -608,9 +607,15 @@ final class NotchModel: ObservableObject {
                 let snapshot = try JSONDecoder().decode(DesktopCard.self, from: json)
                 guard (1...96).contains(snapshot.rows.count) else { throw CocoaError(.coderReadCorrupt) }
                 if let ticket, type == "widget" {
-                    let delivered = body["gallery"] as? Bool == true
-                        ? confirmWidgetCopy(snapshot.remaining(snapshot.initiallyDone))
-                        : showCard(snapshot)
+                    let delivered: Bool
+                    switch body["destination"] as? String {
+                    case "checklist": delivered = confirmWidgetCopy(snapshot.remaining(snapshot.initiallyDone))
+                    case "review": delivered = reviewCard(snapshot, true)
+                    case "floating": delivered = showCard(snapshot)
+                    case nil: // A web view opened before the update may still post the original flag.
+                        delivered = body["gallery"] as? Bool == true ? confirmWidgetCopy(snapshot.remaining(snapshot.initiallyDone)) : showCard(snapshot)
+                    default: throw CocoaError(.coderReadCorrupt)
+                    }
                     callPage("await window.origami.widgetResult(ticket, added)", ["ticket": ticket, "added": delivered])
                 } else { card = snapshot }
             } catch {

@@ -1,4 +1,4 @@
-import { type AppData, type FoundItem, addTab, nextTabId, readText, type TabDoc, windowOf, windowUrl } from "@origami/core";
+import { type AppData, type FoundItem, addTab, nextTabId, readText, tabOfFact, type TabDoc, windowOf, windowUrl } from "@origami/core";
 
 /**
  * The Mac notch app and its page. The app reads what's on screen when the person asks
@@ -109,17 +109,33 @@ export function desktopCard(title: string, data: AppData) {
   return {
     title,
     kind: data.idea.kind,
-    rows: data.items.map((item) => ({
-      name: item.name,
-      details: data.idea.fields.flatMap(({ key, label }) => {
+    rows: data.items.map((item) => {
+      const sources = new Set<string>();
+      const details = data.idea.fields.flatMap(({ key, label, unit }) => {
         const fact = item.facts[key];
-        return fact?.confirmed && fact.text.trim() ? [{ label, value: fact.text }] : [];
-      }),
-    })),
+        if (!fact?.confirmed || !fact.text.trim()) return [];
+        // A merged offer may have different sources for its price and storage.
+        const tab = data.tabs.find(t => t.id === tabOfFact(fact));
+        const win = tab && windowOf(tab.url);
+        if (data.idea.kind !== "decide" || win?.app !== "Imported file") return [{ label, value: fact.text }];
+        const filename = win.title.split(/[\\/]/).at(-1);
+        const location = fact.quote?.match(/^(Page|Row) [1-9]\d* · /)?.[0].slice(0, -3);
+        if (filename) sources.add(location ? filename + " · " + location : filename);
+        const bareNumber = fact.num != null && /^[+-]?[\d,.]+$/.test(fact.text.trim());
+        return [{ label: bareNumber && unit && !label.includes(unit) ? label + " (" + unit + ")" : label, value: fact.text }];
+      });
+      if (sources.size) {
+        let label = "Source";
+        while (details.some(d => d.label === label)) label = "File " + label;
+        details.push({ label, value: [...sources].join(" · ") });
+      }
+      return { name: item.name, details };
+    }),
   };
 }
 
-export type WidgetRequest = { gallery?: boolean; appId: string; title: string } & (
+export type MacDestination = "review" | "checklist" | "floating";
+export type WidgetRequest = { destination?: MacDestination; gallery?: boolean; appId: string; title: string } & (
   | { items: string[]; tasks?: never }
   | { tasks: string[]; items?: never }
 );
@@ -135,7 +151,7 @@ export function widgetCard(request: WidgetRequest, data: AppData) {
 }
 
 export type MacMessage =
-  | { type: "widget"; gallery?: boolean; ticket: string; card: ReturnType<typeof desktopCard> }
+  | { type: "widget"; destination: MacDestination; ticket: string; card: ReturnType<typeof desktopCard> }
   | { type: "widgetFailed"; ticket: string; message: string }
   | { type: "handoff"; ticket: string }
   | { type: "card"; appId: string; card: ReturnType<typeof desktopCard> }

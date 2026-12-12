@@ -21,7 +21,7 @@ const questions = [
   ],
   [
     "How do I make a widget?",
-    "Right-click your Mac desktop, choose Edit Widgets and search for Origami. Add Focus or Checklist. For your own tasks, select text and press ⌃⌥W or choose Widget in a saved app. Use Copy for Widget, then click Import list on the checklist. Floating cards open separately.",
+    "Right-click your Mac desktop, choose Edit Widgets and search for Origami. Add Focus, Checklist or Snapshot. Choose Widget → Use on Mac → Widget to preview a snapshot and copy its values. Click Import on the Snapshot widget. For your own tasks, select text and press ⌃⌥W or choose Widget in a saved app. Use Copy for Widget, then click Import list on the checklist. Floating cards open separately.",
   ],
   [
     "How does Origami choose sources?",

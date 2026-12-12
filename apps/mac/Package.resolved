@@ -1,5 +1,5 @@
 {
-  "originHash" : "47ed0f5c616a28112182f7d191f7a9b5c8f5f7ce44c64a7d724b0f6f9f1d2c57",
+  "originHash" : "a10c795f318cfddfbba8326e6670fd46eed5b1662a7dc5b9659cad1c056c0be5",
   "pins" : [
     {
       "identity" : "openui",
@@ -16,7 +16,7 @@
       "location" : "https://github.com/ahmedfahim21/OpenUIApple.git",
       "state" : {
         "branch" : "main",
-        "revision" : "c174a9836884ef93fd13cae1872e0685183086b1"
+        "revision" : "e4a15afeb4d1c3558700d8d66aa5be34f3500c92"
       }
     },
     {

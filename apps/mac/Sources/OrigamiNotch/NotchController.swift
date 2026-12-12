@@ -183,6 +183,10 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             self?.close(why: "desktop widget")
             return true
         }
+        model.reviewCard = { [weak self] card, fromAccount in
+            self?.close(why: "review on Mac")
+            return CardWindows.shared.review(card, fromAccount: fromAccount)
+        }
         model.showCard = { [weak self] card in
             guard CardWindows.shared.show(card, fromAccount: true) else { return false }
             self?.close(why: "desktop card")

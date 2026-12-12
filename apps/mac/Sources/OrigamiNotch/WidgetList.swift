@@ -1,5 +1,7 @@
 import Foundation
+import SwiftUI
 import CryptoKit
+import OpenUIAppleWidgets
 
 /// A checklist explicitly exported to WidgetKit or entered in Edit Widget.
 struct WidgetList: Equatable {
@@ -44,5 +46,52 @@ struct WidgetList: Equatable {
         let order = items.indices.filter { !done.contains($0) } + items.indices.filter { done.contains($0) }
         let pages = (items.count + limit - 1) / limit
         return Array(order.dropFirst((max(0, page) % pages) * limit).prefix(limit))
+    }
+}
+
+/// Shared with the sandboxed extension. Never persist arbitrary pasteboard bytes.
+enum MetricTransfer {
+    static let pasteboardType = "app.origami.snapshot"
+    struct Invalid: LocalizedError {
+        var errorDescription: String? { "Choose Copy Snapshot in Origami, then import again." }
+    }
+
+    static func encode(_ entry: AnswerEntry) throws -> Data {
+        let data = try JSONEncoder().encode(entry)
+        guard data.count <= 8192, valid(entry) else { throw Invalid() }
+        return data
+    }
+
+    static func decode(_ data: Data?) throws -> AnswerEntry {
+        guard let data, data.count <= 8192 else { throw Invalid() }
+        let entry = try JSONDecoder().decode(AnswerEntry.self, from: data)
+        guard valid(entry) else { throw Invalid() }
+        return entry
+    }
+
+    @MainActor static func copy(_ entry: AnswerEntry, to pasteboard: NSPasteboard = .general) throws {
+        let data = try encode(entry)
+        pasteboard.clearContents()
+        guard pasteboard.setData(data, forType: .init(pasteboardType)) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
+    private static func valid(_ entry: AnswerEntry) -> Bool {
+        func clean(_ text: String, _ limit: Int) -> Bool {
+            text.count <= limit && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                text.rangeOfCharacter(from: .controlCharacters) == nil
+        }
+        func validMetric(_ metric: AnswerEntry.Metric) -> Bool {
+            clean(metric.label, 30) && clean(metric.value, 28)
+        }
+        return clean(entry.title, 500) && validMetric(entry.primary)
+            && (entry.secondary.map(validMetric) ?? true) && entry.primary.label != entry.secondary?.label
+    }
+}
+
+struct SnapshotBackground: View {
+    var body: some View {
+        LinearGradient(colors: [.teal.opacity(0.22), .indigo.opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
