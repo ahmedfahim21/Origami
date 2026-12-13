@@ -31,6 +31,50 @@ import OpenUIApple
         #expect(throws: CardDocument.DocumentError.self) { try link.refreshed(card) }
     }
 
+    @Test func independentPlannerMetricsRemainBoundAcrossSaves() throws {
+        var card = try DesktopCard.checklist((1...17).map { "Input \($0)" }.joined(separator: "\n"), title: "Interview planner")
+        card.live = .init(appId: "planner", itemIds: (1...17).map(String.init), sources: [])
+        let unavailable = try CardDocument(card, done: [0])
+        #expect(unavailable.slotLayouts == [.list, .countdown])
+        #expect(throws: CardDocument.DocumentError.self) { try unavailable.snapshot(row: nil) }
+        #expect(throws: CardDocument.DocumentError.self) {
+            try unavailable.slotContent(.progress, series: nil, event: nil, day: .now)
+        }
+
+        let json = #"{"current":12,"total":150,"unit":"problems","alternatives":[{"current":3,"total":16,"unit":"topics"},{"current":3,"total":100,"unit":"daysPercent"}]}"#
+        card.live?.progress = try JSONDecoder().decode(LiveContext.Progress.self, from: Data(json.utf8))
+        let doc = try CardDocument(card, done: [0])
+        #expect(doc.slotLayouts == [.progress, .list, .countdown])
+        #expect(throws: CardDocument.DocumentError.self) { try doc.snapshot(row: nil) }
+        let problems = try #require(doc.progressLink)
+        let topics = try #require(doc.progressLink(for: "Topics mastered"))
+        let days = try #require(doc.progressLink(for: "Days done"))
+        let stored = try JSONDecoder().decode(WidgetLink.self, from: JSONEncoder().encode(topics))
+        #expect(stored == topics && stored != problems)
+        let first = try doc.slotContent(.progress, series: nil, event: nil, day: .now)
+        #expect(first.visual == .progress(current: 12, total: 150))
+        #expect(first.primary == .init(label: "Problems done", value: "12 of 150"))
+        #expect(first.secondary == .init(label: "Remaining", value: "138"))
+        #expect(first.title == "Problems done · Interview planner")
+        let before = try doc.slotContent(.progress, series: nil, event: nil, day: .now, metric: topics.primary)
+        #expect(before.visual == .progress(current: 3, total: 16))
+        let percent = try days.refreshed(card)
+        #expect(percent.primary == .init(label: "Days done", value: "3%"))
+        #expect(percent.visual == nil && percent.secondary == nil && percent.title == card.title)
+        card.live?.progress?.alternatives = [.init(current: 3, total: 100, unit: .daysPercent),
+                                             .init(current: 4, total: 16, unit: .topics)]
+        let after = try stored.refreshed(card)
+        #expect(after.visual == .progress(current: 4, total: 16))
+        #expect(after.primary == .init(label: "Topics mastered", value: "4 of 16"))
+        #expect(after.secondary == .init(label: "Remaining", value: "12"))
+        #expect(after.title == before.title && after.title == "Topics mastered · Interview planner")
+        #expect(try problems.refreshed(card).visual == first.visual)
+        #expect(try days.refreshed(card).primary == percent.primary)
+        card.live?.progress?.alternatives = nil
+        #expect(throws: CardDocument.DocumentError.self) { try stored.refreshed(card) }
+        #expect(try problems.refreshed(card).visual == first.visual)
+    }
+
     @Test func chartsAreBoundToReviewedRowsEvenAfterReorder() throws {
         var card = try WidgetDraft(text: "Phone|Price|Source\niPhone 16|₹60,000|private.pdf\nGalaxy S25|₹45,000|offer.pdf\nExcluded|$300|secret").card()
         card.live = .init(appId: "phones", itemIds: ["i","g","x"], sources: [])

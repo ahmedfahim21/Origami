@@ -33,13 +33,40 @@ struct LiveContext: Codable, Equatable {
     struct Progress: Codable, Equatable {
         let current: Int
         let total: Int
+        enum Unit: String, Codable { case problems, topics, days, daysPercent }
+        var unit: Unit? = nil
+        var alternatives: [Progress]? = nil
+
+        var label: String {
+            switch unit {
+            case .problems: "Problems done"
+            case .topics: "Topics mastered"
+            case .days, .daysPercent: "Days done"
+            case nil: "Completed"
+            }
+        }
+        var metrics: [Progress] { [self] + (alternatives ?? []) }
+
+        func metric(_ label: String) throws -> Progress {
+            let matches = metrics.filter { $0.label == label }
+            guard matches.count == 1 else {
+                throw CardDocument.DocumentError(message: "This plan no longer shows “\(label)”. Choose a widget metric again.")
+            }
+            return matches[0]
+        }
 
         func entry(title: String) throws -> AnswerEntry {
-            guard (1...1_000_000).contains(total), (0...total).contains(current) else {
+            guard (1...1_000_000).contains(total), (0...total).contains(current),
+                  unit != .daysPercent || total == 100 else {
                 throw CardDocument.DocumentError(message: "The plan reported an invalid task count.")
             }
-            return AnswerEntry(date: .now, title: title,
-                               primary: .init(label: "Completed", value: "\(current) of \(total)"),
+            // A rounded percentage isn't an exact count of days.
+            if unit == .daysPercent {
+                return AnswerEntry(date: .now, title: title, primary: .init(label: label, value: "\(current)%"))
+            }
+            let heading = unit == nil ? title : String("\(label) · \(title)".prefix(100))
+            return AnswerEntry(date: .now, title: heading,
+                               primary: .init(label: label, value: "\(current) of \(total)"),
                                secondary: .init(label: "Remaining", value: String(total - current)),
                                visual: .progress(current: current, total: total))
         }
@@ -65,7 +92,7 @@ struct WidgetLink: Codable, Equatable {
             guard card.kind == .plan, card.live?.appId == appId, let progress = card.live?.progress else {
                 throw CardDocument.DocumentError(message: "Open this plan to update its task count.")
             }
-            return try progress.entry(title: title)
+            return try progress.metric(primary).entry(title: title)
         }
         guard let chartRows else { return try resolve(card) }
         let changed = CardDocument.DocumentError(message: "The comparison changed. Review the chart again.")

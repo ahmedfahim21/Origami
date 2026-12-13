@@ -25,6 +25,7 @@ struct SnapshotEditor: View {
     private var occupant: String? { occupied[slot] }
     @State private var confirming = false
     @State private var confirmingExport = false
+    @State private var metric: String?
     @State private var follow = true
     @State private var checkID: UUID?
     @ObservedObject private var updates = LiveUpdates.shared
@@ -32,7 +33,7 @@ struct SnapshotEditor: View {
     private var link: WidgetLink? { follow ? availableLink : nil }
     private var mode: String { link == nil ? "Snapshot" : "Linked" }
     private var availableLink: WidgetLink? {
-        if layout == .progress { return document.progressLink }
+        if layout == .progress { return document.progressLink(for: metric) }
         if layout == .comparison, series.indices.contains(chart) { return document.chartLink(series[chart]) }
         guard layout == .spotlight, let live = document.card.live, let row, live.itemIds.indices.contains(row), let entry else { return nil }
         return WidgetLink(appId: live.appId, rowId: live.itemIds[row], title: entry.title, primary: primary, secondary: secondary)
@@ -46,7 +47,8 @@ struct SnapshotEditor: View {
         let needsTaskCounts = document.card.kind == .plan && document.card.live != nil && document.progressLink == nil
         _layout = State(initialValue: needsTaskCounts && layouts.contains(.list) ? .list : layouts.first ?? .spotlight)
         _day = State(initialValue: document.card.proposedDate ?? .now)
-        _row = State(initialValue: document.suggestedMetricRow)
+        _metric = State(initialValue: document.card.live?.progress?.label)
+        _row = State(initialValue: document.suggestedMetricRow ?? (document.isWorkspacePlan ? document.metricRows.first : nil))
     }
 
     var body: some View {
@@ -148,6 +150,7 @@ struct SnapshotEditor: View {
         .onAppear { readSlots() }
         .onChange(of: layout, initial: true) { configure() }
         .onChange(of: row) { configure() }
+        .onChange(of: metric) { update() }
         .onChange(of: chart) { update() }
         .onChange(of: event) { update() }
         .onChange(of: day) { update() }
@@ -229,12 +232,22 @@ struct SnapshotEditor: View {
                 }
             }
         case .progress:
-            Text(document.progressLink == nil
-                 ? "Counts checked rows in Review. This snapshot stays fixed."
-                 : "Counts completed tasks across the whole plan. Change a checkmark in the app to update a linked widget.")
-                .font(.callout).foregroundStyle(.secondary)
+            if let progress = document.card.live?.progress {
+                if progress.metrics.count > 1 {
+                    Picker("Track", selection: $metric) {
+                        ForEach(progress.metrics, id: \.label) { option in
+                            Text(option.label).tag(Optional(option.label))
+                        }
+                    }.pickerStyle(.segmented)
+                } else {
+                    Text("Across the whole plan · \(progress.label)").font(.callout).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Counts checked rows in Review. This snapshot stays fixed.").font(.callout).foregroundStyle(.secondary)
+            }
         case .list:
-            Text(document.card.kind == .plan ? "The next six unfinished items in plan order." : "The first six reviewed names in their original order.")
+            Text(document.isWorkspacePlan ? "This list shows source inputs. It doesn’t track scheduled tasks." :
+                document.card.kind == .plan ? "The next six unfinished items in plan order." : "The first six reviewed names in their original order.")
                 .font(.callout).foregroundStyle(.secondary)
         case .countdown:
             HStack {
@@ -252,8 +265,8 @@ struct SnapshotEditor: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Show").foregroundStyle(.secondary)
                     Picker("Show", selection: $row) {
-                        Text("Summary").tag(Int?.none)
-                        ForEach(document.reviewedIndices.filter { !document.card.rows[$0].widgetValues.isEmpty }, id: \.self) { index in
+                        if !document.isWorkspacePlan { Text("Summary").tag(Int?.none) }
+                        ForEach(document.metricRows, id: \.self) { index in
                             Text(document.card.rows[index].name).tag(Optional(index))
                         }
                     }.labelsHidden().frame(maxWidth: .infinity)
@@ -335,7 +348,7 @@ struct SnapshotEditor: View {
             if let snapshot {
                 value = try snapshot.entry(primary: primary, secondary: secondary)
             } else {
-                value = try document.slotContent(layout, series: series.indices.contains(chart) ? series[chart] : nil, event: event, day: day)
+                value = try document.slotContent(layout, series: series.indices.contains(chart) ? series[chart] : nil, event: event, day: day, metric: metric)
             }
             _ = try MetricTransfer.encode(value)
             entry = value

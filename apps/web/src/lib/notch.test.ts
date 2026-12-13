@@ -228,3 +228,24 @@ it("uses whole-plan progress, never the day index, sources or an ambiguous count
   expect(planProgress({ current: 0, total: 0 })).toBeNull();
   expect(planProgress({ current: 0, total: 17, private: true })).toEqual({ current: 0, total: 17 });
 });
+
+it("keeps a planner’s independent measures separate from source and schedule counts", () => {
+  const read = (innerText: string) => displayedProgress({ innerText, querySelectorAll: () => [] } as unknown as HTMLElement);
+  const label = "63 days · 9 weeks\nAll 150 problems by day 29, plus 16 design topics. From the page: 0/150Solved\n17 items · 3 sources";
+  const initial = read(label + "\nDays done\n3 %\nProblems done\n12/ 150\nTopics mastered\n3 / 16");
+  expect(initial).toEqual({ current: 12, total: 150, unit: "problems", alternatives: [
+    { current: 3, total: 16, unit: "topics" }, { current: 3, total: 100, unit: "daysPercent" },
+  ] });
+  expect(planProgress({ ...initial, notes: "private" })).toEqual(initial);
+  expect(read(label + "\nDays done 3% Problems done 12/150 Topics mastered 4/16")).toEqual({
+    ...initial, alternatives: [{ current: 4, total: 16, unit: "topics" }, { current: 3, total: 100, unit: "daysPercent" }],
+  });
+  expect(read(label)).toBeNull();
+  expect(read("Days completed 2 of 63")).toEqual({ current: 2, total: 63, unit: "days" });
+  expect(read("Problems done 4/5 Problems done 2/4")).toBeNull();
+  expect(read("Topics mastered 19/16 Days done 101%")).toBeNull();
+  expect(read("Problems done 1.5/150")).toBeNull();
+  expect(planProgress({ ...initial, alternatives: [initial] })).toBeNull();
+  expect(planProgress({ current: 1, total: 10, unit: "notes" })).toBeNull();
+  expect(planProgress({ current: 1, total: 10, unit: "daysPercent" })).toBeNull();
+});

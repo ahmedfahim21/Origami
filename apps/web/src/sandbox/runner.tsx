@@ -133,15 +133,16 @@ export function Runner() {
     if (!el || !App || !job || job.data.idea.kind !== "plan") return;
     let last = planProgress(job.saved[planProgressKey]);
     function publish() {
+      timer = undefined;
       const next = displayedProgress(el!);
-      if (last?.current === next?.current && last?.total === next?.total) return;
+      if (JSON.stringify(last) === JSON.stringify(next)) return;
       last = next;
       post({ type: "save", key: planProgressKey, value: next });
     }
-    let timer = setTimeout(publish, 0);
+    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(publish, 0);
     const observer = new MutationObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(publish, 100);
+      // Throttle instead of debouncing so frequently changing displays cannot starve updates.
+      timer ??= setTimeout(publish, 32);
     });
     observer.observe(el, { childList: true, characterData: true, attributes: true, subtree: true,
       attributeFilter: ["data-plan-completed", "data-plan-total"] });

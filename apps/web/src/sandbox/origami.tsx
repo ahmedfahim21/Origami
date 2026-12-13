@@ -193,7 +193,7 @@ export function AppVisual({ className }: { className?: string }) {
           <img src={art!} alt="" className="size-full rounded-2xl object-cover" onError={() => hide(art!)} />
           <div className="min-w-0 flex-1 px-4 text-sm">
             <span className="block text-base tracking-tight">{{ decide: "Comparison", plan: "Plan", learn: "Study" }[idea.kind]}</span>
-            <span className="text-muted-foreground">{items.length} {items.length === 1 ? "item" : "items"}
+            <span className="text-muted-foreground">{items.length} {idea.kind === "plan" ? (items.length === 1 ? "input" : "inputs") : (items.length === 1 ? "item" : "items")}
               {sources > 0 && <> · {sources} {sources === 1 ? "source" : "sources"}</>}
             </span>
           </div>
