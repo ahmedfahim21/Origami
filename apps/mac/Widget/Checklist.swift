@@ -237,26 +237,68 @@ struct FocusProvider: AppIntentTimelineProvider {
 struct FocusView: View {
     let entry: FocusEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.showsWidgetContainerBackground) private var hasBackground
+    var body: some View {
+        FocusFace(entry: entry, compact: family == .systemSmall, hasBackground: hasBackground)
+    }
+}
+
+struct FocusFace: View {
+    let entry: FocusEntry
+    let compact: Bool
+    let hasBackground: Bool
     var body: some View {
         let running = (entry.end ?? .distantPast) > entry.date
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                if family == .systemSmall { PaperBanner(asset: "study").frame(height: 36) }
-                Text(entry.title).font(.callout).lineLimit(1).privacySensitive()
-                if let end = entry.end, running {
-                    Text(timerInterval: entry.date...end, countsDown: true).font(.title).monospacedDigit()
-                } else {
-                    Text(entry.end == nil ? "\(entry.minutes) min" : "Done").font(.title).monospacedDigit()
-                }
-                Button(intent: ToggleFocus(entry)) {
-                    Label(running ? "Stop" : entry.end == nil ? "Start" : "Again", systemImage: running ? "stop.fill" : "play.fill")
-                }.font(.caption)
+        VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+            HStack(spacing: 6) {
+                Image(systemName: running ? "timer" : "hourglass").widgetAccentable()
+                Text(entry.title).lineLimit(1).privacySensitive()
+                Spacer(minLength: 0)
+            }.font(.callout)
+            if let end = entry.end, running {
+                Text(timerInterval: entry.date...end, countsDown: true)
+                    .font(.system(size: compact ? 33 : 40, design: .rounded)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                ProgressView(timerInterval: end.addingTimeInterval(-Double(entry.minutes) * 60)...end, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: { EmptyView() }
+                .tint(.mint).accessibilityLabel("Time elapsed")
+            } else {
+                Text(entry.end == nil ? "\(entry.minutes) min" : "Done")
+                    .font(.system(size: compact ? 31 : 40, design: .rounded)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.68)
             }
-            if family == .systemMedium { PaperBanner(asset: "study").frame(maxWidth: 145) }
+            Spacer(minLength: 0)
+            Button(intent: ToggleFocus(entry)) {
+                HStack(spacing: 5) {
+                    Image(systemName: running ? "stop.fill" : "play.fill").font(.caption)
+                    Text(running ? "Stop" : entry.end == nil ? "Start focus" : "Start again")
+                }
+                .font(.callout).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: compact ? .infinity : 125, minHeight: 30)
+                .background(.primary.opacity(0.16), in: Capsule())
+            }.buttonStyle(.plain)
         }
-        .containerBackground(for: .widget) {
-            LinearGradient(colors: [.purple.opacity(0.16), .pink.opacity(0.07)], startPoint: .top, endPoint: .bottom)
-        }
+        .padding(.trailing, compact || !hasBackground ? 0 : 132)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .foregroundStyle(hasBackground ? Color.white : Color.primary)
+        .containerBackground(for: .widget) { FocusBackground(compact: compact) }
+    }
+}
+
+struct FocusBackground: View {
+    let compact: Bool
+    var body: some View {
+        LinearGradient(colors: [Color(red: 0.07, green: 0.21, blue: 0.25),
+                                Color(red: 0.06, green: 0.09, blue: 0.17)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay(alignment: .trailing) {
+                if !compact, let art = PaperArt.image("study") {
+                    Image(nsImage: art).resizable().scaledToFill()
+                        .frame(width: 156).clipped()
+                        .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .leading, endPoint: .trailing))
+                }
+            }
     }
 }
 
