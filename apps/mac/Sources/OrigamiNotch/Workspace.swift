@@ -92,6 +92,15 @@ struct WorkspaceInput {
         for session in sessions { session.closeImmediately() }
     }
 
+    func findSavedTool() {
+        if let library = sessions.first(where: { $0.isLibrary }) {
+            library.present()
+            library.focusSearch()
+        } else {
+            open(.library)
+        }
+    }
+
     @discardableResult func open(_ destination: WorkspaceDestination) -> Bool {
         guard let owner, notch?.model.account == .signedIn else { return false }
         if case .saved(let id) = destination, let existing = sessions.first(where: { $0.appID == id }) {
@@ -141,7 +150,7 @@ struct WorkspaceInput {
         }
         group("Origami", [("Hide Origami", "hide:", "h"), ("Quit Origami", "terminate:", "q")])
         group("File", [("New Workspace", "newWorkspace:", "n"), ("Close Window", "performClose:", "w")])
-        group("Edit", [("Undo","undo:","z"), ("Redo","redo:","Z"), ("Cut","cut:","x"), ("Copy","copy:","c"),
+        group("Edit", [("Find Saved Tool…", "findSavedTool:", "k"), ("Undo","undo:","z"), ("Redo","redo:","Z"), ("Cut","cut:","x"), ("Copy","copy:","c"),
                        ("Paste","paste:","v"), ("Select All","selectAll:","a")])
         group("Window", [("Minimize","performMiniaturize:","m"), ("Zoom","performZoom:",""), ("Bring All to Front","arrangeInFront:","")])
         NSApp.mainMenu = bar
@@ -167,6 +176,7 @@ struct WorkspaceInput {
     private var sidebarItem: NSSplitViewItem?
     private var items: [String: NSToolbarItem] = [:]
     var title: String { window?.title ?? "Workspace" }
+    var isLibrary: Bool { !failed && !closing && (web.url ?? target).path == "/app" }
     var appID: UUID? { WorkspaceDestination.appID(web.url ?? target) }
 
     init(_ manager: WorkspaceWindows, owner: String, destination: WorkspaceDestination) {
@@ -504,12 +514,23 @@ struct WorkspaceInput {
 
     @objc private func importFile() { manager?.notch?.importFromWorkspace() }
 
+    @objc func findSavedTool(_ sender: Any?) { manager?.findSavedTool() }
+
+    func focusSearch() {
+        window?.makeFirstResponder(web)
+        web.evaluateJavaScript("""
+            document.querySelector('[data-workspace-action="search"]')?.select()
+            """) { _, error in
+            if let error { log("Origami: library search focus failed: \(error.localizedDescription)") }
+        }
+    }
+
     @objc func newWorkspace(_ sender: Any?) { manager?.open(.library) }
 
     @objc private func performTool(_ sender: NSToolbarItem) {
         let name = sender.itemIdentifier.rawValue
         switch name {
-        case "library": newWorkspace(nil)
+        case "library": findSavedTool(nil)
         case "capture": manager?.capture()
         case "file": importFile()
         case "pin":

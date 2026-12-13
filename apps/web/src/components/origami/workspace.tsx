@@ -40,7 +40,7 @@ export function workspaceProgram(data: AppData) {
   return 'root = Workspace(' + JSON.stringify(mode) + ', ' + JSON.stringify(field?.key ?? "") + ')';
 }
 
-function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
+function WorkspaceRows({ mode, field, focused }: { mode: Mode; field: string; focused?: boolean }) {
   const data = useContext(SourceContext)!;
   const [evidence, setEvidence] = useState<Evidence>();
   function valueButton(row: Item, key: string) {
@@ -54,8 +54,8 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
   const [reverse, setReverse] = useState(false);
   const [reveal, setReveal] = useState<string[]>([]);
   const key = (row: Item) => JSON.stringify([row.tabId, row.name]);
-  const rows = data.items.filter(row => Object.values(row.facts).some(f => f.confirmed));
-  const fields = data.idea.fields.filter(f => rows.some(row => row.facts[f.key]?.confirmed));
+  const rows = data.items.filter(row => focused || Object.values(row.facts).some(f => f.confirmed));
+  const fields = data.idea.fields.filter(f => focused || rows.some(row => row.facts[f.key]?.confirmed));
   const profile = taskProfile(data);
   const by = mode === "compare" && fields.find(f => f.key === sort);
   if (by) {
@@ -72,6 +72,7 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
   }
   const axis = by || (mode === "compare" && fields.find(f => f.kind === "number"));
   const scale = axis && axis.kind === "number" ? comparisonScale(rows, axis.key) : null;
+  const verified = focused ? rows.filter(row => row.facts[field]?.confirmed).length : rows.length;
   const selected = rows.filter(row => picked.includes(key(row)));
   const targets = selected.length ? selected : rows;
   async function copy(table: boolean) {
@@ -83,12 +84,12 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
     <EvidenceDialog evidence={evidence} close={() => setEvidence(undefined)} open={openWebSource} />
     <div className="flex flex-wrap items-center gap-2 p-3">
       <span className="text-xs text-muted-foreground">{profile.name}</span>
-      <span className="mr-auto pl-1 text-muted-foreground" role="status">{selected.length ? selected.length + " selected" : rows.length + " verified"}</span>
+      <span className="mr-auto pl-1 text-muted-foreground" role="status">{selected.length ? selected.length + " selected" : (focused ? verified + " of " : "") + rows.length + " verified"}</span>
       {mode === "compare" && fields.length > 0 && <>
-        <select className="min-h-11 max-w-40 truncate rounded-lg border bg-background p-1.5 text-base sm:min-h-8 sm:text-sm" aria-label="Sort results" value={by ? sort : ""} onChange={e => { setSort(e.target.value); setReverse(false); }}>
+        {!focused && <select className="min-h-11 max-w-40 truncate rounded-lg border bg-background p-1.5 text-base sm:min-h-8 sm:text-sm" aria-label="Sort results" value={by ? sort : ""} onChange={e => { setSort(e.target.value); setReverse(false); }}>
           <option value="">Source order</option>
           {fields.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
-        </select>
+        </select>}
         {by && <Button size="icon-sm" variant="ghost" aria-label="Reverse order" aria-pressed={reverse} onClick={() => setReverse(!reverse)}><ArrowDownUp /></Button>}
       </>}
       <Button size="sm" variant="outline" onClick={() => copy(false)}><Copy /> Copy</Button>
@@ -119,6 +120,7 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
           <div className="min-w-0 flex-1 wrap-anywhere">
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
               <span>{titleField ? valueButton(row, titleField.key) : row.name}</span>
+              {focused && !row.facts[field]?.confirmed && <span className="text-muted-foreground">Unknown</span>}
               {axis && value !== undefined && <span className="max-w-full tabular-nums" title={row.facts[axis.key].quote ?? undefined}>{valueButton(row, axis.key)}</span>}
               {mode === "recall" && <Button size="sm" variant="secondary" aria-expanded={showing} onClick={() => setReveal(showing ? reveal.filter(k => k !== id) : [...reveal,id])}>{showing ? "Hide" : "Reveal"}</Button>}
             </div>
@@ -153,7 +155,14 @@ const workspace = defineComponent({
 });
 const library = createLibrary({ components: [workspace], root: "Workspace" });
 
-export function LiveWorkspace({ data }: { data: AppData }) {
+export function LiveWorkspace({ data, focusField }: { data: AppData; focusField?: string }) {
+  const field = data.idea.fields.find(f => f.key === focusField);
+  if (field) {
+    const filtered = { ...data, idea: { ...data.idea, fields: [field] } };
+    return <SourceContext.Provider value={filtered}>
+      <WorkspaceRows mode="compare" field={field.key} focused />
+    </SourceContext.Provider>;
+  }
   return <SourceContext.Provider value={data}>
     <Renderer library={library} response={workspaceProgram(data)} isStreaming={false} onError={errors => { if (errors.length) console.error("Origami workspace", errors); }} />
   </SourceContext.Provider>;

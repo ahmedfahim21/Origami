@@ -106,3 +106,15 @@ it("keeps build activity visible through save and never fills an unknown progres
   expect(paused).not.toContain("build-sweep");
   expect(paused).not.toContain("animate-spin");
 });
+
+it("opens just the matched field with verified evidence and explicit gaps", () => {
+  const data = structuredClone(DEMO_DATA);
+  Object.assign(data.items[0]!.facts.budget, { confirmed: false, text: "private estimate" });
+  const html = renderToStaticMarkup(<LiveWorkspace data={data} focusField="budget" />);
+  expect(html).toContain("2 of 3 verified");
+  expect(html).toContain("Unknown");
+  expect(html).toContain('aria-label="Show source for 5/5"');
+  expect(html).not.toMatch(/private estimate|Branch interest|Sort results/);
+  expect(renderToStaticMarkup(<LiveWorkspace data={data} focusField="removed" />)).toBe(
+    renderToStaticMarkup(<LiveWorkspace data={data} />));
+});

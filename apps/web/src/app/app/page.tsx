@@ -1,7 +1,7 @@
 "use client";
 
 import { flavorOf, Ori } from "@origami/core/kit";
-import { BookOpen, ChartNoAxesColumn, CookingPot, MapPinned, Search, Share2 } from "lucide-react";
+import { ArrowUpRight, BookOpen, ChartNoAxesColumn, CookingPot, MapPinned, Search, Share2 } from "lucide-react";
 import Image from "next/image";
 import { artFor } from "@/lib/art";
 import Link from "next/link";
@@ -20,6 +20,7 @@ import { buildFromSources, type StartProgress, startApp } from "@/lib/client/sta
 import { announce, useApi, useOnChange } from "@/lib/client/useApi";
 import type { ApiAppSummary } from "@/lib/rows";
 import { workspace, notifyWorkspace } from "@/lib/client/workspace";
+import { fieldFragment, searchLibrary } from "@/lib/client/library";
 import { ago } from "@/lib/time";
 
 const examples = [
@@ -45,10 +46,23 @@ function AppThumbnail({ app }: { app: ApiAppSummary }) {
 }
 
 function Library() {
+  const router = useRouter();
   const apps = useApi<{ apps: ApiAppSummary[] }>("apps");
   useOnChange(apps.reload);
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const focus = (e: KeyboardEvent) => {
+      if (e.key === "k" && (e.metaKey || e.ctrlKey) && search.current) {
+        e.preventDefault();
+        search.current.focus();
+        search.current.select();
+      }
+    };
+    window.addEventListener("keydown", focus);
+    return () => window.removeEventListener("keydown", focus);
+  }, []);
   if (apps.error)
     return (
       <p role="alert" className="text-sm text-destructive">
@@ -61,32 +75,44 @@ function Library() {
   if (!apps.data) return <Skeleton className="h-32 rounded-2xl" />;
   const built = apps.data.apps.filter((a) => a.built);
   if (!built.length) return <p className="text-center text-sm text-muted-foreground">Your saved apps will appear here.</p>;
-  const matching = built.filter((a) => [a.title, a.idea.pitch, a.idea.item, a.idea.kind].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const matching = searchLibrary(apps.data.apps, query);
+  const first = matching[0];
+  const appPath = (app: ApiAppSummary) => "/app/apps/" + app.id;
   return (
     <section aria-label="Your apps">
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl tracking-tight">
-          Your apps <span className="text-sm text-muted-foreground">{built.length}</span>
+          Your apps <span role="status" className="text-sm whitespace-nowrap text-muted-foreground">{query.trim() ? matching.length + " of " : ""}{built.length}</span>
         </h2>
-        <label className="flex max-w-[55%] items-center gap-2 rounded-full border bg-card px-3 py-2 text-sm">
+        <label className="flex w-full min-w-0 items-center sm:w-72 gap-2 rounded-full border bg-card px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-ring/60">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
+            data-workspace-action="search"
+            ref={search}
             type="search"
-            className="min-w-0 outline-none"
-            placeholder="Search apps"
-            aria-label="Search apps"
+            autoFocus={!!workspace()}
+            aria-keyshortcuts="Meta+k Control+k"
+            onKeyDown={event => {
+              if (event.key !== "Enter" || event.nativeEvent.isComposing || !query.trim() || !first) return;
+              const key = first.rank > 1 && first.matches.length === 1 ? first.matches[0]!.key : undefined;
+              router.push(appPath(first.app) + (key ? fieldFragment(key) : ""));
+            }}
+            className="min-w-0 flex-1 outline-none"
+            placeholder="Find an app or field"
+            aria-label="Find an app or field"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setAll(false); }}
           />
+          <kbd aria-hidden className="hidden text-xs text-muted-foreground sm:inline">⌘K</kbd>
         </label>
       </div>
       <ul className="grid gap-3 sm:grid-cols-2">
-        {matching.slice(0, all ? matching.length : 8).map((a) => (
-          <li key={a.id}>
+        {matching.slice(0, all ? matching.length : 8).map(({ app: a, matches }) => (
+          <li key={a.id} className="flex min-w-0 flex-col rounded-2xl border border-transparent bg-card transition-colors hover:border-border">
             <Link
-              href={`/app/apps/${a.id}`}
+              href={appPath(a)} prefetch={false}
               data-press
-              className="flex h-full gap-3 rounded-2xl border border-transparent bg-card p-4 transition-colors hover:border-border"
+              className="flex flex-1 gap-3 rounded-2xl p-4 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <AppThumbnail app={a} />
               <div className="min-w-0 flex-1">
@@ -98,12 +124,21 @@ function Library() {
                 </p>
               </div>
             </Link>
+            {!!matches.length && <div className="flex flex-wrap gap-1 border-t px-3 py-2">
+              {matches.map(field => (
+                <Link key={field.key} href={appPath(a) + fieldFragment(field.key)} prefetch={false}
+                  aria-label={field.label + " in " + a.title}
+                  className="max-w-full truncate rounded-lg bg-muted px-2.5 py-1.5 text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+                  {field.label} <ArrowUpRight aria-hidden className="inline size-3" />
+                </Link>
+              ))}
+            </div>}
           </li>
         ))}
       </ul>
       {!matching.length && (
         <p className="py-6 text-center text-sm text-muted-foreground">
-          No matching apps.{" "}
+          No matching apps or fields.{" "}
           <button onClick={() => setQuery("")} className="underline">
             Clear search
           </button>
