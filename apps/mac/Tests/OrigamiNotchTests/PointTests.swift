@@ -3,6 +3,60 @@ import Testing
 @testable import OrigamiNotch
 
 @Suite struct PointTests {
+    @MainActor @Test func closingPointListCannotReviveOrReplaceADraft() {
+        let model = NotchModel()
+        model.point = WindowSearch(collected: ["Buy tickets"])
+        let draft = WidgetDraft(text: "Buy tickets", title: "Weekend")
+        model.widgetDraft = draft
+        let editor = model.editorBinding(for: draft)
+        editor.title.wrappedValue = "Jaipur"
+        #expect(model.widgetDraft?.title == "Jaipur")
+        #expect(editor.text.wrappedValue == "Buy tickets")
+        model.widgetDraft = nil
+        #expect(editor.text.wrappedValue == "Buy tickets")
+        editor.text.wrappedValue = "Late edit"
+        #expect(model.widgetDraft == nil && model.point?.collected == ["Buy tickets"])
+        let next = WidgetDraft(text: "Pack", title: "Trip")
+        model.widgetDraft = next
+        editor.title.wrappedValue = "Old focus"
+        #expect(model.widgetDraft == next)
+    }
+
+    @MainActor @Test func pointOffersLocalReviewsAcrossAppsWithoutATypedQuery() throws {
+        let model = NotchModel()
+        model.callPage = { _,_ in Issue.record("Point must stay local") }
+        model.point = WindowSearch()
+        model.point?.receive(.init(windows: [
+            .init(app: "Mail", bundle: nil, title: "Booking", lines: [
+                "Train ₹1,250", "Board on 22 Dec 2026 at 14:00", "https://example.org/train", "Unrelated sentence"
+            ], front: true),
+            .init(app: "Preview", bundle: nil, title: "Fares.pdf", lines: [
+                "Flight INR 4,800", "https://example.org/train", "https://username@example.org/secret"
+            ], front: false)
+        ]))
+        let point = try #require(model.point)
+        #expect(point.query.isEmpty && point.matches.isEmpty && point.collected.isEmpty)
+        #expect(point.reviews.map(\.id) == [.amounts, .dates, .links])
+        #expect(point.reviews.map(\.action) == ["Compare 2 amounts", "Review a reminder", "Review a link"])
+        let amounts = point.reviews[0]
+        #expect(amounts.apps == "Mail, Preview")
+        #expect(amounts.card.kind == .decide && amounts.card.live == nil)
+        #expect(amounts.card.rows == [
+            .init(name: "Train", details: [.init(label: "Amount", value: "₹1,250"), .init(label: "Source", value: "Mail · Booking")]),
+            .init(name: "Flight", details: [.init(label: "Amount", value: "INR 4,800"), .init(label: "Source", value: "Preview · Fares.pdf")])
+        ])
+        let doc = try CardDocument(amounts.card, done: [])
+        #expect(doc.widgetSeries.first?.points.map(\.value) == [1250, 4800])
+        #expect(point.reviews[1].card.kind == .plan && point.reviews[1].card.rows.map(\.name) == ["Board on 22 Dec 2026 at 14:00"])
+        #expect(point.reviews[2].card.rows == [.init(name: "example.org", details: [
+            .init(label: "Link", value: "https://example.org/train"), .init(label: "Source", value: "Mail · Booking")
+        ])])
+        model.point?.receive(.init(windows: [.init(app: "Notes", bundle: nil, title: "Prices", lines: ["US $6", "India ₹599"], front: true)]))
+        #expect(model.point?.reviews.map(\.action) == ["Review 2 amounts"])
+        model.point?.receive(.init())
+        #expect(model.point?.reviews.isEmpty == true && model.sources.isEmpty)
+    }
+
     @Test func localFiltersAndCollection() {
         var search = WindowSearch(loading: false, windows: [
             .init(app: "Mail", bundle: nil, title: "Tickets", lines: [

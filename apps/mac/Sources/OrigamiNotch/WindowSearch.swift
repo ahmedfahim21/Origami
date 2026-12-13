@@ -19,11 +19,82 @@ struct WindowSearch {
     var loading = true
     var windows: [ScreenReader.Window] = []
     var problem: String?
+    private(set) var reviews: [Review] = []
+
+    struct Review: Identifiable {
+        let id: Filter
+        let action: String
+        let icon: String
+        let apps: String
+        let card: DesktopCard
+    }
 
     mutating func receive(_ context: ScreenReader.Context) {
         windows = context.windows
         problem = context.problems.first
         loading = false
+        // Build the action list once per user-initiated read. Typing only filters
+        // the current window snapshot and never starts another capture.
+        var snapshot = WindowSearch(loading: false, windows: windows)
+        reviews = [Filter.amounts, .dates, .links].compactMap { kind in
+            snapshot.filter = kind
+            return snapshot.review(snapshot.matches)
+        }
+    }
+
+    func review(_ results: [Match]) -> Review? {
+        guard filter != .text, !results.isEmpty else { return nil }
+        var seen = Set<String>()
+        var apps: [String] = []
+        var rows: [DesktopCard.Row] = []
+        for result in results {
+            let source = result.window.app + " · " + result.window.title
+            let value = result.hit
+            let label: String
+            let name: String
+            switch filter {
+            case .links:
+                guard let url = URL(string: value), let host = url.host, !host.isEmpty,
+                      url.user == nil, url.password == nil, seen.insert(value).inserted else { continue }
+                label = "Link"
+                name = host
+            case .dates:
+                // A date and time on one line are one reminder. Preserve the
+                // written text and let the user choose when to schedule it.
+                guard seen.insert(source + "\n" + result.line).inserted else { continue }
+                label = "Date or time"
+                name = result.before + value + result.after
+            case .amounts:
+                label = "Amount"
+                let context = result.before.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+                name = context.isEmpty ? String(result.window.title.prefix(100)) : context
+            case .text: return nil
+            }
+            if !apps.contains(result.window.app) { apps.append(result.window.app) }
+            rows.append(.init(name: name.isEmpty ? result.window.app : name, details: [
+                .init(label: label, value: value), .init(label: "Source", value: source)
+            ]))
+        }
+        guard !rows.isEmpty else { return nil }
+        let count = rows.count
+        let description = apps.joined(separator: ", ")
+        let card = DesktopCard(title: filter.rawValue + " from my Mac", kind: filter == .dates ? .plan : .decide, rows: rows)
+        let action: String
+        let icon: String
+        switch filter {
+        case .amounts:
+            let canCompare = !ComparisonSeries.make(card).isEmpty
+            action = (canCompare ? "Compare " : "Review ") + (count == 1 ? "1 amount" : "\(count) amounts")
+            icon = "chart.bar.xaxis"
+        case .dates:
+            action = count == 1 ? "Review a reminder" : "Review \(count) reminders"
+            icon = "checklist"
+        case .links:
+            action = count == 1 ? "Review a link" : "Collect \(count) links"
+            icon = "link"
+        case .text: return nil
+        }
+        return Review(id: filter, action: action, icon: icon, apps: description, card: card)
     }
 
     // Keep short words intact at the edges of the snippet, and bound work on

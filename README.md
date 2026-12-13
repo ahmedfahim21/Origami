@@ -120,7 +120,7 @@ Choose Open floating card for a resizable window with more room for answers or d
 | --- | --- |
 | ⌃⌥Space | Open Make. Pick a suggestion, type a goal or let Origami infer one. Review shows the selected sources. |
 | ⌃⌥W | Prepare a checklist, study deck or table and use it with Mac apps, even when signed out. |
-| ⌃⌥F | Point searches visible windows locally. Search for text or filter by amounts, dates or links. Click a result to bring it forward, copy its value or collect lines with + and choose Make list. The ellipsis offers relevant actions for links, addresses, dates, amounts and errors, plus Copy line with source. Highlighting depends on the app exposing text positions. |
+| ⌃⌥F | Point offers local actions across up to four visible apps. Compare prices from Mail and Preview, review dates as a checklist, or collect links. Each review keeps its sources and opens without a model call. Search for a phrase or filter the results by amounts, dates or links. Click a result to bring it forward, copy its value or collect lines with + and choose Make list. The ellipsis offers relevant actions for links, addresses, dates, amounts and errors, plus Copy line with source. Highlighting depends on the app exposing text positions. |
 | ⌃⌥X | Drag over a region. Repeat for more captures. In a reopened app, confirm Add to extend its data. |
 | Hold ⌃⌥ | Speak a request or edit. Releasing the keys sends the recording for transcription and submits the request. |
 

@@ -193,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         add(menu, notch.isOpen ? "Close Origami" : "Open Origami  \(Config.shortcutLabel)", #selector(toggle))
-        if notch.model.canPoint { add(menu, "Find on Screen  \(Config.pointLabel)", #selector(point)) }
+        if notch.model.canPoint { add(menu, "Point Across Windows  \(Config.pointLabel)", #selector(point)) }
         if !notch.model.pointing && notch.model.phase != .working && !notch.model.changing && !notch.model.readingScreen { add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select)) }
         if notch.model.canStartWidget {
             add(menu, "New Card or Widget  \(Config.widgetLabel)", #selector(newWidget))

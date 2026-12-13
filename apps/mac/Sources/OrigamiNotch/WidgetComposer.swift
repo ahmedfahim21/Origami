@@ -1,5 +1,19 @@
 import SwiftUI
 
+extension NotchModel {
+    /// SwiftUI may read an outgoing editor during its last layout pass or commit
+    /// a field after dismissal. Only the current draft may receive those writes.
+    func editorBinding(for draft: WidgetDraft) -> Binding<WidgetDraft> {
+        Binding(get: {
+            guard let current = self.widgetDraft, current.id == draft.id else { return draft }
+            return current
+        }, set: { value in
+            guard self.widgetDraft?.id == draft.id, value.id == draft.id else { return }
+            self.widgetDraft = value
+        })
+    }
+}
+
 struct WidgetComposer: View {
     @Binding var draft: WidgetDraft
     let add: (WidgetDraft) -> Void

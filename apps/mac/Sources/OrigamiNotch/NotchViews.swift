@@ -192,8 +192,11 @@ struct NotchRoot: View {
     private var isFailed: Bool { if case .failed = model.phase { return true } else { return false } }
 
     @ViewBuilder private var content: some View {
-        if let draft = Binding($model.widgetDraft) {
-            WidgetComposer(draft: draft, add: model.addWidget, review: { _ = model.reviewCard($0, false) }, cancel: { model.cancelWidget(); model.widgetDraft = nil })
+        if let draft = model.widgetDraft {
+            WidgetComposer(draft: model.editorBinding(for: draft), add: model.addWidget,
+                           review: { _ = model.reviewCard($0, false) },
+                           cancel: { model.cancelWidget(); model.widgetDraft = nil })
+                .id(draft.id)
         } else if let search = model.point {
             PointView(model: model, search: search, actions: actions)
         } else {
@@ -300,7 +303,7 @@ private struct PointView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 11) {
                 Image(systemName: "magnifyingglass").font(.system(size: 19)).foregroundStyle(.secondary)
-                TextField(search.filter == .text ? "Find on screen" : "Filter by surrounding text", text: Binding(get: { model.point?.query ?? "" }, set: { model.point?.query = $0 }))
+                TextField(search.filter == .text ? "Find text across windows" : "Filter by surrounding text", text: Binding(get: { model.point?.query ?? "" }, set: { model.point?.query = $0 }))
                     .textFieldStyle(.plain).font(.system(size: 20)).focused($focused)
                     .onSubmit { if let first = matches.first { actions.find(first) } }
                 if search.loading {
@@ -321,7 +324,27 @@ private struct PointView: View {
             } else if search.windows.isEmpty {
                 Text("No readable windows. Open a document and refresh.")
             } else if search.filter == .text && search.query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 {
-                Text("Search " + search.windows.map(\.app).joined(separator: ", ") + "  ·  Type at least two characters").lineLimit(2)
+                if search.reviews.isEmpty || !search.query.isEmpty {
+                    Text("Find a phrase in " + search.windows.map(\.app).joined(separator: ", ") + ". Enter at least two characters.").lineLimit(2)
+                } else {
+                    VStack(spacing: 5) {
+                        ForEach(search.reviews) { review in
+                            Button { _ = model.reviewCard(review.card, false) } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: review.icon).font(.system(size: 17)).frame(width: 26).foregroundStyle(tint)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(review.action).font(.system(size: 14))
+                                        Text(review.apps).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 14).frame(height: 51)
+                                .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 12))
+                            }.buttonStyle(PressStyle()).help("Review extracted values and their sources before sharing or saving")
+                        }
+                    }
+                }
             } else if matches.isEmpty {
                 Text("No match. Try a shorter phrase or refresh after switching windows.")
             }
@@ -337,7 +360,9 @@ private struct PointView: View {
                 Label(copied ?? "On this Mac only", systemImage: copied == nil ? "lock" : "checkmark")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                if !search.collected.isEmpty {
+                if search.collected.isEmpty, let review = search.review(matches) {
+                    Button(review.action) { _ = model.reviewCard(review.card, false) }.buttonStyle(.borderedProminent)
+                } else if !search.collected.isEmpty {
                     Button("Clear") { model.point?.collected.removeAll() }.buttonStyle(.borderless)
                     Button("Make list (\(search.collected.count))") {
                         var draft = WidgetDraft(text: search.collected.joined(separator: "\n"), title: "From my Mac")
