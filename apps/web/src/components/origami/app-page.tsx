@@ -363,8 +363,8 @@ export function AppPage({ id }: { id: string }) {
   const lines = progress?.program ? progress.program.split("\n").length : 0;
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur">
+    <div className="flex h-dvh min-w-0 flex-col overflow-hidden">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3">
         <SidebarTrigger />
         {app ? <h1 className="truncate text-sm">{app.title}</h1> : <Skeleton className="h-4 w-48" />}
         {built && app.readAt && <span className="hidden text-xs text-muted-foreground sm:inline">Read {ago(app.readAt)}</span>}
@@ -410,7 +410,8 @@ export function AppPage({ id }: { id: string }) {
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+      <div role="region" aria-label="App workspace" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
         {!app && (
           <div className="grid gap-4 md:grid-cols-2">
             <Skeleton className="h-40" />
@@ -464,22 +465,14 @@ export function AppPage({ id }: { id: string }) {
           <SandboxApp controlRevision={controlRevision} code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openWebSource} onError={(m) => { setShowResults(true); toast.error(m); }} />
           </>
         )}
-      </main>
+      </div>
+      </div>
 
       {built && (
-        <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent px-6 pt-6 pb-6">
-          <div className="mx-auto max-w-2xl">
-            {!busy && !!app.idea.suggestions?.length && <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
-              {app.idea.suggestions.slice(0, 3).map((action, i) => <Button className="shrink-0 rounded-full" key={i} size="sm" variant="secondary" onClick={() => change(action)}>{action}</Button>)}
-            </div>}
-            <Composer
-              compact
-              placeholder="What would you like to change?"
-              busy={busy}
-              onSend={change}
-            />
-          </div>
-        </div>
+        <footer className="shrink-0 border-t bg-background px-3 py-3 sm:px-6">
+          <Composer compact placeholder="What would you like to change?" busy={busy}
+            suggestions={app.idea.suggestions} onSend={change} />
+        </footer>
       )}
       {app && built && (
         <ShareDialog
