@@ -44,6 +44,8 @@ These views use sample inputs. College scores are personal preferences. Enter cu
 
 In College finder, drag Budget fit to see the rankings change. Use the edit field to ask for a change such as “Add a hostel cost column”. In the Mac toolbar, open Sources to check a value or Desktop Widget to publish the shortlist.
 
+Press ⌘K in a Mac workspace to find a saved tool or field. For example, search for `college budget` and choose Budget fit. Origami opens the matching column with its source links. Missing values appear as Unknown. Search uses the latest 200 app summaries and leaves the other workspaces closed.
+
 Try the [interactive examples](https://origami.ahmedfahim.dev/#examples) without signing in. Compare an iPhone 16 with a Galaxy S25, rank three engineering offers, rearrange a day in Jaipur, practise Kannada or check off a packing list.
 
 ## Import a file
@@ -58,7 +60,7 @@ Choose File in the notch or drop a single file on Import File in the workspace t
 
 ## From the notch to OpenUI
 
-Origami starts with a selection. It suggests a task and related windows locally. Pick the sources to send. When “the dates” could mean either deadlines or travel, the workspace asks a focused question and keeps the sources for the answer.
+Origami starts with a selection. It suggests a task and related windows locally. Pick the sources to send. The workspace keeps their icons and reviewed labels visible while it builds. Reduce Motion keeps the list in place. When “the dates” could mean either deadlines or travel, the workspace asks a focused question and keeps the sources for the answer.
 
 The first interactive screen arrives while the remaining sources are being read. The decision model chooses a constrained [OpenUI Lang](https://www.openui.com/docs/openui-lang/overview) view such as `root = Workspace("compare", "budget")`. The [React renderer](apps/web/src/components/origami/workspace.tsx) binds it to verified facts. Sort a shortlist, reveal a study answer or select rows and copy them into Numbers. Long pages are sampled by relevance with original block IDs so evidence in the middle can still surface.
 
@@ -80,7 +82,7 @@ These are previews of the native views with sample data. macOS provides the back
 
 For a private study plan, choose Progress. If the plan reports several measures, choose which one to track. Progress links automatically. To freeze the displayed value, turn off More → Keep linked to app. To replace an older snapshot, pick its size and confirm Replace. Linked widgets follow saves while Origami runs. Snapshots stay fixed. Source inputs never count as scheduled tasks. When the plan has no supported measure, Progress is hidden.
 
-Focus (small) and Checklist (medium) work independently of the four slots. Edit Focus to set the subject and duration, then start or stop it on the desktop. It has no alarm. For an independent checklist, choose ⌃⌥W → More → Copy unfinished tasks for Origami Checklist and use Import list on the widget. Identical imported lists share progress.
+Focus (small) and Checklist (medium) work independently of the four slots. Edit Focus to set the subject and duration, then start or stop it on the desktop. It has no alarm. For an independent checklist, choose ⌃⌥W → More → Copy unfinished tasks for Origami Checklist and use Import list on the widget. Identical imported lists share progress. With larger text, Checklist can show two tasks per page. Use the arrow to reach the remaining tasks.
 
 <p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Native sample previews of a Bengaluru rent comparison, an Indiranagar rent and metro card, a study progress ring and a focus timer"></p>
 

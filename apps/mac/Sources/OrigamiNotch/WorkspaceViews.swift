@@ -82,9 +82,10 @@ struct WorkspaceSidebar: View {
                             .help(source.label)
                     }
                 }.padding(.horizontal, 9)
-                .offset(y: settled || reduceMotion ? 0 : -10)
-                .opacity(settled || reduceMotion ? 1 : 0.6)
             }
+            // Move the viewport with its contents so the top edge never clips a source.
+            .offset(y: settled || reduceMotion ? 0 : -6)
+            .opacity(settled || reduceMotion ? 1 : 0.75)
             .onAppear {
                 guard !settled else { return }
                 withAnimation(reduceMotion ? nil : Motion.contentIn) { settled = true }
