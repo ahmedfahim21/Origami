@@ -94,11 +94,14 @@ export default function WorkspaceBuild() {
               </form> : <p>Reopen the notch and shorten your request to add more detail.</p>}
             </>
           )}
-          {problem && (progress?.preview || progress?.partial) && <LiveWorkspace data={(progress.preview ?? progress.partial)!} />}
-          {problem && <Button onClick={() => run()}>{retry.current.ready ? "Retry with these results" : "Try again"}</Button>}
+          {problem && <Button onClick={() => run()}>{retry.current.pendingSave ? "Retry saving" :
+            progress?.study?.days.length ? "Continue schedule" : retry.current.ready ? "Retry with these results" : "Try again"}</Button>}
+          {problem && (progress?.study?.days.length ?
+            <Building {...progress} title={progress.title || "Study plan"} stage="Paused" /> :
+            (progress?.preview || progress?.partial) && <LiveWorkspace data={(progress.preview ?? progress.partial)!} />)}
           <p className="text-sm text-muted-foreground">Press ⌃⌥Space to choose different sources on your Mac.</p>
         </section>
-      ) : <Building sources={progress?.sources ?? []} lines={progress?.lines} preview={progress?.preview} partial={progress?.partial}
+      ) : <Building study={progress?.study} sources={progress?.sources ?? []} lines={progress?.lines} preview={progress?.preview} partial={progress?.partial}
         title={progress?.title || "From your Mac"} stage={progress?.stage || "Opening your selection"}
         onStop={progress?.stage === "Saving" ? undefined : () => { stop.current?.abort(); setProblem("Build stopped."); }} />}
     </main>

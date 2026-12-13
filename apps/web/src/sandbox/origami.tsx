@@ -3,6 +3,8 @@
 import { tabOfFact, type AppData, type Field, type Idea } from "@origami/core";
 import { createContext, useCallback, useContext, useState } from "react";
 
+import { Check, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
+import { counts, taskKey, type StudyDraft } from "@/lib/client/study";
 import { comparisonScale } from "@origami/core";
 import { artFor } from "@/lib/art";
 import { cn } from "@/lib/utils";
@@ -91,20 +93,23 @@ export function openSource(item: SandboxItem, key?: string) {
 }
 
 /** A calendar row stays aligned across weeks and full-width even with single-digit labels. */
-export function WeekStrip({ start = 1, selected, onSelect, completed = [] }: {
+export function WeekStrip({ start = 1, selected, onSelect, completed = [], end = start + 6, ready = end, disabled = false, navigation, fractions }: {
   start?: number; selected: number; onSelect: (day: number) => void; completed?: number[];
+  end?: number; ready?: number; disabled?: boolean; navigation?: React.ReactNode; fractions?: number[];
 }) {
   const label = "Week " + (Math.floor((start - 1) / 7) + 1);
   return (
     <div role="group" aria-label={label} className="w-full min-w-0 space-y-2">
-      <p className="text-xs text-muted-foreground">{label}</p>
+      <div className="flex items-center justify-between text-sm text-muted-foreground">{label}{navigation}</div>
       <div className="grid grid-cols-7 gap-1 sm:gap-2">
-        {Array.from({ length: 7 }, (_, i) => start + i).map(day => (
-          <button key={day} type="button" aria-pressed={day === selected} disabled={!onSelect}
-            aria-label={"Day " + day + (completed.includes(day) ? ", complete" : "")} onClick={() => onSelect(day)}
-            className="flex min-h-11 w-full flex-col items-center justify-center gap-1 rounded-xl bg-muted text-sm tabular-nums transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+        {Array.from({ length: Math.min(7, end - start + 1) }, (_, i) => start + i).map(day => (
+          <button key={day} type="button" aria-pressed={day === selected} disabled={disabled || !onSelect || day > ready}
+            aria-label={"Day " + day + (day > ready ? ", upcoming" : completed.includes(day) ? ", complete" : "")} onClick={() => onSelect(day)}
+            className="flex min-h-11 w-full flex-col items-center justify-center gap-1 rounded-xl bg-muted text-sm tabular-nums transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-lavender aria-pressed:text-lavender-ink disabled:opacity-40">
             {day}
-            <span aria-hidden className={cn("h-1 w-3 rounded-full bg-current", !completed.includes(day) && "opacity-15")} />
+            <span aria-hidden className="h-1 w-1/2 max-w-7 overflow-hidden rounded-full bg-current/15">
+              <span className="block size-full origin-left bg-current" style={{ transform: "scaleX(" + (completed.includes(day) ? 1 : fractions?.[day - 1] ?? 0) + ")" }} />
+            </span>
           </button>
         ))}
       </div>
@@ -259,4 +264,94 @@ export function useSaved<T>(key: string, initial: T): [T, (next: T | ((prev: T) 
     [key, save],
   );
   return [value, set];
+}
+
+/** One continuous reading surface for the incoming days and the saved tool. */
+type StudyProps = Omit<StudyDraft, "total"> & {
+  total?: number | null; visual?: React.ReactNode; disabled?: boolean;
+};
+
+export function StudyPlan(props: StudyProps) {
+  const { items, idea, open } = useRuntime();
+  return <StudyView {...props} items={items} idea={idea} open={open} />;
+}
+
+export function StudyView({ days, total = days.length, value, onChange, visual, disabled, items, idea, open }:
+  StudyProps & Pick<Runtime, "items" | "idea" | "open">) {
+  const { day, checked, pace } = value;
+  const start = 1 + 7 * Math.floor((day - 1) / 7);
+  const current = days[day - 1];
+  const progress = counts(days, checked);
+  const fractions = days.map((tasks, d) =>
+    tasks.filter(([id], i) => checked.includes(taskKey(d + 1, i, id))).length / tasks.length);
+  const complete = fractions.flatMap((fraction, d) => fraction === 1 ? [d + 1] : []);
+  const minutes = (n: number) => Math.max(1, Math.round(n * pace / 100));
+  const select = (day: number) => onChange({ ...value, day });
+  const nav = "grid size-10 place-items-center rounded-full hover:bg-muted disabled:opacity-30 motion-safe:active:scale-95";
+  return <section aria-label="Study schedule" className="mx-auto w-full max-w-2xl space-y-4">
+    {visual && <header className="flex items-center gap-4">
+      <div className="shrink-0 max-sm:[&>figure]:h-14 max-sm:[&>figure]:w-16">{visual}</div>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-lg tracking-tight wrap-anywhere sm:text-2xl">{idea.title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground tabular-nums" data-plan-completed={progress.current} data-plan-total={progress.total}>
+          {progress.current} of {progress.total} tasks complete
+        </p>
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
+          <div className="h-full origin-left bg-good motion-safe:transition-transform" style={{ transform: "scaleX(" + progress.current / Math.max(progress.total, 1) + ")" }} />
+        </div>
+      </div>
+    </header>}
+    <div className="space-y-4 rounded-3xl border bg-card p-4 sm:p-6">
+      <WeekStrip start={start} selected={day} onSelect={select} completed={complete} fractions={fractions} ready={days.length}
+        end={total ?? 7} disabled={disabled} navigation={<div className="flex gap-1">
+          <button type="button" className={nav} aria-label="Previous week" disabled={disabled || start <= 1} onClick={() => select(start - 7)}><ChevronLeft size={18} /></button>
+          <button type="button" className={nav} aria-label="Next week" disabled={disabled || start + 7 > days.length} onClick={() => select(start + 7)}><ChevronRight size={18} /></button>
+        </div>} />
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+        <h3 className="text-3xl tracking-tight tabular-nums">Day {day}{total && <span className="text-muted-foreground"> of {total}</span>}</h3>
+        {current && <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground tabular-nums">
+          <Clock3 size={15} /> {current.reduce((sum, task) => sum + minutes(task[2]), 0)} min suggested
+        </span>}
+      </div>
+      {current ? <ul key={day} className="divide-y">
+        {current.map(([id, action, time], index) => {
+          const key = taskKey(day, index, id);
+          const done = checked.includes(key);
+          const item = items.find(i => i.id === id);
+          const fact = item && (Object.values(item.facts).find(f => f.confirmed && f.text === item.name) ?? Object.values(item.facts).find(f => f.confirmed));
+          return <li key={key} className="flex gap-2 py-3">
+            <button type="button" role="checkbox" aria-checked={done} aria-label={action} disabled={disabled}
+              onClick={() => onChange({ ...value, checked: done ? checked.filter(k => k !== key) : [...checked, key] })}
+              className="grid size-11 shrink-0 place-items-center rounded-xl motion-safe:active:scale-95">
+              <span className={cn("grid size-6 place-items-center rounded-full border", done ? "border-mint bg-mint text-mint-ink" : "border-muted-foreground")}>{done && <Check size={16} />}</span>
+            </button>
+            <div className="min-w-0 flex-1 space-y-1 pt-2 wrap-anywhere">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                {item && fact ? <button type="button" className="text-left underline decoration-muted-foreground/60 decoration-dotted underline-offset-4"
+                  onClick={() => open({ url: fact.url, value: fact.text, quote: fact.quote })}>{item.name}</button>
+                  : <span className="text-muted-foreground">Source unavailable</span>}
+                <span className="text-xs text-muted-foreground tabular-nums">{minutes(time)} min</span>
+              </div>
+              <p className={cn("text-sm leading-relaxed text-muted-foreground", done && "line-through")}>{action}</p>
+            </div>
+          </li>;
+        })}
+      </ul> : <div className="space-y-3 py-4" aria-label="Preparing the first session">
+        <div className="h-5 w-1/3 rounded-md bg-muted" /><div className="h-4 w-4/5 rounded-md bg-muted" />
+        <p className="text-sm text-muted-foreground">You can start as soon as Day 1 is ready.</p>
+      </div>}
+      {current && <footer className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground tabular-nums">
+          Session length · {pace}%
+          <input type="range" aria-label="Session length for all days" aria-valuetext={pace + "%"} min={50} max={150} step={10} value={pace}
+            disabled={disabled} className="h-6 w-32 max-w-full accent-foreground sm:w-40" onChange={e => onChange({ ...value, pace: +e.target.value })} />
+        </label>
+        <div className="flex gap-1">
+          <button type="button" aria-label="Previous day" className={nav} disabled={disabled || day === 1} onClick={() => select(day - 1)}><ChevronLeft size={18} /></button>
+          {day !== total && <button type="button" className="flex min-h-11 items-center gap-1 rounded-full bg-primary px-4 text-sm text-primary-foreground disabled:opacity-50 motion-safe:active:scale-95"
+            disabled={disabled || day >= days.length} onClick={() => select(day + 1)}>Next day <ChevronRight size={16} /></button>}
+        </div>
+      </footer>}
+    </div>
+  </section>;
 }

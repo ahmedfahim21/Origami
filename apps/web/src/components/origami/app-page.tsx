@@ -167,8 +167,8 @@ export function AppPage({ id }: { id: string }) {
       stopper.current = stop;
       try {
         const me = await json<{ about: string }>("me");
-        const { data, program } = await buildApp(target.idea, target.docs, me.about, setProgress, stop.signal);
-        await patch({ data, program, readAt: new Date().toISOString(), docs: [] });
+        const { data, program, state } = await buildApp(target.idea, target.docs, me.about, setProgress, stop.signal);
+        await patch({ data, program, ...(state && { state: { ...target.state, ...state } }), readAt: new Date().toISOString(), docs: [] });
         setProgress(null);
       } catch (err) {
         if (stop.signal.aborted) setBuildError("Stopped.");
@@ -421,7 +421,8 @@ export function AppPage({ id }: { id: string }) {
         {app && !built && !buildError && (
           <Building
             title={app.title}
-            stage={progress?.phase === "writing" ? "Writing the app" : "Reading the pages"}
+            study={progress?.study}
+            stage={progress?.phase === "saving" ? "Saving" : progress?.phase === "writing" ? "Writing the app" : "Reading the pages"}
             preview={progress?.data ?? undefined}
             lines={progress?.phase === "writing" ? lines : undefined}
             sources={app.docs.map((d) => {
@@ -433,7 +434,7 @@ export function AppPage({ id }: { id: string }) {
                 note: p?.note || d.title,
               };
             })}
-            onStop={() => stopper.current?.abort()}
+            onStop={progress?.phase === "saving" ? undefined : () => stopper.current?.abort()}
           />
         )}
         {app && !built && buildError && (

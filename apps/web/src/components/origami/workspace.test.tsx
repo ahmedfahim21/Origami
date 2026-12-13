@@ -68,8 +68,23 @@ it("shows real writing progress and one clickable title for duplicate study inpu
   const row = data.items[0]!;
   row.name = "Design a queue";
   row.facts.interest.text = row.facts.budget.text = row.name;
-  const html = renderToStaticMarkup(<Building title="Study" stage="Writing the app" sources={[]} preview={data} lines={62} />);
+  const html = renderToStaticMarkup(<Building title="Study" stage="Writing the app" sources={[{ id: "t1", label: "Notes", state: "done" }]} preview={data} lines={62} />);
   expect(html).toContain("62 lines written");
   expect(html).toContain('aria-label="Show source for Design a queue"');
   expect(html.match(/>Design a queue</g)).toHaveLength(1);
+});
+
+it("renders only the available study days, keeps the last week short, and distinguishes study progress from build progress", () => {
+  const data = structuredClone(DEMO_DATA);
+  data.idea.kind = "plan";
+  const study = { total: 10, value: { day: 8, checked: ["8:0:" + data.items[0].id], pace: 80 },
+    days: Array.from({ length: 8 }, () => [[data.items[0].id, "Sketch the design", 30] as [string, string, number]]), onChange: () => {} };
+  const html = renderToStaticMarkup(<Building study={study} title="Study" stage="Planning your days" preview={data} sources={[]} />);
+  expect(html).toContain("8 of 10 days ready");
+  expect(html).toContain('aria-checked="true"');
+  expect(html).toContain("24 min suggested");
+  expect(html).toContain('aria-label="Day 8, complete"');
+  expect(html).toMatch(/disabled="" aria-label="Day 9, upcoming"/);
+  expect(html).not.toContain('aria-label="Day 11');
+  expect(html).not.toContain("lines written");
 });
