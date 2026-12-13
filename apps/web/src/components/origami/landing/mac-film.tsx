@@ -1,7 +1,7 @@
 "use client";
 
 import { SiApple } from "@icons-pack/react-simple-icons";
-import { BatteryFull, Check, CircleCheck, Link2, LoaderCircle, MousePointer2, PanelsTopLeft, Search, Wifi } from "lucide-react";
+import { ArrowUp, BatteryFull, Check, CircleCheck, Link2, LoaderCircle, MousePointer2, PanelsTopLeft, Pin, Search, Sparkles, Wifi, X } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { OrigamiMark } from "@origami/core/kit";
@@ -23,11 +23,28 @@ const topics = [
   ["Hash maps", "Find the first repeated value"],
   ["Graphs", "Trace a breadth-first search"],
 ];
+const sources = [
+  { app: "Notes", title: "Notes selection", result: "3 topics" },
+  { app: "Preview", title: "Interview guide.pdf", result: "3 questions" },
+] as const;
 const dock = ["Finder", "Safari", "Notes", "Preview", "Photos", "Music"] as const;
 
 function AppIcon({ app }: { app: typeof dock[number] }) {
   // Native 128px macOS icon resources identify the apps shown in this walkthrough.
   return <Image unoptimized width={128} height={128} src={"/guide/macos/" + app + ".png"} alt=""/>;
+}
+
+function Notch() {
+  return <div className={s.panel}>
+    <div className={s.panelBar}><OrigamiMark/> Origami <Pin/><X/></div>
+    <div className={s.request}><Sparkles/> What would you like to create? <ArrowUp/></div>
+    <div className={s.suggestion}>Make a study plan <MousePointer2/></div>
+    <div className={s.selected}>
+      {sources.map(({ app, title }) => <div key={app}>
+        <AppIcon app={app}/>{title}<Check/>
+      </div>)}
+    </div>
+  </div>;
 }
 
 function TitleBar({ title }: { title: string }) {
@@ -57,8 +74,7 @@ function Workspace({ checked, days, saved, done }: { checked: number; days: numb
       <div className={s.sidebar}>
         <div><OrigamiMark/> Origami</div>
         <small>Sources</small>
-        <div><AppIcon app="Notes"/> Notes</div>
-        <div><AppIcon app="Preview"/> Preview</div>
+        {sources.map(({ app }) => <div key={app}><AppIcon app={app}/>{app}</div>)}
       </div>
       <div className={s.content}>
         <div className={s.activity}>
@@ -70,10 +86,10 @@ function Workspace({ checked, days, saved, done }: { checked: number; days: numb
           </div>
         </div>
         {days === 0 ? <div className={s.sources}>
-          {["Notes selection", "Interview guide.pdf"].map((name, i) =>
-            <div key={name}>
+          {sources.map(({ title, result }, i) =>
+            <div key={title}>
               {i < checked ? <CircleCheck/> : i === checked ? <LoaderCircle className="motion-safe:animate-spin"/> : <i/>}
-              {name}<small>{i < checked ? (i ? "3 questions" : "3 topics") : i === checked ? "Reading…" : "Waiting"}</small>
+              {title}<small>{i < checked ? result : i === checked ? "Reading…" : "Waiting"}</small>
             </div>)}
         </div> : <div className={s.list}>
           {topics.map(([topic, task], i) => <div key={topic} className={i >= days ? s.pending : undefined}>
@@ -158,10 +174,7 @@ export function MacFilm() {
               </div>
             </div>
             <div className={s.notch}/>
-            <div className={s.panel}>
-              <Image unoptimized width={1120} height={810} src="/guide/make.webp" alt=""/>
-              <MousePointer2/>
-            </div>
+            <Notch/>
             <Workspace checked={checked} days={days} saved={stage >= 4} done={scene.complete >= .5}/>
             <div className={s.editor}>
               <div>Desktop widget <small>Medium</small></div>
