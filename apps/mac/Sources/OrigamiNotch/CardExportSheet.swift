@@ -38,7 +38,11 @@ struct CardExportSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             if let document {
-                CardActions(document: document, destination: card.proposedDate != nil ? .calendar : card.openActions ? .apps : .review)
+                if card.openWidget {
+                    SnapshotEditor(document: document).padding(20)
+                } else {
+                    CardActions(document: document, destination: card.proposedDate != nil ? .calendar : .review)
+                }
             } else if let failure {
                 ContentUnavailableView("Couldn’t open this card", systemImage: "doc.badge.ellipsis", description: Text(failure))
             } else {
@@ -46,7 +50,8 @@ struct CardExportSheet: View {
             }
             Divider()
             HStack {
-                Text("Changes here leave the original card intact.").foregroundStyle(.secondary)
+                Text(card.openWidget ? "Add the published slot in Edit Widgets → Origami." : "Changes here leave the original card intact.")
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Button("Done") {
                     if let close { close() } else { dismiss() }
@@ -65,7 +70,7 @@ struct CardExportSheet: View {
 struct CardActions: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     enum Destination: String {
-        case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps", updates = "Updates", apps = "Mac apps"
+        case review = "Review", widget = "Desktop widget", calendar = "Calendar", maps = "Maps", updates = "Updates", apps = "Mac apps"
     }
     let document: CardDocument
     @State var destination = Destination.review

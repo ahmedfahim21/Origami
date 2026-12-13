@@ -26,7 +26,7 @@ struct WidgetComposer: View {
         let result = Result { try draft.card() }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: "square.grid.2x2").foregroundStyle(.secondary)
+                PaperIcon(.widget, size: 21)
                 TextField("Name your widget", text: $draft.title)
                     .textFieldStyle(.plain).font(.title2)
                 Label("On this Mac", systemImage: "lock").foregroundStyle(.secondary).font(.callout)
@@ -56,9 +56,21 @@ struct WidgetComposer: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Cancel", action: cancel).buttonStyle(.borderless)
-                    Button("Open floating card") { add(draft) }.disabled(draft.loading)
-                    Button("Use in apps…") { review(card) }
-                        .help("Review, share or create a desktop snapshot")
+                    Menu("More") {
+                        Button("Open floating window") { add(draft) }
+                        Button("Review and export…") { review(card) }
+                        if card.kind == .plan, card.initiallyDone.count < card.rows.count {
+                            Button("Copy unfinished tasks for Origami Checklist") {
+                                exportNotice = WidgetExport.copy(card.remaining(card.initiallyDone)) ? WidgetExport.instructions : "Couldn’t copy the list."
+                            }
+                        }
+                    }.fixedSize().disabled(draft.loading)
+                    Button("Desktop widget…") {
+                        var widget = card
+                        widget.openWidget = true
+                        review(widget)
+                    }
+                        .help("Preview a desktop widget and choose its slot")
                         .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command)
                         .disabled(draft.loading)
                 case .failure(let error):
@@ -68,21 +80,9 @@ struct WidgetComposer: View {
                     }
                     Spacer()
                     Button("Cancel", action: cancel).buttonStyle(.borderless)
-                    Button("Open floating card") { add(draft) }.disabled(true)
                 }
             }.font(.callout)
-            if draft.format == .checklist, case .success(let card) = result, card.initiallyDone.count < card.rows.count {
-                Divider()
-                HStack {
-                    Image(systemName: "square.grid.2x2").foregroundStyle(.mint)
-                    Text(exportNotice ?? "Use with Origami Checklist in Edit Widgets.").font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    Button("Copy for Widget") {
-                        exportNotice = WidgetExport.copy(card.remaining(card.initiallyDone)) ? WidgetExport.instructions : "Couldn’t copy the list."
-                    }
-                }
-            }
+            if let exportNotice { Text(exportNotice).font(.callout).foregroundStyle(.secondary) }
         }
         .padding(.horizontal, 18).padding(.bottom, 18)
         .onAppear { editing = !draft.loading }

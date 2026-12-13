@@ -15,7 +15,7 @@ struct DesktopCard: Codable, Equatable {
     let rows: [Row]
     var live: LiveContext? = nil
     var proposedDate: Date? = nil
-    var openActions = false
+    var openWidget = false
     // Imported completion belongs to the local card. A page message cannot set it.
     private(set) var initiallyDone: Set<Int> = []
     private enum CodingKeys: CodingKey { case title, kind, rows, live }
@@ -103,7 +103,7 @@ struct DesktopCard: Codable, Equatable {
             return false
         }
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "Use in apps and widgets"
+        window.title = card.openWidget ? "Desktop widget" : "Review and export"
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.delegate = self
@@ -145,7 +145,7 @@ struct DesktopCard: Codable, Equatable {
     private func report(_ error: Error) {
         log("Origami: could not save or restore widgets: \(error)")
         let alert = NSAlert(error: error)
-        alert.messageText = "Couldn’t save or restore desktop widgets"
+        alert.messageText = "Couldn’t save or restore floating windows"
         alert.runModal()
     }
 
@@ -251,7 +251,7 @@ struct CardView: View {
                     setFloating(floating)
                 } label: { Image(systemName: floating ? "pin.fill" : "pin") }
                     .help(floating ? "Stop floating above other windows" : "Keep on top")
-                    .accessibilityLabel(floating ? "Unpin" : "Pin")
+                    .accessibilityLabel(floating ? "Stop keeping window on top" : "Keep window on top")
                 Menu {
                     if card.kind != .plan && done.count < card.rows.count {
                         Button("Copy for Widget") {
@@ -265,8 +265,8 @@ struct CardView: View {
                 ShareLink(item: card.summary(done)) { Image(systemName: "square.and.arrow.up") }
                     .help("Share a text summary")
                 Button { showingExport = true } label: { Label("Use…", systemImage: "square.and.arrow.down") }
-                    .help("Use in apps and widgets")
-                    .accessibilityLabel("Use in apps and widgets")
+                    .help("Review and export")
+                    .accessibilityLabel("Review and export")
                     .sheet(isPresented: $showingExport) { CardExportSheet(card: card, done: done) }
             }.buttonStyle(.borderless).frame(height: 18)
             HStack {

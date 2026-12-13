@@ -403,6 +403,11 @@ struct WorkspaceInput {
                     }
                 }
                 updateToolbar()
+            case "controlsSaved":
+                guard let id = body["id"] as? String, let appID, UUID(uuidString: id) == appID else {
+                    throw CocoaError(.fileReadNoPermission)
+                }
+                LiveUpdates.shared.controlsSaved(id)
             case "capture": manager.capture()
             case "card":
                 guard let appID, built else { throw CocoaError(.fileReadNoPermission) }
@@ -427,7 +432,7 @@ struct WorkspaceInput {
     private static let tools = [
         ("library", "Open Library", "books.vertical"), ("capture", "New from Mac", "plus"),
         ("file", "Import File", "doc.badge.plus"),
-        ("sources", "Sources", "doc.text.magnifyingglass"), ("widget", "Widgets and Export", "square.grid.2x2"),
+        ("sources", "Sources", "doc.text.magnifyingglass"), ("widget", "Desktop Widget", "widget.small"),
         ("share", "Share", "square.and.arrow.up"), ("pin", "Keep on Top", "pin"), ("browser", "Open in Browser", "safari")
     ]
 
@@ -454,6 +459,7 @@ struct WorkspaceInput {
         item.label = tool.1
         item.toolTip = tool.1
         item.image = NSImage(systemSymbolName: tool.2, accessibilityDescription: tool.1)
+        if id.rawValue == "widget", let image = PaperIcon.menuImages[.widget] { item.image = image }
         item.target = self
         item.action = #selector(performTool(_:))
         if id.rawValue == "file", let image = item.image {
@@ -487,8 +493,8 @@ struct WorkspaceInput {
             items[name]?.isEnabled = built && !busy && (name != "widget" || canWidget)
         }
         let pinned = window?.level == .floating
-        items["pin"]?.image = NSImage(systemSymbolName: pinned ? "pin.fill" : "pin", accessibilityDescription: pinned ? "Unpin" : "Keep on Top")
-        items["pin"]?.toolTip = pinned ? "Unpin" : "Keep on Top"
+        items["pin"]?.image = NSImage(systemSymbolName: pinned ? "pin.fill" : "pin", accessibilityDescription: pinned ? "Stop Keeping Window on Top" : "Keep Window on Top")
+        items["pin"]?.toolTip = pinned ? "Stop Keeping Window on Top" : "Keep Window on Top"
     }
 
     @objc private func importFile() { manager?.notch?.importFromWorkspace() }

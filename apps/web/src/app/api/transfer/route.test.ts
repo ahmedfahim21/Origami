@@ -16,7 +16,7 @@ const build = { kind: "build", goal: "Compare", docs: [], pictures: [], toRead: 
 const widget = { kind: "widget", destination: "review", appId: crypto.randomUUID(), title: "College finder", items: ["i1"] };
 
 describe("private Mac transfers", () => {
-  it.each(["review", "checklist", "floating"].map(destination => ({ ...widget, destination })))("only the owner can redeem a $kind once for its intended purpose", async (data) => {
+  it.each(["widget", "review", "checklist", "floating"].map(destination => ({ ...widget, destination })))("only the owner can redeem a $kind once for its intended purpose", async (data) => {
     const created = await post({ ...data, ignored: "never passed along" });
     expect(created).toEqual({ status: 201, body: { ticket: expect.any(String) } });
     const take = { ...created.body, kind: "take", purpose: data.kind };

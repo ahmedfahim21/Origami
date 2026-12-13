@@ -200,10 +200,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if !notch.model.collecting && notch.model.phase != .working && !notch.model.changing && !notch.model.readingScreen { add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select)) }
         if notch.model.canStartWidget {
-            add(menu, "New Card or Widget  \(Config.widgetLabel)", #selector(newWidget), mark: .widget)
+            add(menu, "New Desktop Widget  \(Config.widgetLabel)", #selector(newWidget), mark: .widget)
         }
         if CardWindows.shared.count > 0 {
-            add(menu, "Show Floating Cards (\(CardWindows.shared.count))", #selector(revealWidgets))
+            add(menu, "Show Floating Windows (\(CardWindows.shared.count))", #selector(revealWidgets))
         }
         if NSPasteboard.general.availableType(from: [.string]) != nil {
             add(menu, "Checklist from Clipboard", #selector(clipboardList))

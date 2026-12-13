@@ -669,6 +669,10 @@ final class NotchModel: ObservableObject {
     func deliver(_ snapshot: DesktopCard, to destination: String?) throws -> Bool {
         switch destination {
         case "checklist": return confirmWidgetCopy(snapshot.remaining(snapshot.initiallyDone))
+        case "widget":
+            var widget = snapshot
+            widget.openWidget = true
+            return reviewCard(widget, true)
         case "review": return reviewCard(snapshot, true)
         case "floating": return showCard(snapshot)
         default: throw CocoaError(.coderReadCorrupt)

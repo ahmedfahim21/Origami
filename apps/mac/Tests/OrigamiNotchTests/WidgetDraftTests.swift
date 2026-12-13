@@ -2,6 +2,23 @@ import Testing
 @testable import OrigamiNotch
 
 @Suite struct WidgetDraftTests {
+    @MainActor @Test func desktopWidgetOpensTheEditorDirectlyWithoutFloatingOrChangingTheCard() throws {
+        let model = NotchModel()
+        let card = try DesktopCard.checklist("One\\nTwo")
+        var seen: [DesktopCard] = []
+        model.reviewCard = { value, account in
+            #expect(account)
+            seen.append(value)
+            return true
+        }
+        model.showCard = { _ in Issue.record("Unexpected floating window"); return false }
+        #expect(try model.deliver(card, to: "widget"))
+        #expect(try model.deliver(card, to: "review"))
+        var expected = card
+        expected.openWidget = true
+        #expect(seen == [expected, card])
+    }
+
     @Test func studyCardsPreserveScriptAndAnswer() throws {
         let draft = WidgetDraft(text: "ನೀರು :: water\nಇದು ಎಷ್ಟು? :: How much is this?", title: " Kannada ")
         #expect(draft.format == .study)

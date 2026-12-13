@@ -123,8 +123,13 @@ struct NotchRoot: View {
                 if expanded && model.appId != nil {
                     if let card = model.card {
                         Menu {
-                            Button("Use in apps and widgets…") { _ = model.reviewCard(card, true) }
-                            Button("Open floating card") { _ = model.showCard(card) }
+                            Button("Desktop widget…") {
+                                var widget = card
+                                widget.openWidget = true
+                                _ = model.reviewCard(widget, true)
+                            }
+                            Button("Review and export…") { _ = model.reviewCard(card, true) }
+                            Button("Open floating window") { _ = model.showCard(card) }
                         } label: {
                             Label("Use", systemImage: "square.and.arrow.down")
                         }
@@ -609,11 +614,8 @@ private struct SourceList: View {
                 Text(model.included.isEmpty ? "Choose sources" : "Sources · \(model.included.count) selected")
                     .foregroundStyle(.secondary)
                 Spacer()
-                if let draft = model.selectedWidget {
-                    Button { model.addWidget(draft) } label: { Label("Float card", systemImage: "square.grid.2x2") }
-                        .help("Add a local " + draft.format.rawValue.lowercased() + " card to your desktop")
-                } else if model.canStartWidget && !model.included.isEmpty {
-                    Button(action: model.beginWidget) { Label { Text("Card") } icon: { PaperIcon(.widget, size: 15) } }
+                if model.canStartWidget && !model.included.isEmpty {
+                    Button(action: model.beginWidget) { Label { Text("Widget") } icon: { PaperIcon(.widget, size: 15) } }
                         .help("Choose what to add to a desktop widget")
                 }
                 if !model.included.isEmpty {
