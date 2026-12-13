@@ -75,14 +75,14 @@ struct ListProvider: AppIntentTimelineProvider {
 }
 
 struct ListView: View {
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    private var typography = WidgetTypography()
     @Environment(\.widgetFamily) private var family
     let entry: ListEntry
     var importable = false
 
     var body: some View {
         let list = entry.list
-        let spacing = WidgetSpacing(scale: scale)
+        let spacing = typography.spacing
         let limit = family == .systemLarge ? 7 : family == .systemSmall ? 2 : spacing.checklistRows
         HStack(spacing: spacing.gap(12)) {
             if family == .systemMedium && !list.items.isEmpty {
@@ -120,7 +120,7 @@ struct ListView: View {
                     }
                 }
                 if list.items.isEmpty {
-                    if family != .systemSmall && scale <= 1.2 { PaperBanner(asset: "work").frame(height: 42) }
+                    if family != .systemSmall && spacing.scale <= 1.2 { PaperBanner(asset: "work").frame(height: 42) }
                     Text(UserDefaults.standard.string(forKey: "importProblem") ?? "Copy a list in Origami, then import it here.")
                         .font(.caption).foregroundStyle(.secondary)
                     Button(intent: ImportOrigamiList()) { Label("Import list", systemImage: "square.and.arrow.down") }
@@ -247,13 +247,13 @@ struct FocusView: View {
 }
 
 struct FocusFace: View {
-    @ScaledMetric(relativeTo: .callout) private var scale: CGFloat = 1
+    private var typography = WidgetTypography()
     let entry: FocusEntry
     let compact: Bool
     let hasBackground: Bool
     var body: some View {
         let running = (entry.end ?? .distantPast) > entry.date
-        let spacing = WidgetSpacing(scale: scale)
+        let spacing = typography.spacing
         VStack(alignment: .leading, spacing: spacing.gap(compact ? 6 : 10)) {
             HStack(spacing: spacing.gap(6)) {
                 Image(systemName: running ? "timer" : "hourglass").widgetAccentable()

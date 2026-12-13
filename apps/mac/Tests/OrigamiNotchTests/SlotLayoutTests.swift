@@ -182,7 +182,10 @@ import OpenUIApple
 
     @Test func largeTextMakesSpaceWithoutChangingTheSlotOrSkippingTasks() {
         let normal = WidgetSpacing(scale: 1)
-        let large = WidgetSpacing(scale: 1.5)
+        let large = WidgetSpacing(scale: 1, category: .accessibility3)
+        #expect(large.scale == 1.5)
+        #expect(WidgetSpacing(scale: 1.6, category: .accessibility3).scale == 1.6)
+        #expect(WidgetSpacing(scale: 1, category: .xxxLarge).checklistRows == 2)
         #expect(normal.gap(6) == 6 && normal.gap(15) == 15)
         #expect(large.gap(6) == 4 && large.gap(15) == 10)
         #expect(normal.artworkWidth == 94 && large.artworkWidth == 63)

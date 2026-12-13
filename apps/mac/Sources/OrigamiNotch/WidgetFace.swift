@@ -33,6 +33,18 @@ enum SlotSize: String, CaseIterable {
 struct WidgetSpacing {
     let scale: CGFloat
 
+    init(scale: CGFloat, category: DynamicTypeSize = .large) {
+        // AppKit may report an accessibility category with an unscaled metric.
+        // Use the larger signal once so we never compound the two adjustments.
+        let minimum: CGFloat = switch category {
+        case .xLarge: 1.1
+        case .xxLarge: 1.2
+        case .xxxLarge: 1.3
+        default: category.isAccessibilitySize ? 1.5 : 0.9
+        }
+        self.scale = max(minimum, scale)
+    }
+
     func gap(_ points: CGFloat) -> CGFloat {
         max(2, (points / min(2, max(0.9, scale))).rounded())
     }
@@ -41,13 +53,21 @@ struct WidgetSpacing {
     var artworkWidth: CGFloat { max(60, min(94, gap(94))) }
 }
 
+struct WidgetTypography: DynamicProperty {
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    @Environment(\.dynamicTypeSize) private var category
+
+    var spacing: WidgetSpacing { WidgetSpacing(scale: scale, category: category) }
+    var caption: Font { category.isAccessibilitySize ? .body : .caption }
+}
+
 /// The editor and extension use the same typography, spacing and family breakpoints.
 struct WidgetFace: View {
     let entry: AnswerEntry
     let linked: Bool
     let size: SlotSize
     var now: Date = .now
-    @ScaledMetric(relativeTo: .caption) private var scale: CGFloat = 1
+    private var typography = WidgetTypography()
 
     // The ring view allows one line on small widgets. Keep the metric legible
     // while retaining the full plan title in the publication and editor.
@@ -59,7 +79,7 @@ struct WidgetFace: View {
     }
 
     var body: some View {
-        let spacing = WidgetSpacing(scale: scale)
+        let spacing = typography.spacing
         let mode = linked ? "Linked" : "Snapshot"
         let symbol = linked ? "link" : "camera"
         VStack(alignment: .leading, spacing: spacing.gap(size.tall ? 15 : 6)) {
@@ -76,7 +96,7 @@ struct WidgetFace: View {
                     Text(mode)
                 }.minimumScaleFactor(0.8)
             }
-            .font(.caption).lineLimit(1).foregroundStyle(.white.opacity(0.9))
+            .font(typography.caption).lineLimit(1).foregroundStyle(.white.opacity(0.9))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Slot \(size.slot), \(mode)")
             AnswerVisualView(entry: displayEntry, visual: entry.visual, family: size.family, now: now)
@@ -89,11 +109,11 @@ struct WidgetFace: View {
 
 /// A vacant position in Edit Widgets. No sample values or inert controls.
 struct VacantSlotFace: View {
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    private var typography = WidgetTypography()
     let size: SlotSize
 
     var body: some View {
-        VStack(spacing: WidgetSpacing(scale: scale).gap(size.tall ? 12 : 6)) {
+        VStack(spacing: typography.spacing.gap(size.tall ? 12 : 6)) {
             Image(systemName: "square.stack.3d.up")
                 .font(.system(size: size.tall ? 38 : 24, weight: .light))
                 .foregroundStyle(.secondary)
