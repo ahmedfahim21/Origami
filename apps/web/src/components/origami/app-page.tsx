@@ -1,6 +1,7 @@
 "use client";
 
 import "./maps";
+import { fieldFromFragment } from "@/lib/client/library";
 import { controlWrites } from "@/lib/client/control-writes";
 import { addColumn, decisionKey, readDecision, removeColumn, requestedColumn, type Decision } from "@/lib/client/decision";
 import { ComparisonColumns, ResultPin } from "./decision";
@@ -132,6 +133,22 @@ export function AppPage({ id }: { id: string }) {
   const [controlRevision, setControlRevision] = useState(0);
   const [undo, setUndo] = useState<{ program: string; id: string } | { added: string; id: string } | null>(null);
   const [showResults, setShowResults] = useState(false);
+  const [fragment, setFragment] = useState("");
+  const focused = app?.data && fieldFromFragment(app.data.idea, fragment);
+  useEffect(() => {
+    function followLink() {
+      setFragment(window.location.hash);
+      setShowResults(window.location.hash.startsWith("#field="));
+    }
+    followLink();
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  }, [id]);
+
+  function clearField() {
+    setFragment("");
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
   const [sharing, setSharing] = useState(false);
@@ -456,12 +473,18 @@ export function AppPage({ id }: { id: string }) {
               {"added" in undo && <span className="text-muted-foreground">Added: {undo.added}</span>}
               <Button variant="ghost" size="sm" disabled={!!busy} onClick={undoEdit}>Undo</Button>
             </div>}
-            <Button variant="outline" size="sm" aria-expanded={showResults} onClick={() => setShowResults(!showResults)}>
+            <Button variant="outline" size="sm" aria-expanded={showResults} onClick={() => { if (fragment.startsWith("#field=")) clearField(); setShowResults(!showResults); }}>
               {showResults ? "Hide source results" : "Review & copy results"}
             </Button>
           </div>
+          {showResults && <div className="mb-6">
+            {fragment.startsWith("#field=") && <div className="mb-2 flex flex-wrap items-center gap-2">
+              <h2 className="mr-auto text-lg tracking-tight wrap-anywhere">{focused?.label ?? "This field is no longer available"}</h2>
+              {focused && <Button variant="ghost" size="sm" onClick={clearField}>Show all fields</Button>}
+            </div>}
+            <LiveWorkspace key={focused?.key} data={app.data!} focusField={focused?.key} />
+          </div>}
           {decision && <ComparisonColumns data={app.data!} decision={decision} update={saveDecision} disabled={!!busy} />}
-          {showResults && <div className="mb-6"><LiveWorkspace data={app.data!} /></div>}
           <SandboxApp controlRevision={controlRevision} code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openWebSource} onError={(m) => { setShowResults(true); toast.error(m); }} />
           </>
         )}

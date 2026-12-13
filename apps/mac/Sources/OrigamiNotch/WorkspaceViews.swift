@@ -18,6 +18,34 @@ struct WorkspaceSource: Identifiable {
     }
 }
 
+/// The same source identity at both ends of the handoff. Only the app icon
+/// and reviewed label travel here, even for screenshots or selected text.
+struct ReviewedSourceLabel: View {
+    let source: WorkspaceSource
+    let compact: Bool
+
+    var body: some View {
+        HStack(spacing: compact ? 5 : 9) {
+            Group {
+                if let icon = source.icon {
+                    Image(nsImage: icon).resizable().scaledToFit()
+                } else {
+                    Image(systemName: source.symbol).foregroundStyle(.tint)
+                }
+            }
+            .frame(width: compact ? 15 : 23, height: compact ? 15 : 23)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: source.label).lineLimit(compact ? 1 : 2).truncationMode(.middle)
+                if !compact && !source.label.hasPrefix(source.app) {
+                    Text(verbatim: source.app).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // A redeemed selection is only the start of work. Preserve the clock when
 // the workspace reports a new title or stage, and stop it on user input.
 enum WorkspaceActivity: Equatable {
@@ -34,36 +62,33 @@ struct WorkspaceSidebar: View {
     let sources: [WorkspaceSource]
     var activity: WorkspaceActivity = .local
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var settled = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 9) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable().frame(width: 34, height: 34).accessibilityHidden(true)
-                Text("Origami").font(.system(size: 20))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Selected sources").font(.title3)
+                Spacer()
+                Text("\(sources.count)").monospacedDigit().foregroundStyle(.secondary)
             }.padding(.horizontal, 16)
-            Text("Sources · \(sources.count)").font(.callout).foregroundStyle(.secondary).padding(.horizontal, 20)
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(spacing: 6) {
                     ForEach(sources) { source in
-                        HStack(spacing: 10) {
-                            Group {
-                                if let icon = source.icon {
-                                    Image(nsImage: icon).resizable().scaledToFit()
-                                } else {
-                                    Image(systemName: source.symbol).font(.system(size: 16)).foregroundStyle(.tint)
-                                }
-                            }.frame(width: 24, height: 24).accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(verbatim: source.label).lineLimit(2).help(source.label)
-                                if !source.label.hasPrefix(source.app) {
-                                    Text(verbatim: source.app).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityElement(children: .combine)
+                        ReviewedSourceLabel(source: source, compact: false)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10).padding(.vertical, 9)
+                            .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+                            .help(source.label)
                     }
-                }.padding(.horizontal, 18)
+                }.padding(.horizontal, 9)
+            }
+            // Move the viewport with its contents so the top edge never clips a source.
+            .offset(y: settled || reduceMotion ? 0 : -6)
+            .opacity(settled || reduceMotion ? 1 : 0.75)
+            .onAppear {
+                guard !settled else { return }
+                withAnimation(reduceMotion ? nil : Motion.contentIn) { settled = true }
             }
             Group {
                 switch activity {
