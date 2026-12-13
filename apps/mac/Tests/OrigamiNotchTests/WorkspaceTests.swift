@@ -4,6 +4,16 @@ import WebKit
 @testable import OrigamiNotch
 
 struct WorkspaceTests {
+    @Test func sourceHandoffStartsWorkAndTitleChangesDoNotRestartTheClock() {
+        let start = Date(timeIntervalSince1970: 100)
+        let later = start.addingTimeInterval(14)
+        let running = WorkspaceActivity.local.updated(busy: true, now: start)
+        #expect(running == .building(start))
+        #expect(running.updated(busy: true, now: later) == running)
+        #expect(running.updated(busy: false, now: later) == .paused)
+        #expect(WorkspaceActivity.paused.updated(busy: true, now: later) == .building(later))
+    }
+
     @MainActor @Test func reviewedSourcesMatchTheWorkspacePayload() throws {
         let model = NotchModel()
         model.account = .signedIn

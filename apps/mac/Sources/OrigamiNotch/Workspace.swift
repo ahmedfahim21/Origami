@@ -193,7 +193,7 @@ struct WorkspaceInput {
         let content = NSViewController()
         content.view = view
         if input.hasSelection, let sources = manager.notch?.model.included, !sources.isEmpty {
-            let panel = NSHostingController(rootView: WorkspaceSidebar(sources: sources.map(WorkspaceSource.init), handedOff: false))
+            let panel = NSHostingController(rootView: WorkspaceSidebar(sources: sources.map(WorkspaceSource.init)))
             panel.sizingOptions = []
             let side = NSSplitViewItem(sidebarWithViewController: panel)
             side.minimumThickness = 192
@@ -276,6 +276,7 @@ struct WorkspaceInput {
     private func problem(_ reason: String) {
         guard !failed else { return }
         failed = true
+        sidebar?.rootView.activity = input.hasSelection ? .local : .paused
         finishOpening()
         web.stopLoading()
         busy = false
@@ -378,22 +379,26 @@ struct WorkspaceInput {
             case "build":
                 guard let owner = body["owner"] as? String else { throw CocoaError(.fileReadNoPermission) }
                 let selection = try input.take(owner: owner, url: url)
-                if let sidebar {
-                    sidebar.rootView = WorkspaceSidebar(sources: sidebar.rootView.sources, handedOff: true)
-                }
+                busy = true
+                sidebar?.rootView.activity = .building(.now)
                 revealWorkspace()
                 return replyHandler(selection, nil)
             case "saved":
                 guard let raw = body["id"] as? String, let id = UUID(uuidString: raw) else { throw CocoaError(.coderReadCorrupt) }
                 target = WorkspaceDestination.saved(id).url
                 notch.model.loadRecent()
+                sidebar?.rootView.activity = .opening
                 busy = false
             case "state":
                 busy = body["busy"] as? Bool == true
                 built = body["built"] as? Bool == true && appID != nil
                 canWidget = body["widget"] as? Bool == true
                 if let title = body["title"] as? String { window?.title = String(title.prefix(100)) }
-                if url.path != "/app/from-mac" {
+                if url.path == "/app/from-mac" {
+                    if let sidebar, !input.hasSelection, target.path == "/app/from-mac" {
+                        sidebar.rootView.activity = sidebar.rootView.activity.updated(busy: busy)
+                    }
+                } else {
                     target = url
                     // The saved workspace brings its own app navigator.
                     if let sidebarItem {

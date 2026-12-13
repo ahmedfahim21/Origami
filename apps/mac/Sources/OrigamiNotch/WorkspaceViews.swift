@@ -18,9 +18,21 @@ struct WorkspaceSource: Identifiable {
     }
 }
 
+// A redeemed selection is only the start of work. Preserve the clock when
+// the workspace reports a new title or stage, and stop it on user input.
+enum WorkspaceActivity: Equatable {
+    case local, building(Date), paused, opening
+
+    func updated(busy: Bool, now: Date = .now) -> Self {
+        guard busy else { return .paused }
+        if case .building = self { return self }
+        return .building(now)
+    }
+}
+
 struct WorkspaceSidebar: View {
     let sources: [WorkspaceSource]
-    let handedOff: Bool
+    var activity: WorkspaceActivity = .local
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -53,8 +65,25 @@ struct WorkspaceSidebar: View {
                     }
                 }.padding(.horizontal, 18)
             }
-            Label(handedOff ? "Opened in workspace" : "On this Mac", systemImage: handedOff ? "checkmark.circle" : "lock")
-                .font(.callout).foregroundStyle(.secondary).padding(.horizontal, 20)
+            Group {
+                switch activity {
+                case .local:
+                    Label("On this Mac", systemImage: "lock")
+                case .building(let start):
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small).accessibilityHidden(true)
+                        Text("Building").fixedSize()
+                        Text(start, style: .timer).monospacedDigit().foregroundStyle(.secondary)
+                    }.accessibilityElement(children: .combine)
+                case .paused:
+                    Label("Waiting for you", systemImage: "pause.circle")
+                case .opening:
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Opening app")
+                    }
+                }
+            }.font(.callout).padding(.horizontal, 20)
         }
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
