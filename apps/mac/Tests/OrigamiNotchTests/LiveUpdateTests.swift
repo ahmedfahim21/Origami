@@ -32,6 +32,24 @@ import Testing
         #expect(doc.reviewedIndices == [0,1])
     }
 
+    @Test func interleavedEditorsRejectStaleReplaceAndClearOnlyOnTheChangedSlot() throws {
+        var slots = LiveUpdates.Slots()
+        let empty = slots
+        slots.changed(1)
+        let firstEditor = slots
+        try slots.check(firstEditor, slot: 1)
+        #expect(throws: CardDocument.DocumentError.self) { try slots.check(empty, slot: 1) }
+        slots.changed(2)
+        try slots.check(firstEditor, slot: 1)
+        let secondEditor = slots
+        slots.changed(1)
+        #expect(throws: CardDocument.DocumentError.self) { try slots.check(firstEditor, slot: 1) }
+        #expect(throws: CardDocument.DocumentError.self) { try slots.check(secondEditor, slot: 1) }
+        try slots.check(secondEditor, slot: 2)
+        try slots.check(empty, slot: 3)
+        try slots.check(empty, slot: 4)
+    }
+
     @Test func atomicSlotChangesAreIsolatedAndReversible() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let one = AnswerEntry(date: .now, title: "Flat", primary: .init(label: "Rent", value: "₹21,000"))

@@ -78,7 +78,7 @@ These are previews of the native views with sample data. macOS provides the back
 2. Choose a layout and size. Each size selects one slot automatically. Medium uses Slot 1, small uses Slot 2, large uses Slot 3 and extra large uses Slot 4. Check the current occupant before choosing Publish or Replace.
 3. The first time you use a size, right-click the desktop → [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) → Origami. Choose the matching size and slot. Unused slots have a dashed outline and say Available. Replacing a publication updates the existing widget after macOS refreshes it.
 
-For a private study plan, choose Progress. If the plan reports several measures, choose which one to track. Leave Follow plan progress on for a linked widget. To replace an older snapshot, pick its size and confirm Replace. Linked widgets follow saves while Origami runs. Snapshots stay fixed. Source inputs never count as scheduled tasks. When the plan has no supported measure, Progress is hidden.
+For a private study plan, choose Progress. If the plan reports several measures, choose which one to track. Progress links automatically. To freeze the displayed value, turn off More → Keep linked to app. To replace an older snapshot, pick its size and confirm Replace. Linked widgets follow saves while Origami runs. Snapshots stay fixed. Source inputs never count as scheduled tasks. When the plan has no supported measure, Progress is hidden.
 
 Focus (small) and Checklist (medium) work independently of the four slots. Edit Focus to set the subject and duration, then start or stop it on the desktop. It has no alarm. For an independent checklist, choose ⌃⌥W → More → Copy unfinished tasks for Origami Checklist and use Import list on the widget. Identical imported lists share progress.
 
@@ -94,7 +94,7 @@ Focus (small) and Checklist (medium) work independently of the four slots. Edit 
 
 Small and medium charts show fewer rows. Check the confirmation before publishing to see the complete set of values being published. The reusable views and validation live in [OpenUIAppleWidgets](https://github.com/ahmedfahim21/OpenUIApple/tree/c09be2bb93b92fc8bd0729405919a7a69cd0bfc4/Sources/OpenUIAppleWidgets). Origami manages access, selection, storage and refresh.
 
-Clear disconnects the slot and reveals any earlier manual import. For a manual copy in Spotlight, choose More → Copy Snapshot, then Import on an unused widget. For any layout, choose More → Save Widget.json to review and export a static snapshot. The file includes the full visual, even when the small preview shows fewer rows. The [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple) displays the primary metric. There is no automatic transfer to a watch.
+More → Clear Slot disconnects the slot and reveals any earlier manual import. For a manual copy in Spotlight, choose More → Copy Snapshot, then Import on an unused widget. For any layout, choose More → Save Widget.json to review and export a static snapshot. The file includes the full visual, even when the small preview shows fewer rows. The [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple) displays the primary metric. There is no automatic transfer to a watch.
 
 <p align="center"><img width="540" src="apps/web/public/guide/compose.webp" alt="Offline editor with Desktop widget as the main action"></p>
 
@@ -195,7 +195,7 @@ Choose More → Review and export in the workspace or ⌃⌥W editor. The notch 
 - Share or drag the PDF, save it to preview with Quick Look, or choose Save CSV for Numbers. File references stay with unchanged rows. Renaming the card preserves them. Editing a row drops its automatic reference and editing the headings drops all automatic references.
 - In Calendar choose a row, start time and duration. Save the event and choose Open event to review the `.ics` file before importing. Origami leaves your calendars untouched.
 - Maps appears when selected rows have unambiguous numeric latitude and longitude columns. Pick a place to open in Maps. Origami never looks up places from private notes.
-- In Widget select a summary or an individual row. Check both sizes before publishing. Only its title, chosen labels and values, and timestamp go into the snapshot.
+- In Desktop widget → Spotlight, select a summary or an individual row. Check your chosen size before publishing. Only its title, chosen labels and values, and timestamp go into the snapshot.
 - In Mac apps, preview the text, create a note, save a text file or confirm which titles to add to your default Reminders list. Completed tasks stay out of the list. Calendar also offers a timed reminder for a future start. macOS may request permission for Notes automation or Reminders.
 
 ## Test it

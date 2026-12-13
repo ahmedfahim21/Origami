@@ -23,7 +23,10 @@ struct SnapshotEditor: View {
     @State private var occupied: [Int: String] = [:]
     @State private var readFailure: String?
     private var occupant: String? { occupied[slot] }
+    @State private var visibleSlots = LiveUpdates.Slots()
+    @State private var reviewedSlots = LiveUpdates.Slots()
     @State private var confirming = false
+    @State private var clearing = false
     @State private var confirmingExport = false
     @State private var metric: String?
     @State private var follow = true
@@ -99,14 +102,10 @@ struct SnapshotEditor: View {
                     Button("Retry") { readSlots() }
                 }
             } else if let errorText { Text(errorText).foregroundStyle(.red) }
-            if availableLink != nil {
-                Toggle(layout == .progress ? "Follow plan progress" : layout == .comparison ? "Follow these options" : "Follow saved row", isOn: $follow).toggleStyle(.switch).controlSize(.small)
-                    .onChange(of: follow) { published = nil; checkID = nil }
-            }
             HStack {
                 Text(published ?? (copied ? "Click Import on a free Origami slot." :
                     (link == nil ? "Snapshot keeps these values until you publish again." :
-                        "Linked values refresh while Origami runs.")))
+                        "Linked · Updates with your app while Origami runs.")))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if checkID != nil {
                     Spacer()
@@ -119,26 +118,26 @@ struct SnapshotEditor: View {
                     Text(occupant ?? "Available").font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.tail)
                 }.frame(maxWidth: 240, alignment: .leading)
-                if occupant != nil {
-                    Button("Clear") {
-                        do {
-                            try updates.publish(nil, slot: slot, link: nil)
-                            checkID = nil
-                            occupied[slot] = nil
-                            errorText = nil
-                            published = "Slot \(slot) disconnected. Any earlier imported snapshot is visible again."
-                        } catch { errorText = error.localizedDescription }
-                    }.help("Remove this slot’s published values")
-                }
                 Spacer()
                 exportMenu
+                    .confirmationDialog("Clear \(size.name)?", isPresented: $clearing, titleVisibility: .visible) {
+                        Button("Clear", role: .destructive) { clear() }
+                    } message: {
+                        Text("Remove \(occupant ?? "this widget") from this slot. Your app stays saved.")
+                    }
                     .confirmationDialog("Save \(entry?.title ?? "") as Widget.json?", isPresented: $confirmingExport, titleVisibility: .visible) {
                         Button("Save…") { saveSnapshot() }
                         Button("Cancel", role: .cancel) {}
                     } message: {
                         Text(disclosure + "\nThe file includes every value listed here, even if the preview shows fewer.")
                     }
-                Button(occupant == nil ? "Publish to Slot \(slot)…" : "Replace Slot \(slot)…") { confirming = true }.buttonStyle(.borderedProminent)
+                Button(occupant != nil ? "Replace Slot \(slot)…" : layout == .progress ? "Publish to Slot \(slot)" : "Publish to Slot \(slot)…") {
+                    reviewedSlots = visibleSlots
+                    // A progress preview already shows the approved counter. Lists and
+                    // charts can include values that don't fit at the selected size.
+                    if occupant == nil && layout == .progress { publish() }
+                    else { confirming = true }
+                }.buttonStyle(.borderedProminent)
                     .confirmationDialog("\(entry?.title ?? "") · \(layout.rawValue) · \(size.name) · \(mode)", isPresented: $confirming, titleVisibility: .visible) {
                         Button(occupant == nil ? "Publish" : "Replace", role: occupant == nil ? nil : .destructive) { publish() }
                         Button("Cancel", role: .cancel) {}
@@ -147,7 +146,15 @@ struct SnapshotEditor: View {
                     }
             }.controlSize(.large).disabled(entry == nil || readFailure != nil)
         }
-        .onAppear { readSlots() }
+        .onAppear { readSlots(chooseSize: true) }
+        .onChange(of: updates.slots) {
+            if !updates.slots.matches(visibleSlots, slot: slot) {
+                checkID = nil
+                published = nil
+            }
+            readSlots()
+        }
+        .onChange(of: follow) { published = nil; checkID = nil }
         .onChange(of: layout, initial: true) { configure() }
         .onChange(of: row) { configure() }
         .onChange(of: metric) { update() }
@@ -161,7 +168,7 @@ struct SnapshotEditor: View {
         .onChange(of: secondary) { update() }
     }
 
-    private func readSlots() {
+    private func readSlots(chooseSize: Bool = false) {
         do {
             let folder = try SnapshotFiles.folder()
             var current: [Int: String] = [:]
@@ -169,19 +176,35 @@ struct SnapshotEditor: View {
                 current[number] = try SnapshotFiles.read(number, in: folder)?.title ?? updates.settings.widgets[number]?.title
             }
             occupied = current
+            visibleSlots = updates.slots
+            readFailure = nil
+            guard chooseSize else { return }
             let preferred: [SlotSize] = [.medium, .small, .large, .wide]
             size = preferred.first { availableLink != nil && updates.settings.widgets[$0.slot] == availableLink }
                 ?? preferred.first { current[$0.slot] == nil } ?? .medium
-            readFailure = nil
         } catch {
             readFailure = "Couldn’t check widget slots. \(error.localizedDescription)"
         }
     }
 
+    private func clear() {
+        do {
+            try updates.slots.check(reviewedSlots, slot: slot)
+            try updates.publish(nil, slot: slot, link: nil)
+            visibleSlots = updates.slots
+            checkID = nil
+            occupied[slot] = nil
+            errorText = nil
+            published = "Slot \(slot) cleared. Any earlier import is visible again."
+        } catch { errorText = error.localizedDescription }
+    }
+
     private func publish() {
         guard let entry else { return }
         do {
+            try updates.slots.check(reviewedSlots, slot: slot)
             try updates.publish(entry, slot: slot, link: link)
+            visibleSlots = updates.slots
             occupied[slot] = entry.title
             errorText = nil
             let id = UUID()
@@ -294,6 +317,17 @@ struct SnapshotEditor: View {
 
     private var exportMenu: some View {
         Menu("More") {
+            if availableLink != nil {
+                Toggle("Keep linked to app", isOn: $follow)
+                Divider()
+            }
+            if occupant != nil {
+                Button("Clear Slot \(slot)…", role: .destructive) {
+                    reviewedSlots = visibleSlots
+                    clearing = true
+                }
+                Divider()
+            }
             Button("Save Widget.json…") {
                 confirmingExport = true
             }.help("Save a static snapshot for OpenUIApple")

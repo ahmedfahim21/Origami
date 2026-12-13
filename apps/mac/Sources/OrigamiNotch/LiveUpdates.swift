@@ -136,6 +136,20 @@ struct WidgetLink: Codable, Equatable {
     }
 
     @Published private(set) var settings = Settings()
+    // Every writer (including automatic refresh) goes through the main actor.
+    // Compare by revision, since two different plans can have the same title.
+    struct Slots: Equatable {
+        private var versions: [Int: UUID] = [:]
+        mutating func changed(_ slot: Int) { versions[slot] = UUID() }
+        func matches(_ other: Slots, slot: Int) -> Bool { versions[slot] == other.versions[slot] }
+
+        func check(_ reviewed: Slots, slot: Int) throws {
+            guard matches(reviewed, slot: slot) else {
+                throw CardDocument.DocumentError(message: "Slot \(slot) changed. Check its new contents before replacing it.")
+            }
+        }
+    }
+    @Published private(set) var slots = Slots()
     @Published private(set) var status: [String: String] = [:]
     @Published private(set) var working = Set<String>()
     @Published private(set) var problem: String?
@@ -163,10 +177,15 @@ struct WidgetLink: Codable, Equatable {
         problem = nil
         do {
             let folder = try SnapshotFiles.folder()
-            if let slots = UserDefaults.standard.array(forKey: "accountSnapshotSlots") as? [Int], !slots.isEmpty {
-                for slot in slots { try SnapshotFiles.publish(nil, slot: slot, in: folder) }
+            if let previous = UserDefaults.standard.array(forKey: "accountSnapshotSlots") as? [Int], !previous.isEmpty,
+               next == nil || next != UserDefaults.standard.string(forKey: "accountSnapshotOwner") {
+                for slot in previous {
+                    try SnapshotFiles.publish(nil, slot: slot, in: folder)
+                    slots.changed(slot)
+                    WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot))
+                }
                 UserDefaults.standard.removeObject(forKey: "accountSnapshotSlots")
-                for slot in slots { WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot)) }
+                UserDefaults.standard.removeObject(forKey: "accountSnapshotOwner")
             }
             guard let next else { return }
             if let data = UserDefaults.standard.data(forKey: "updates." + next) {
@@ -213,10 +232,12 @@ struct WidgetLink: Codable, Equatable {
         if let old = next.widgets[slot] { revisions[old.appId] = nil }
         if let link { revisions[link.appId] = nil }
         next.widgets[slot] = link
-        if link != nil && (owner == nil || problem != nil) { throw URLError(.userAuthenticationRequired) }
+        if problem != nil || (link != nil && owner == nil) { throw URLError(.userAuthenticationRequired) }
         try SnapshotFiles.publish(entry, slot: slot, in: SnapshotFiles.folder(), linked: link != nil)
         if owner != nil { try save(next) }
         UserDefaults.standard.set(Array(next.widgets.keys), forKey: "accountSnapshotSlots")
+        UserDefaults.standard.set(owner, forKey: "accountSnapshotOwner")
+        slots.changed(slot)
         WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot))
     }
 
@@ -241,6 +262,7 @@ struct WidgetLink: Codable, Equatable {
         guard let owner, let run, settings.apps.contains(id), working.insert(id).inserted else { return }
         let generation = session
         let old = settings
+        let requested = slots
         let sources = !controlsOnly && (force || due(id)) ? settings.watches[id, default: []] : []
         if !sources.isEmpty { lastRead[id] = .now }
         Task {
@@ -262,12 +284,16 @@ struct WidgetLink: Codable, Equatable {
                 if !force && sources.isEmpty, let revision = revisions[id] { request["since"] = revision }
                 let reply = try await run(request)
                 guard generation == session, old.watches[id] == settings.watches[id] else { return }
-                if reply.unchanged == true, request["since"] != nil { return }
+                if pending.contains(id) || (reply.unchanged == true && request["since"] != nil) { return }
                 guard let card = reply.card, card.live?.appId == id, let warnings = reply.warnings else {
                     throw CardDocument.DocumentError(message: reply.error ?? "Invalid update response.")
                 }
                 var issues = warnings
                 for (slot, link) in old.widgets.sorted(by: { $0.key < $1.key }) where link.appId == id && link == settings.widgets[slot] {
+                    guard slots.matches(requested, slot: slot) else {
+                        pending.insert(id)
+                        continue
+                    }
                     do {
                         let updated = try link.refreshed(card)
                         let publication = try SnapshotFiles.publication(slot, in: SnapshotFiles.folder())
@@ -280,7 +306,7 @@ struct WidgetLink: Codable, Equatable {
                         issues.append("Slot \(slot): \(error.localizedDescription)")
                     }
                 }
-                if old.widgets == settings.widgets {
+                if !pending.contains(id), old.widgets == settings.widgets {
                     revisions[id] = issues.isEmpty ? reply.revision : nil
                 }
                 if !issues.isEmpty || !sources.isEmpty || settings.watches[id] == nil {
