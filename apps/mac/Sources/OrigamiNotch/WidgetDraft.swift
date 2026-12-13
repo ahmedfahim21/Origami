@@ -60,6 +60,18 @@ struct WidgetDraft: Identifiable, Equatable {
         }
     }
 
+    // Apply the same detection as importing selected text for a first paste.
+    // Never override an explicit format or reinterpret subsequent edits.
+    var editorText: String {
+        get { text }
+        set {
+            if format == .checklist, text.isEmpty, newValue.count > 1 {
+                format = Self(text: newValue).format
+            }
+            text = newValue
+        }
+    }
+
     private static func lines(_ raw: String) -> [String] {
         raw.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " ")) }

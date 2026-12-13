@@ -2,7 +2,20 @@ import OpenUIAppleWidgets
 import SwiftUI
 import WidgetKit
 
+// Belongs to the sheet. Switching destinations recreates SnapshotEditor.
+struct WidgetChoice {
+    var size: SlotSize?
+    var layout: SlotLayout?
+    var follow = true
+
+    func validLayout(in options: [SlotLayout], fallback: SlotLayout) -> SlotLayout {
+        guard let layout, options.contains(layout) else { return fallback }
+        return layout
+    }
+}
+
 struct SnapshotEditor: View {
+    @Binding var choice: WidgetChoice
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let document: CardDocument
     private let layouts: [SlotLayout]
@@ -29,11 +42,10 @@ struct SnapshotEditor: View {
     @State private var clearing = false
     @State private var confirmingExport = false
     @State private var metric: String?
-    @State private var follow = true
     @State private var checkID: UUID?
     @ObservedObject private var updates = LiveUpdates.shared
 
-    private var link: WidgetLink? { follow ? availableLink : nil }
+    private var link: WidgetLink? { choice.follow ? availableLink : nil }
     private var mode: String { link == nil ? "Snapshot" : "Linked" }
     private var availableLink: WidgetLink? {
         if layout == .progress { return document.progressLink(for: metric) }
@@ -43,12 +55,15 @@ struct SnapshotEditor: View {
     }
     @State private var errorText: String?
 
-    init(document: CardDocument) {
+    init(document: CardDocument, choice: Binding<WidgetChoice>) {
+        _choice = choice
+        _size = State(initialValue: choice.wrappedValue.size ?? .medium)
         self.document = document
         layouts = document.slotLayouts
         series = document.widgetSeries
         let needsTaskCounts = document.card.kind == .plan && document.card.live != nil && document.progressLink == nil
-        _layout = State(initialValue: needsTaskCounts && layouts.contains(.list) ? .list : layouts.first ?? .spotlight)
+        let fallback: SlotLayout = needsTaskCounts && layouts.contains(.list) ? .list : layouts.first ?? .spotlight
+        _layout = State(initialValue: choice.wrappedValue.validLayout(in: layouts, fallback: fallback))
         _day = State(initialValue: document.card.proposedDate ?? .now)
         _metric = State(initialValue: document.card.live?.progress?.label)
         _row = State(initialValue: document.suggestedMetricRow ?? (document.isWorkspacePlan ? document.metricRows.first : nil))
@@ -65,6 +80,7 @@ struct SnapshotEditor: View {
                     }
                 }.pickerStyle(.segmented).fixedSize()
                 .onChange(of: size) {
+                    choice.size = size
                     published = nil
                     copied = false
                     checkID = nil
@@ -146,7 +162,7 @@ struct SnapshotEditor: View {
                     }
             }.controlSize(.large).disabled(entry == nil || readFailure != nil)
         }
-        .onAppear { readSlots(chooseSize: true) }
+        .onAppear { readSlots(chooseSize: choice.size == nil) }
         .onChange(of: updates.slots) {
             if !updates.slots.matches(visibleSlots, slot: slot) {
                 checkID = nil
@@ -154,8 +170,8 @@ struct SnapshotEditor: View {
             }
             readSlots()
         }
-        .onChange(of: follow) { published = nil; checkID = nil }
-        .onChange(of: layout, initial: true) { configure() }
+        .onChange(of: choice.follow) { published = nil; checkID = nil }
+        .onChange(of: layout, initial: true) { choice.layout = layout; configure() }
         .onChange(of: row) { configure() }
         .onChange(of: metric) { update() }
         .onChange(of: chart) { update() }
@@ -182,6 +198,7 @@ struct SnapshotEditor: View {
             let preferred: [SlotSize] = [.medium, .small, .large, .wide]
             size = preferred.first { availableLink != nil && updates.settings.widgets[$0.slot] == availableLink }
                 ?? preferred.first { current[$0.slot] == nil } ?? .medium
+            choice.size = size
         } catch {
             readFailure = "Couldn’t check widget slots. \(error.localizedDescription)"
         }
@@ -318,7 +335,7 @@ struct SnapshotEditor: View {
     private var exportMenu: some View {
         Menu("More") {
             if availableLink != nil {
-                Toggle("Keep linked to app", isOn: $follow)
+                Toggle("Keep linked to app", isOn: $choice.follow)
                 Divider()
             }
             if occupant != nil {

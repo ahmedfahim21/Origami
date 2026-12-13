@@ -39,7 +39,7 @@ struct WidgetComposer: View {
             .labelsHidden().pickerStyle(.segmented)
             Text(draft.format.hint).font(.callout).foregroundStyle(.secondary)
             ZStack {
-                TextEditor(text: $draft.text)
+                TextEditor(text: $draft.editorText)
                     .focused($editing)
                     .scrollContentBackground(.hidden)
                     .font(.body).lineSpacing(4)
