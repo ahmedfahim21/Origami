@@ -27,7 +27,6 @@ private struct NativeAnswer: NSViewRepresentable {
 }
 
 struct CardExportSheet: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let preferredSize = NSSize(width: 940, height: 550)
     let card: DesktopCard
     let done: Set<Int>
@@ -64,6 +63,7 @@ struct CardExportSheet: View {
 }
 
 struct CardActions: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     enum Destination: String {
         case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps", updates = "Updates", apps = "Mac apps"
     }
