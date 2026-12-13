@@ -93,7 +93,7 @@ These are previews of the native views with sample data. macOS provides the back
 
 Small and medium charts show fewer rows. Check the confirmation before publishing because other sizes can show more. The reusable views and validation live in [OpenUIAppleWidgets](https://github.com/ahmedfahim21/OpenUIApple/tree/c09be2bb93b92fc8bd0729405919a7a69cd0bfc4/Sources/OpenUIAppleWidgets). Origami manages access, selection, storage and refresh.
 
-Clear disconnects the slot and reveals any earlier manual import. For a manual copy in Spotlight, choose More → Copy Snapshot, then Import on an unused widget. More → Save Widget.json exports the same values for the [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple). There is no automatic transfer to a watch.
+Clear disconnects the slot and reveals any earlier manual import. For a manual copy in Spotlight, choose More → Copy Snapshot, then Import on an unused widget. For any layout, choose More → Save Widget.json to review and export a static snapshot. The file includes the full visual, even when the small preview shows fewer rows. The [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple) displays the primary metric. There is no automatic transfer to a watch.
 
 <p align="center"><img width="540" src="apps/web/public/guide/compose.webp" alt="Offline editor with separate Open floating card and Copy for Widget actions"></p>
 
