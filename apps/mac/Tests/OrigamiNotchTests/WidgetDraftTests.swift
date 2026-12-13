@@ -30,13 +30,13 @@ import Testing
         m.addLocalWidget = { added.append($0); return true }
         m.account = .unreachable("Offline")
         m.beginWidget()
-        #expect(m.widgetDraft != nil && !m.canMake && !m.canPoint)
+        #expect(m.widgetDraft != nil && !m.canMake && !m.canCollect)
         m.addWidget(WidgetDraft(text: "Plan :: "))
         #expect(added.isEmpty && m.widgetDraft != nil)
         m.addWidget(WidgetDraft(text: "[x] Tea\nMilk"))
         let expected = try DesktopCard.checklist("[x] Tea\nMilk")
         #expect(added == [expected])
-        #expect(m.widgetDraft == nil && m.canPoint)
+        #expect(m.widgetDraft == nil && m.canCollect)
     }
 
     @MainActor @Test func readingListUsesTitlesAndKeepsDraftIfSavingFails() throws {

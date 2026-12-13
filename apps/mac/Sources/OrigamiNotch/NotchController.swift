@@ -237,9 +237,8 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             },
             signIn: { [weak self] in self?.startSignIn() },
             reload: { [weak self] in self?.reload() },
-            togglePoint: { [weak self] in self?.togglePoint() },
-            find: { [weak self] in self?.find($0) },
-            refreshPoint: { [weak self] in self?.readWindows() }
+            toggleCollection: { [weak self] in self?.toggleCollection() },
+            refreshCollection: { [weak self] in self?.readWindows() }
         ))
     }
 
@@ -252,7 +251,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     // MARK: Size
 
-    private var showingApp: Bool { model.widgetDraft == nil && !model.pointing && model.phase == .showing && model.account == .signedIn }
+    private var showingApp: Bool { model.widgetDraft == nil && !model.collecting && model.phase == .showing && model.account == .signedIn }
 
     /// The app at full size; everything else as tall as its content.
     private func targetFrame() -> NSRect {
@@ -297,7 +296,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         guard !isOpen else { return }
         log("Origami: opening (\(byKeyboard ? "keyboard" : "animated"))")
         isOpen = true
-        if reading && !model.pointing && model.question == nil && model.phase == .asking && model.account == .signedIn && !model.adding {
+        if reading && !model.collecting && model.question == nil && model.phase == .asking && model.account == .signedIn && !model.adding {
             model.loadRecent()
             readScreen(front: NSWorkspace.shared.frontmostApplication)
         }
@@ -333,7 +332,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
                          duration: style == .fade ? Motion.fadeDuration : Motion.closeDuration, closing: true) { [weak self] in
             guard let self, !self.isOpen else { return }
             self.panel.orderOut(nil)
-            self.model.point = nil
+            self.model.collection = nil
             self.model.widgetDraft = nil
             self.model.cancelWidget = {}
         }
@@ -366,11 +365,11 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         }
     }
 
-    func togglePoint() {
-        guard model.canPoint, !picking else { return }
-        // During a close animation Point is still visible until the mask finishes.
-        if model.pointing && isOpen {
-            model.point = nil
+    func toggleCollection() {
+        guard model.canCollect, !picking else { return }
+        // During a close animation Collect is still visible until the mask finishes.
+        if model.collecting && isOpen {
+            model.collection = nil
             if model.phase == .showing { panel.makeFirstResponder(webView) }
             if model.phase == .asking && model.account == .signedIn && !model.readingScreen && model.sources.isEmpty {
                 model.loadRecent()
@@ -384,9 +383,9 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     func importFromWorkspace(_ file: URL? = nil) {
         if model.phase == .showing && !model.changing { model.startOver() }
-        guard model.account == .signedIn, model.phase == .asking, !model.pointing,
+        guard model.account == .signedIn, model.phase == .asking, !model.collecting,
               !picking, !model.readingScreen, !model.readingFile, model.widgetDraft == nil else {
-            alert("Finish the current request", "Return to Make in the notch, then choose your file.")
+            alert("Finish the current request", "Return to Create in the notch, then choose your file.")
             return
         }
         open(reading: false)
@@ -426,18 +425,11 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
     private var fileRead: Task<Void, Never>?
 
     private func readWindows() {
-        let search = WindowSearch(query: model.point?.query ?? "", filter: model.point?.filter ?? .text, collected: model.point?.collected ?? [])
-        model.point = search
+        let snapshot = WindowCollection()
+        model.collection = snapshot
         reader.read(front: NSWorkspace.shared.frontmostApplication, windowsOnly: true) { [weak self] context in
-            guard let self, self.model.point?.id == search.id else { return }
-            self.model.point?.receive(context)
-        }
-    }
-
-    private func find(_ match: WindowSearch.Match) {
-        close(byKeyboard: true, why: "point")
-        Pointing.point(app: match.window.app, title: match.window.title, needles: [match.hit], flavor: .mint, anchor: match.line) { [weak self] why in
-            self?.alert("Couldn’t point to the text", why)
+            guard let self, self.model.collection?.id == snapshot.id else { return }
+            self.model.collection?.receive(context)
         }
     }
 
@@ -451,7 +443,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
             return
         case .start:
             if !isOpen { open(byKeyboard: true) }
-            guard model.widgetDraft == nil, !model.pointing, model.account == .signedIn, model.phase != .working, !model.adding, !model.changing else { return }
+            guard model.widgetDraft == nil, !model.collecting, model.account == .signedIn, model.phase != .working, !model.adding, !model.changing else { return }
             model.listening()
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -489,7 +481,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
 
     /// The crosshair over every screen; what's boxed is captured, read on this Mac, and used.
     func selectOnScreen() {
-        guard model.widgetDraft == nil, !model.pointing, !picking, !model.changing, model.phase != .working, !model.readingScreen else { return }
+        guard model.widgetDraft == nil, !model.collecting, !picking, !model.changing, model.phase != .working, !model.readingScreen else { return }
         let front = NSWorkspace.shared.frontmostApplication
         let wasOpen = isOpen
         picking = true
@@ -596,7 +588,7 @@ final class NotchController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         let pending = queued
         queued = []
         for (js, args) in pending { callPage(js, args) }
-        guard !model.pointing else { return }
+        guard !model.collecting else { return }
         if model.widgetDraft == nil && model.account == .signedIn && !wasSignedIn && isOpen && model.phase == .asking && model.sources.isEmpty {
             model.loadRecent()
             // Just signed in with the panel open: read the screen for them.

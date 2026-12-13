@@ -83,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         talkKeys = TalkKeys { [weak self] in self?.notch.talk($0) }
         // A shortcut starts with the same two keys as talking: it wins, and the hold isn't talk.
         register(kVK_Space, Config.shortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.toggle(byKeyboard: true) }
-        register(kVK_ANSI_F, Config.pointLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.togglePoint() }
+        register(kVK_ANSI_C, Config.collectLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.toggleCollection() }
         register(kVK_ANSI_W, Config.widgetLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.newWidget() }
         register(kVK_ANSI_X, Config.selectShortcutLabel) { [weak self] in self?.talkKeys.shortcutFired(); self?.notch.selectOnScreen() }
 
@@ -192,11 +192,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 menu.items.last?.representedObject = recent.id
             }
         }
-        add(menu, notch.isOpen ? "Close Origami" : "Open Origami  \(Config.shortcutLabel)", #selector(toggle))
-        if notch.model.canPoint { add(menu, "Point Across Windows  \(Config.pointLabel)", #selector(point)) }
-        if !notch.model.pointing && notch.model.phase != .working && !notch.model.changing && !notch.model.readingScreen { add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select)) }
+        add(menu, notch.isOpen ? "Close Origami" : "Open Origami  \(Config.shortcutLabel)", #selector(toggle), mark: notch.isOpen ? nil : .create)
+        if notch.model.canCollect {
+            let back = notch.isOpen && notch.model.collecting
+            add(menu, (back ? "Return to Create" : "Collect from Windows") + "  \(Config.collectLabel)",
+                #selector(collect), mark: back ? .create : .collect)
+        }
+        if !notch.model.collecting && notch.model.phase != .working && !notch.model.changing && !notch.model.readingScreen { add(menu, "Select on Screen  \(Config.selectShortcutLabel)", #selector(select)) }
         if notch.model.canStartWidget {
-            add(menu, "New Card or Widget  \(Config.widgetLabel)", #selector(newWidget))
+            add(menu, "New Card or Widget  \(Config.widgetLabel)", #selector(newWidget), mark: .widget)
         }
         if CardWindows.shared.count > 0 {
             add(menu, "Show Floating Cards (\(CardWindows.shared.count))", #selector(revealWidgets))
@@ -248,9 +252,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Quit Origami", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    private func add(_ menu: NSMenu, _ title: String, _ action: Selector, key: String = "") {
+    private func add(_ menu: NSMenu, _ title: String, _ action: Selector, key: String = "", mark: PaperIcon.Mark? = nil) {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = self
+        if let mark { item.image = PaperIcon.menuImages[mark] }
         menu.addItem(item)
     }
 
@@ -297,7 +302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggle() { notch.toggle(byKeyboard: false) }
-    @objc private func point() { notch.togglePoint() }
+    @objc private func collect() { notch.toggleCollection() }
     @objc private func select() { notch.selectOnScreen() }
     @objc private func signIn() { notch.startSignIn() }
     @objc private func reload() { notch.reload() }

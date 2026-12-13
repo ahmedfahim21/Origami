@@ -163,9 +163,9 @@ final class NotchModel: ObservableObject {
     private var priorGoal = ""
     private var previousQuestion = ""
     private var restoring = false
-    @Published var point: WindowSearch?
-    var pointing: Bool { point != nil }
-    var canPoint: Bool { !readingFile && widgetDraft == nil && !adding && phase != .working && !changing && talk == .idle }
+    @Published var collection: WindowCollection?
+    var collecting: Bool { collection != nil }
+    var canCollect: Bool { !readingFile && widgetDraft == nil && !adding && phase != .working && !changing && talk == .idle }
 
     /// A tiny selection often leaves out the subject. Ask locally before spending a build.
     var fragment: String? {
@@ -242,7 +242,7 @@ final class NotchModel: ObservableObject {
     var addLocalWidget: (DesktopCard) -> Bool = { CardWindows.shared.show($0) }
 
     var canStartWidget: Bool {
-        !readingFile && widgetDraft == nil && !pointing && !changing && !adding && talk == .idle && phase != .working
+        !readingFile && widgetDraft == nil && !collecting && !changing && !adding && talk == .idle && phase != .working
     }
 
     /// Only selected lines, local OCR and explicit file or reminder lists are safe to add directly.
@@ -381,7 +381,7 @@ final class NotchModel: ObservableObject {
     }
 
     var canMake: Bool {
-        widgetDraft == nil && !pointing && talk == .idle && account == .signedIn && !changing && !readingScreen && !readingFile && !included.isEmpty && included.count <= 12
+        widgetDraft == nil && !collecting && talk == .idle && account == .signedIn && !changing && !readingScreen && !readingFile && !included.isEmpty && included.count <= 12
             && included.filter { if case .shot = $0.kind { return true }; return false }.count <= 4
             && phase != .working && phase != .showing
     }

@@ -15,9 +15,8 @@ struct NotchActions {
     var newApp: () -> Void
     var signIn: () -> Void
     var reload: () -> Void
-    var togglePoint: () -> Void
-    var find: (WindowSearch.Match) -> Void
-    var refreshPoint: () -> Void
+    var toggleCollection: () -> Void
+    var refreshCollection: () -> Void
 }
 
 /// Everything in the panel except the app itself, which the controller shows in a web view
@@ -44,7 +43,7 @@ struct NotchRoot: View {
         .onExitCommand(perform: actions.closeByKey)
     }
 
-    private var expanded: Bool { model.widgetDraft == nil && !model.pointing && model.phase == .showing && model.account == .signedIn }
+    private var expanded: Bool { model.widgetDraft == nil && !model.collecting && model.phase == .showing && model.account == .signedIn }
 
     private var panelWidth: CGFloat {
         expanded ? geometry.open.width : min(geometry.open.width, NotchLayout.compactWidth)
@@ -52,16 +51,16 @@ struct NotchRoot: View {
 
     private var sideWidth: CGFloat { geometry.headerSideWidth(panelWidth: panelWidth) }
 
-    private var showsModes: Bool { model.canPoint && (model.pointing || model.phase == .asking) }
+    private var showsModes: Bool { model.canCollect && (model.collecting || model.phase == .asking) }
 
-    private func mode(_ title: String, _ symbol: String, active: Bool) -> some View {
-        Button(action: actions.togglePoint) {
+    private func mode(_ title: String, _ mark: PaperIcon.Mark, active: Bool) -> some View {
+        Button(action: actions.toggleCollection) {
             HStack(spacing: 5) {
-                if sideWidth >= 170 { Image(systemName: symbol) }
+                if sideWidth >= 150 { PaperIcon(mark, size: 16) }
                 Text(title)
             }
             .font(.system(size: 12)).fixedSize()
-            .frame(width: sideWidth >= 170 ? 70 : 52, height: 26)
+            .frame(width: sideWidth >= 150 ? 78 : 54, height: 26)
             .foregroundStyle(active ? Color.primary : Color.secondary)
             .background(Capsule().fill(.white.opacity(active ? 0.16 : 0.001)))
             .contentShape(Capsule())
@@ -73,14 +72,14 @@ struct NotchRoot: View {
         HStack(spacing: 0) {
             HStack(spacing: 5) {
                 Ori(mood: oriMood, size: 18)
-                if !showsModes || sideWidth >= 157 {
+                if !showsModes || sideWidth >= 177 {
                     Text(expanded ? (model.ideaTitle ?? "Origami") : "Origami")
                         .font(.body).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
                 if showsModes {
-                    mode("Make", "square.and.pencil", active: !model.pointing)
-                        .help("Make an app from your screen")
+                    mode("Create", .create, active: !model.collecting)
+                        .help("Create an app from selected sources")
                 } else if expanded && model.appId != nil && model.canUndo {
                     HeaderButton(symbol: "arrow.uturn.backward", label: "Undo", action: model.undo)
                         .fixedSize().disabled(model.changing)
@@ -93,15 +92,15 @@ struct NotchRoot: View {
 
             HStack(spacing: 2) {
                 if showsModes {
-                    mode("Point", "scope", active: model.pointing)
-                        .help("Find text in visible windows (\(Config.pointLabel))")
+                    mode("Collect", .collect, active: model.collecting)
+                        .help("Collect amounts, dates and links on this Mac (\(Config.collectLabel))")
                 }
                 Spacer(minLength: 0)
                 if model.canStartWidget && !expanded && (model.included.isEmpty || model.account != .signedIn) {
                     HeaderButton(symbol: "square.grid.2x2", label: nil, action: model.beginWidget)
                         .accessibilityLabel("New desktop widget").help("Make a widget on this Mac (\(Config.widgetLabel))")
                 }
-                if model.widgetDraft == nil && model.account == .signedIn && !model.pointing && model.phase == .asking && !model.adding && !model.recent.isEmpty && (sideWidth >= 188 || !model.included.isEmpty) {
+                if model.widgetDraft == nil && model.account == .signedIn && !model.collecting && model.phase == .asking && !model.adding && !model.recent.isEmpty && (sideWidth >= 188 || !model.included.isEmpty) {
                     Menu {
                         if model.recent.contains(where: { !$0.pending }) {
                             Menu("Preview in notch") {
@@ -136,14 +135,14 @@ struct NotchRoot: View {
                         .accessibilityLabel("Add from screen").help("Add from screen")
                         .disabled(model.changing || model.talk != .idle)
                 }
-                if expanded || (isFailed && !model.pointing && model.widgetDraft == nil) {
+                if expanded || (isFailed && !model.collecting && model.widgetDraft == nil) {
                     HeaderButton(symbol: "plus", label: "New", action: actions.newApp).disabled(model.changing || model.talk != .idle)
                 }
                 if expanded && model.appId != nil {
                     HeaderButton(symbol: "arrow.up.right.square", label: nil, action: model.openInOrigami)
                         .accessibilityLabel("Open workspace").help("Open workspace")
                 }
-                if model.account == .signedIn || model.pointing {
+                if model.account == .signedIn || model.collecting {
                     HeaderButton(symbol: model.pinned ? "pin.fill" : "pin", label: nil) { model.pinned.toggle() }
                         .accessibilityLabel(model.pinned ? "Unpin" : "Pin")
                         .help(model.pinned ? "Close when you click away" : "Keep open while you work in other apps")
@@ -160,7 +159,7 @@ struct NotchRoot: View {
     /// Which screen is showing; a change fades the new one in.
     private var contentKey: String {
         if model.widgetDraft != nil { return "widget" }
-        if model.pointing { return "point" }
+        if model.collecting { return "collect" }
         switch model.account {
         case .checking: return "checking"
         case .unreachable: return "unreachable"
@@ -197,8 +196,8 @@ struct NotchRoot: View {
                            review: { _ = model.reviewCard($0, false) },
                            cancel: { model.cancelWidget(); model.widgetDraft = nil })
                 .id(draft.id)
-        } else if let search = model.point {
-            PointView(model: model, search: search, actions: actions)
+        } else if let snapshot = model.collection {
+            CollectView(model: model, snapshot: snapshot, actions: actions).id(snapshot.id)
         } else {
             makeContent
         }
@@ -210,11 +209,11 @@ struct NotchRoot: View {
             Placeholder()
         case .unreachable(let why):
             Message(symbol: "wifi.slash", title: "Can’t connect to Origami", text: why,
-                    button: ("Try Again", actions.reload), secondary: model.canPoint ? ("Use Point Offline", actions.togglePoint) : nil)
+                    button: ("Try Again", actions.reload), secondary: model.canCollect ? ("Collect on Mac", actions.toggleCollection) : nil)
         case .signedOut:
             Message(symbol: "person.crop.circle", title: "Sign in to make apps",
                     text: "Save your apps, reopen them on your Mac and share them with a link.",
-                    button: ("Sign in with Google", actions.signIn), secondary: ("Use Point Offline", actions.togglePoint))
+                    button: ("Sign in with Google", actions.signIn), secondary: ("Collect on Mac", actions.toggleCollection))
         case .signedIn:
             switch model.phase {
             case .asking: AskView(model: model, selectOnScreen: actions.selectOnScreen)
@@ -290,130 +289,98 @@ private struct InputSurface: ViewModifier {
     }
 }
 
-private struct PointView: View {
+private struct CollectView: View {
     @ObservedObject var model: NotchModel
-    let search: WindowSearch
+    let snapshot: WindowCollection
     let actions: NotchActions
-    @State private var copied: String?
-    @FocusState private var focused: Bool
-    private let tint = Color(nsColor: .systemBlue)
+    @State private var copied: WindowCollection.Kind?
+    @State private var copyFailed = false
 
     var body: some View {
-        let matches = search.matches
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 11) {
-                Image(systemName: "magnifyingglass").font(.system(size: 19)).foregroundStyle(.secondary)
-                TextField(search.filter == .text ? "Find text across windows" : "Filter by surrounding text", text: Binding(get: { model.point?.query ?? "" }, set: { model.point?.query = $0 }))
-                    .textFieldStyle(.plain).font(.system(size: 20)).focused($focused)
-                    .onSubmit { if let first = matches.first { actions.find(first) } }
-                if search.loading {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("From your Mac").font(.system(size: 17))
+                Spacer()
+                if snapshot.loading {
                     ProgressView().controlSize(.small)
                 } else {
-                    Button(action: actions.refreshPoint) {
-                        Image(systemName: "arrow.clockwise").frame(width: 24, height: 24)
-                    }.buttonStyle(.borderless).help("Read windows again")
+                    Button(action: actions.refreshCollection) {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }.buttonStyle(.borderless).help("Read visible windows again")
                 }
-            }.modifier(InputSurface())
-            Picker("Look for", selection: Binding(get: { search.filter }, set: { model.point?.filter = $0 })) {
-                ForEach(WindowSearch.Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented).labelsHidden()
-            if let problem = search.problem {
-                Text(problem).fixedSize(horizontal: false, vertical: true)
-            } else if search.loading {
-                Text("Reading visible windows…").foregroundStyle(.secondary)
-            } else if search.windows.isEmpty {
-                Text("No readable windows. Open a document and refresh.")
-            } else if search.filter == .text && search.query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 {
-                if search.reviews.isEmpty || !search.query.isEmpty {
-                    Text("Find a phrase in " + search.windows.map(\.app).joined(separator: ", ") + ". Enter at least two characters.").lineLimit(2)
-                } else {
-                    VStack(spacing: 5) {
-                        ForEach(search.reviews) { review in
-                            Button { _ = model.reviewCard(review.card, false) } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: review.icon).font(.system(size: 17)).frame(width: 26).foregroundStyle(tint)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(review.action).font(.system(size: 14))
-                                        Text(review.apps).foregroundStyle(.secondary).lineLimit(1)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                                }
-                                .padding(.horizontal, 14).frame(height: 51)
-                                .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 12))
-                            }.buttonStyle(PressStyle()).help("Review extracted values and their sources before sharing or saving")
+            }.padding(.horizontal, 5)
+            if snapshot.loading {
+                Text("Checking visible windows for amounts, dates and links…").foregroundStyle(.secondary)
+            } else {
+                if let problem = snapshot.problem {
+                    Text(problem).fixedSize(horizontal: false, vertical: true)
+                } else if snapshot.reviews.isEmpty && snapshot.selection == nil {
+                    Text("Select a list in another app, or open a document with prices, dates or links. Then refresh here.")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(spacing: 0) {
+                    if let selection = snapshot.selection {
+                        row(.widget, "Create a widget from \(selection.app)", selection.text) {
+                            model.widgetDraft = WidgetDraft(text: selection.text)
                         }
                     }
-                }
-            } else if matches.isEmpty {
-                Text("No match. Try a shorter phrase or refresh after switching windows.")
-            }
-            if !matches.isEmpty {
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(matches) { match in result(match, first: match.id == matches.first?.id) }
+                    ForEach(snapshot.reviews) { review in
+                        if snapshot.selection != nil || review.id != snapshot.reviews.first?.id { Divider().padding(.leading, 56) }
+                        HStack(spacing: 2) {
+                            row(mark(review.id), review.action, review.preview + "  ·  " + review.apps) {
+                                _ = model.reviewCard(review.card, false)
+                            }
+                            Button {
+                                NSPasteboard.general.clearContents()
+                                copyFailed = !NSPasteboard.general.setString(review.copyText, forType: .string)
+                                copied = copyFailed ? nil : review.id
+                            } label: {
+                                Image(systemName: copied == review.id ? "checkmark" : "doc.on.doc")
+                                    .frame(width: 32, height: 34).contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressStyle()).padding(.trailing, 9)
+                            .accessibilityLabel("Copy \(review.id.rawValue.lowercased())")
+                            .help("Copy \(review.id.rawValue.lowercased())")
+                        }
                     }
-                }.frame(height: CGFloat(min(matches.count, 4)) * 54)
-            }
-            Divider()
-            HStack {
-                Label(copied ?? "On this Mac only", systemImage: copied == nil ? "lock" : "checkmark")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if search.collected.isEmpty, let review = search.review(matches) {
-                    Button(review.action) { _ = model.reviewCard(review.card, false) }.buttonStyle(.borderedProminent)
-                } else if !search.collected.isEmpty {
-                    Button("Clear") { model.point?.collected.removeAll() }.buttonStyle(.borderless)
-                    Button("Make list (\(search.collected.count))") {
-                        var draft = WidgetDraft(text: search.collected.joined(separator: "\n"), title: "From my Mac")
-                        draft.format = .checklist
-                        model.widgetDraft = draft
-                    }.buttonStyle(.borderedProminent)
-                }
+                }.background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                HStack {
+                    Label(copyFailed ? "Couldn’t copy" : "Processed on this Mac", systemImage: copyFailed ? "exclamationmark.circle" : "lock")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("New checklist") { model.widgetDraft = WidgetDraft() }.buttonStyle(.borderless)
+                }.padding(.horizontal, 5)
             }
         }
-        .font(.system(size: 12)).padding(.horizontal, 14).padding(.bottom, 14)
-        .onAppear { focused = true }
+        .font(.system(size: 12)).padding(.horizontal, 14).padding(.vertical, 10)
         .task(id: copied) {
             guard copied != nil else { return }
             do { try await Task.sleep(for: .seconds(2)); copied = nil }
             catch is CancellationError { return }
-            catch { log("Origami: point status: \(error)") }
+            catch { log("Origami: copy feedback: \(error)") }
         }
     }
 
-    private func result(_ match: WindowSearch.Match, first: Bool) -> some View {
-        let selected = search.collected.contains(match.line)
-        return HStack(spacing: 6) {
-            Button { actions.find(match) } label: {
-                HStack(spacing: 12) {
-                    if let bundle = match.window.bundle {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: bundle.path)).resizable().frame(width: 28, height: 28)
-                    } else {
-                        Image(systemName: "macwindow").frame(width: 28)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(match.window.app + "  ·  " + match.window.title).font(.system(size: 11)).foregroundStyle(.secondary)
-                        (Text(match.before) + Text(match.hit).foregroundColor(tint) + Text(match.after)).font(.system(size: 14))
-                    }.lineLimit(1)
-                    Spacer()
-                    Image(systemName: first ? "return" : "arrow.up.right").foregroundStyle(tint)
-                }.padding(.horizontal, 13).frame(height: 50)
-                    .background(.white.opacity(first ? 0.10 : 0.045), in: RoundedRectangle(cornerRadius: 12))
-            }.buttonStyle(PressStyle()).help("Bring forward and highlight")
-            Button {
-                NSPasteboard.general.clearContents()
-                copied = NSPasteboard.general.setString(match.hit, forType: .string) ? "Copied" : "Couldn’t copy"
-            } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 32) }
-                .buttonStyle(.borderless).help("Copy matching value").accessibilityLabel("Copy \(match.hit)")
-            PointMenu(match: match, model: model, status: $copied)
-            Button { model.point?.toggle(match.line) } label: {
-                Image(systemName: selected ? "checkmark.circle.fill" : "plus.circle")
-                    .foregroundStyle(selected ? tint : Color.secondary).frame(width: 24, height: 32)
-            }.buttonStyle(.borderless).disabled(!selected && search.collected.count >= 96)
-                .help(selected ? "Remove line" : "Collect this line for a checklist")
-                .accessibilityLabel(selected ? "Remove line" : "Collect line")
+    private func mark(_ kind: WindowCollection.Kind) -> PaperIcon.Mark {
+        switch kind {
+        case .amounts: .amounts
+        case .dates: .dates
+        case .links: .links
         }
+    }
+
+    private func row(_ mark: PaperIcon.Mark, _ title: String, _ detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                PaperIcon(mark, size: 30)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 14)).lineLimit(1)
+                    Text(detail).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }.padding(.horizontal, 14).frame(height: 58).contentShape(Rectangle())
+        }.buttonStyle(PressStyle())
     }
 }
 
@@ -431,14 +398,14 @@ private struct AskView: View {
                 .frame(width: 186, height: 26).accessibilityHidden(true)
         } else if !model.included.isEmpty {
             HStack(spacing: 8) {
-                Text("Sending · \(model.included.count)").foregroundStyle(.secondary)
+                Text("Selected · \(model.included.count)").foregroundStyle(.secondary)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(model.included) { source in
                             Button { model.toggle(source.id) } label: {
                                 HStack(spacing: 5) {
                                     Image(systemName: source.symbol).foregroundStyle(tint)
-                                    Text(source.sendLabel).lineLimit(1).frame(maxWidth: 198)
+                                    Text(source.sendLabel).lineLimit(1).frame(maxWidth: model.included.count > 1 ? 146 : 280)
                                     Image(systemName: "xmark").font(.system(size: 10)).foregroundStyle(.secondary)
                                 }
                                 .padding(.horizontal, 9).frame(height: 26)
@@ -482,7 +449,7 @@ private struct AskView: View {
                     } else {
                         Image(systemName: "sparkles").font(.system(size: 19)).foregroundStyle(.secondary)
                     }
-                    TextField(model.question == nil ? "What would you like to make?" : "Your answer", text: $model.goal)
+                    TextField(model.question == nil ? "What would you like to create?" : "Your answer", text: $model.goal)
                         .textFieldStyle(.plain).font(.system(size: 20)).focused($focused).onSubmit(model.make)
                     Button(action: model.make) {
                         Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
@@ -646,7 +613,7 @@ private struct SourceList: View {
                     Button { model.addWidget(draft) } label: { Label("Float card", systemImage: "square.grid.2x2") }
                         .help("Add a local " + draft.format.rawValue.lowercased() + " card to your desktop")
                 } else if model.canStartWidget && !model.included.isEmpty {
-                    Button(action: model.beginWidget) { Label("Card", systemImage: "square.grid.2x2") }
+                    Button(action: model.beginWidget) { Label { Text("Card") } icon: { PaperIcon(.widget, size: 15) } }
                         .help("Choose what to add to a desktop widget")
                 }
                 if !model.included.isEmpty {

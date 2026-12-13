@@ -81,7 +81,7 @@ final class ScreenReader: Sendable {
             AXUIElementSetMessagingTimeout(element, 0.8)
             // Chromium browsers only expose page text to assistive apps that ask for it.
             if browser == .chromium { AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue) }
-            if !windowsOnly, isFront, let text = selectedText(in: element, bundle: app.bundleIdentifier) { ctx.selection = Selection(app: name, bundle: app.bundleURL, text: text) }
+            if isFront, let text = selectedText(in: element, bundle: app.bundleIdentifier) { ctx.selection = Selection(app: name, bundle: app.bundleURL, text: text) }
             guard let window = mainWindow(of: element, front: isFront) else { continue }
             let title = string(window, kAXTitleAttribute) ?? name
             let lines = text(of: window, bundle: app.bundleIdentifier)

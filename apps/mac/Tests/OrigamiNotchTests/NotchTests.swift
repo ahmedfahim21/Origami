@@ -355,46 +355,42 @@ import Testing
         #expect(m.included.map(\.id) == ids)
     }
 
-    @Test func pointIsLocalEvenWhenSignedOutAndIgnoresBackgroundTabs() {
+    @Test func collectIsLocalEvenWhenSignedOutAndIgnoresBackgroundTabs() {
         let model = NotchModel()
-        model.callPage = { _, _ in Issue.record("Point must not call the web page") }
+        model.callPage = { _, _ in Issue.record("Collect must stay local") }
         model.account = .signedOut
-        model.point = WindowSearch(query: "zen")
-        model.point?.receive(context())
-        #expect(model.point?.matches.map(\.window.app) == ["Preview", "Notes"])
-        #expect(model.point?.matches.map(\.hit) == ["Zen", "Zen"])
-        model.point?.query = "Forge"
-        #expect(model.point?.matches.isEmpty == true)
-        model.point = nil
+        model.collection = WindowCollection()
+        #expect(model.collection?.loading == true)
+        model.collection?.receive(context(selection: true))
+        #expect(model.collection?.loading == false)
+        #expect(model.collection?.selection?.text == "Battery 18 h")
+        #expect(model.collection?.reviews.isEmpty == true)
+        model.collection = nil
         #expect(model.phase == .asking && model.sources.isEmpty)
     }
 
-    @Test func pointKeepsWordsAroundTheMatchAndMarksLongExcerpts() throws {
-        var search = WindowSearch(query: "graphs")
+    @Test func dateExcerptsPreserveNearbyWordsAndBoundLongLines() throws {
+        var snapshot = WindowCollection()
         let prefix = "Shortest paths in weighted "
         let suffix = " " + String(repeating: "a", count: 52) + " example"
-        let text = prefix + "Graphs" + suffix
-        search.windows = [
+        let text = prefix + "12 Dec" + suffix
+        snapshot.receive(.init(windows: [
             .init(app: "Notes", bundle: nil, title: "Study", lines: [text], front: true),
             .init(app: "Preview", bundle: nil, title: "Book", lines: ["Chapter 2 " + text + " today"], front: false),
-            .init(app: "Safari", bundle: nil, title: "URL", lines: [String(repeating: "x", count: 200) + "graphs" + String(repeating: "y", count: 200)], front: false),
-        ]
-        let matches = search.matches
-        try #require(matches.count == 3)
-        #expect(matches[0].before == prefix && matches[0].hit == "Graphs" && matches[0].after == suffix)
-        #expect(matches[1].before == "…" + prefix && matches[1].after == suffix + "…")
-        #expect(matches[2].before == "…" + String(repeating: "x", count: 36))
-        #expect(matches[2].after == String(repeating: "y", count: 65) + "…")
+            .init(app: "Mail", bundle: nil, title: "Exam", lines: [String(repeating: "x", count: 200) + " 12 Dec " + String(repeating: "y", count: 200)], front: false)
+        ]))
+        let dates = try #require(snapshot.reviews.first?.card.rows.map(\.name))
+        #expect(dates == [text, "…" + text + "…", "…" + String(repeating: "x", count: 35) + " 12 Dec " + String(repeating: "y", count: 64) + "…"])
     }
 
     @Test func compactNotchFitsWithSeveralSources() throws {
         let model = NotchModel()
         model.account = .signedIn
         model.screenRead(context(selection: true))
-        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, togglePoint: {}, find: { _ in }, refreshPoint: {})
-        for search in [nil, WindowSearch(query: "Zen")] {
-            model.point = search
-            model.point?.receive(context())
+        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, toggleCollection: {}, refreshCollection: {})
+        for snapshot in [nil, WindowCollection()] {
+            model.collection = snapshot
+            model.collection?.receive(context())
             let geometry = NotchGeometry(notch: NSRect(x: 0, y: 0, width: 185, height: 32), open: NSRect(origin: .zero, size: NotchGeometry.openSize), hasCameraCutout: true)
             let root = NotchRoot(model: model, geometry: geometry, actions: actions)
             let size = NSHostingView(rootView: root).fittingSize
@@ -406,7 +402,7 @@ import Testing
     @Test func offlinePanelUsesOneHeaderRowWithOrWithoutACamera() {
         let model = NotchModel()
         model.account = .unreachable(Config.connectionHint(for: Config.origin))
-        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, togglePoint: {}, find: { _ in }, refreshPoint: {})
+        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, toggleCollection: {}, refreshCollection: {})
         let sizes = [0, 185, 230].map { width in
             let geometry = NotchGeometry(
                 notch: NSRect(x: 0, y: 0, width: CGFloat(width), height: width == 0 ? 25 : 32),
@@ -432,6 +428,16 @@ import Testing
         #expect(!Ori.sheet.contains(CGPoint(x: 90, y: 10)))
     }
 
+    @Test func paperMenuIconsAreDistinctAtMenuSize() throws {
+        let icons = PaperIcon.menuImages
+        #expect(Set(icons.keys) == [.create, .collect, .widget])
+        let pixels = try icons.values.map { icon in
+            #expect(icon.size == NSSize(width: 16, height: 16))
+            return try #require(icon.tiffRepresentation)
+        }
+        #expect(Set(pixels).count == 3)
+    }
+
     @Test func menuMarkIsAn18PointTemplate() {
         for status in [nil, "hourglass", "questionmark", "checkmark", "exclamationmark"] {
             let image = Ori.menuIcon(status: status)
@@ -445,7 +451,7 @@ import Testing
     @Test func loadingReservesTheSourceListHeight() {
         let model = NotchModel()
         model.account = .signedIn
-        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, togglePoint: {}, find: { _ in }, refreshPoint: {})
+        let actions = NotchActions(close: {}, closeByKey: {}, selectOnScreen: {}, addFromScreen: {}, newApp: {}, signIn: {}, reload: {}, toggleCollection: {}, refreshCollection: {})
         let geometry = NotchGeometry(notch: NSRect(x: 0, y: 0, width: 185, height: 32), open: NSRect(origin: .zero, size: NotchGeometry.openSize), hasCameraCutout: true)
         func size() -> NSSize {
             NSHostingView(rootView: NotchRoot(model: model, geometry: geometry, actions: actions)).fittingSize

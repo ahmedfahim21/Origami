@@ -2,10 +2,11 @@ import Foundation
 import Testing
 @testable import OrigamiNotch
 
-@Suite struct PointTests {
-    @MainActor @Test func closingPointListCannotReviveOrReplaceADraft() {
+@Suite struct CollectionTests {
+    @MainActor @Test func closingCollectionCannotReviveOrReplaceADraft() {
         let model = NotchModel()
-        model.point = WindowSearch(collected: ["Buy tickets"])
+        model.collection = WindowCollection()
+        model.collection?.receive(.init(selection: .init(app: "Notes", bundle: nil, text: "Buy tickets")))
         let draft = WidgetDraft(text: "Buy tickets", title: "Weekend")
         model.widgetDraft = draft
         let editor = model.editorBinding(for: draft)
@@ -15,18 +16,18 @@ import Testing
         model.widgetDraft = nil
         #expect(editor.text.wrappedValue == "Buy tickets")
         editor.text.wrappedValue = "Late edit"
-        #expect(model.widgetDraft == nil && model.point?.collected == ["Buy tickets"])
+        #expect(model.widgetDraft == nil && model.collection?.selection?.text == "Buy tickets")
         let next = WidgetDraft(text: "Pack", title: "Trip")
         model.widgetDraft = next
         editor.title.wrappedValue = "Old focus"
         #expect(model.widgetDraft == next)
     }
 
-    @MainActor @Test func pointOffersLocalReviewsAcrossAppsWithoutATypedQuery() throws {
+    @MainActor @Test func collectOffersLocalReviewsAcrossApps() throws {
         let model = NotchModel()
-        model.callPage = { _,_ in Issue.record("Point must stay local") }
-        model.point = WindowSearch()
-        model.point?.receive(.init(windows: [
+        model.callPage = { _,_ in Issue.record("Collect must stay local") }
+        model.collection = WindowCollection()
+        model.collection?.receive(.init(windows: [
             .init(app: "Mail", bundle: nil, title: "Booking", lines: [
                 "Train ₹1,250", "Board on 22 Dec 2026 at 14:00", "https://example.org/train", "Unrelated sentence"
             ], front: true),
@@ -34,11 +35,10 @@ import Testing
                 "Flight INR 4,800", "https://example.org/train", "https://username@example.org/secret"
             ], front: false)
         ]))
-        let point = try #require(model.point)
-        #expect(point.query.isEmpty && point.matches.isEmpty && point.collected.isEmpty)
-        #expect(point.reviews.map(\.id) == [.amounts, .dates, .links])
-        #expect(point.reviews.map(\.action) == ["Compare 2 amounts", "Review a reminder", "Review a link"])
-        let amounts = point.reviews[0]
+        let snapshot = try #require(model.collection)
+        #expect(snapshot.reviews.map(\.id) == [.amounts, .dates, .links])
+        #expect(snapshot.reviews.map(\.action) == ["Compare 2 amounts", "Review a reminder", "Review a link"])
+        let amounts = snapshot.reviews[0]
         #expect(amounts.apps == "Mail, Preview")
         #expect(amounts.card.kind == .decide && amounts.card.live == nil)
         #expect(amounts.card.rows == [
@@ -47,48 +47,42 @@ import Testing
         ])
         let doc = try CardDocument(amounts.card, done: [])
         #expect(doc.widgetSeries.first?.points.map(\.value) == [1250, 4800])
-        #expect(point.reviews[1].card.kind == .plan && point.reviews[1].card.rows.map(\.name) == ["Board on 22 Dec 2026 at 14:00"])
-        #expect(point.reviews[2].card.rows == [.init(name: "example.org", details: [
+        #expect(snapshot.reviews[1].card.kind == .plan && snapshot.reviews[1].card.rows.map(\.name) == ["Board on 22 Dec 2026 at 14:00"])
+        #expect(snapshot.reviews[2].card.rows == [.init(name: "example.org", details: [
             .init(label: "Link", value: "https://example.org/train"), .init(label: "Source", value: "Mail · Booking")
         ])])
-        model.point?.receive(.init(windows: [.init(app: "Notes", bundle: nil, title: "Prices", lines: ["US $6", "India ₹599"], front: true)]))
-        #expect(model.point?.reviews.map(\.action) == ["Review 2 amounts"])
-        model.point?.receive(.init())
-        #expect(model.point?.reviews.isEmpty == true && model.sources.isEmpty)
+        model.collection?.receive(.init(windows: [.init(app: "Notes", bundle: nil, title: "Prices", lines: ["US $6", "India ₹599"], front: true)]))
+        #expect(model.collection?.reviews.map(\.action) == ["Review 2 amounts"])
+        model.collection?.receive(.init())
+        #expect(model.collection?.reviews.isEmpty == true && model.sources.isEmpty)
     }
 
-    @Test func localFiltersAndCollection() {
-        var search = WindowSearch(loading: false, windows: [
+    @Test func copyUsesOnlyReviewedValuesAndDropsDuplicateLines() {
+        var snapshot = WindowCollection()
+        snapshot.receive(.init(windows: [
             .init(app: "Mail", bundle: nil, title: "Tickets", lines: [
                 "Train ₹1,200.50, seat INR 450", "Train ₹1,200.50, seat INR 450",
                 "Hotel Rs. 2,000 on 12 Dec 2026 at 15:30", "See https://example.in/trip."
             ], front: true)
+        ]))
+        #expect(snapshot.reviews.map(\.copyText) == [
+            "Train\t₹1,200.50\nseat\tINR 450\nHotel\tRs. 2,000",
+            "Hotel Rs. 2,000 on 12 Dec 2026 at 15:30", "https://example.in/trip"
         ])
-        search.filter = .amounts
-        #expect(search.matches.map(\.hit) == ["₹1,200.50", "INR 450", "Rs. 2,000"])
-        search.toggle(search.matches[0].line)
-        search.query = "hotel"
-        #expect(search.matches.map(\.hit) == ["Rs. 2,000"])
-        search.filter = .dates
-        #expect(search.matches.map(\.hit) == ["12 Dec 2026", "15:30"])
-        search.toggle(search.matches[0].line)
-        #expect(search.collected == ["Train ₹1,200.50, seat INR 450", "Hotel Rs. 2,000 on 12 Dec 2026 at 15:30"])
-        search.toggle(search.matches[1].line)
-        #expect(search.collected == ["Train ₹1,200.50, seat INR 450"])
-        search.query = ""
-        search.filter = .links
-        #expect(search.matches.map(\.hit) == ["https://example.in/trip"])
+        #expect(snapshot.reviews.map(\.preview) == ["₹1,200.50 · INR 450 · Rs. 2,000", "12 Dec 2026", "example.in"])
     }
 
     @Test func matchesTheRightLineAndBoundsResultsPerWindow() throws {
         let note = "First ₹500\nSecond ₹500"
         let range = try #require(TextMatch.anchored(in: note, needles: ["₹500"], anchor: "Second ₹500"))
         #expect(String(note[..<range.lowerBound]) == "First ₹500\nSecond ")
-        let search = WindowSearch(query: "task", windows: ["Notes","Mail"].map {
-            .init(app: $0, bundle: nil, title: "Plan", lines: (0..<20).map { "Task \($0)" }, front: false)
-        })
-        #expect(search.matches.map(\.id) == Array(0..<12))
-        #expect(search.matches[6].window.app == "Mail")
+        var snapshot = WindowCollection()
+        snapshot.receive(.init(windows: ["Notes","Mail"].map {
+            .init(app: $0, bundle: nil, title: "Plan", lines: (0..<20).map { "Task ₹\($0)" }, front: false)
+        }))
+        let rows = try #require(snapshot.reviews.first?.card.rows)
+        #expect(rows.count == 12)
+        #expect(rows.last?.details.last?.value == "Mail · Plan")
     }
 
     @MainActor @Test func explicitSelectionWinsOverAnUnrelatedTitle() {
@@ -105,16 +99,7 @@ import Testing
 }
 
 @MainActor struct ActionTests {
-    @Test func multiplePricesStayDistinctAndTextIsEscaped() throws {
-        let note = "Train ₹1,200.50, seat INR 450"
-        var search = WindowSearch(loading: false, windows: [
-            .init(app: "Mail", bundle: nil, title: "Trips", lines: [note, "Visit https://example.org/rail"], front: true)
-        ])
-        search.filter = .amounts
-        #expect(search.matches.map { PointAction($0).amount } == ["₹1,200.50","INR 450"])
-        search.filter = .links
-        let link = try #require(search.matches.first)
-        #expect(PointAction(link).link?.absoluteString == "https://example.org/rail")
+    @Test func textIsEscaped() throws {
         #expect(MacActions.noteBody("<A&B>\nnext") == "&lt;A&amp;B&gt;<br>next")
         let card = try DesktopCard.checklist("[x] Pack\nBook train", title: "Trip")
         let doc = try CardDocument(card, done: card.initiallyDone)
