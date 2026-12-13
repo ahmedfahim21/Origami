@@ -24,7 +24,7 @@ export function DesktopWidget({ app, disabled }: { app: ApiApp; disabled: boolea
   const data = app.data;
   if (!mac || !data?.items.length) return null;
   return <>
-    <Button variant="outline" size="sm" disabled={disabled} aria-label="Prepare a Mac widget or floating card" data-workspace-action="widget" onClick={() => setOpen(true)}>
+    <Button variant="outline" size="sm" disabled={disabled} aria-label="Prepare a Mac widget or floating card" onClick={() => setOpen(true)}>
       <PanelsTopLeft /> <span className="hidden sm:inline">Widget</span>
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>

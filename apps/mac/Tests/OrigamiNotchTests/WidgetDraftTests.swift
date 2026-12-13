@@ -17,6 +17,11 @@ import Testing
         var expected = card
         expected.openWidget = true
         #expect(seen == [expected, card])
+        #expect(seen.map { CardActions.initialDestination(for: $0) } == [.widget, .review])
+        expected.proposedDate = .now
+        #expect(CardActions.initialDestination(for: expected) == .widget)
+        expected.openWidget = false
+        #expect(CardActions.initialDestination(for: expected) == .calendar)
     }
 
     @Test func studyCardsPreserveScriptAndAnswer() throws {
