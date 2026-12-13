@@ -123,7 +123,7 @@ struct WindowCollection {
     private static let expressions: [Kind: NSRegularExpression] = [
         .amounts: try! NSRegularExpression(pattern: #"(?i)(?:₹|\bRs\.?|\bINR|\$|£|€)\s*\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:lakhs?|crores?|k)\b)?"#),
         .links: try! NSRegularExpression(pattern: #"(?i)\bhttps?://[^\s<>"]*[^\s<>".,;!?)\]]"#),
-        .dates: try! NSRegularExpression(pattern: #"(?i)\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:,?\s+\d{4})?|\d{1,2}:\d{2}(?:\s?[ap]m)?)\b"#)
+        .dates: try! NSRegularExpression(pattern: #"(?i)\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:,?\s+\d{4})?|(?:[01]?\d|2[0-3]):[0-5]\d(?:\s?[ap]m)?)\b"#)
     ]
 
     private static func matches(_ kind: Kind, windows: [ScreenReader.Window]) -> [Match] {
@@ -137,6 +137,11 @@ struct WindowCollection {
                     .compactMap { Range($0.range, in: line) }
                 var values = Set<String>()
                 for range in ranges where values.insert(String(line[range])).inserted {
+                    // Chat timelines expose each clock label as a separate AX line.
+                    // Filter before the per-window limit so real events still fit.
+                    if kind == .dates, line[range].contains(":"),
+                       !line[..<range.lowerBound].contains(where: { $0.isLetter }),
+                       !line[range.upperBound...].contains(where: { $0.isLetter }) { continue }
                     results.append(Match(window: window, line: line,
                         before: Self.context(before: line[..<range.lowerBound]), hit: String(line[range]),
                         after: Self.context(after: line[range.upperBound...])))
