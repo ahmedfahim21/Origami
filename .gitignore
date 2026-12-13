@@ -17,3 +17,5 @@ spike-output/
 apps/web/.dev-apps/
 apps/web/public/sandbox/
 apps/web/src/sandbox/.generated.css
+# Image generator originals. Optimised WebP assets live in apps/web/public/art.
+/generated_images/

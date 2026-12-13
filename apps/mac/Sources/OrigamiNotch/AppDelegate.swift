@@ -236,6 +236,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.submenu = choices
             menu.addItem(item)
         }
+        add(menu, "Origami Guide…", #selector(openGuide))
+        add(menu, "Privacy Policy…", #selector(openPrivacy))
         add(menu, "Check Permissions…", #selector(checkPermissions))
         if !AXIsProcessTrusted() || !CGPreflightScreenCaptureAccess() {
             add(menu, "Show Origami in Finder", #selector(revealApp))
@@ -251,6 +253,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.target = self
         menu.addItem(item)
     }
+
+    @objc private func openGuide() { NSWorkspace.shared.open(Config.origin.appending(path: "docs")) }
+    @objc private func openPrivacy() { NSWorkspace.shared.open(Config.origin.appending(path: "privacy")) }
 
     @objc private func checkNow(_ item: NSMenuItem) {
         if let id = item.representedObject as? String { LiveUpdates.shared.refresh(id, force: true) }

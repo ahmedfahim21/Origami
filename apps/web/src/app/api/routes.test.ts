@@ -140,10 +140,11 @@ describe.each(routes)("POST /api/%s", (path, handler, good, kind) => {
     expect(console.error).toHaveBeenCalled();
   });
   it.each([["same-origin", 200], ["cross-site", 403], ["none", 403]])("with no Origin, goes by the browser's Sec-Fetch-Site (%s)", async (site, want) => {
-    sarvam.mockResolvedValue(new Response("{}", { status: 500 }));
+    sarvam.mockResolvedValue(new Response("{}", { status: 400 }));
     const req = post(path, good, null);
     req.headers.set("sec-fetch-site", site);
     const res = await handler(req);
+    await res.text(); // Finish streaming handlers before the shared fetch mock resets.
     expect(res.status === 403).toBe(want === 403);
   });
   it("refuses a site whose name only resembles this one", async () => {
@@ -151,8 +152,9 @@ describe.each(routes)("POST /api/%s", (path, handler, good, kind) => {
     expect(res.status).toBe(403);
   });
   it("lets this site's own pages call it", async () => {
-    sarvam.mockResolvedValue(new Response("{}", { status: 500 }));
+    sarvam.mockResolvedValue(new Response("{}", { status: 400 }));
     const res = await handler(post(path, good, "http://127.0.0.1:4747"));
+    await res.text();
     expect(res.status).not.toBe(403);
     expect(rpc).toHaveBeenCalledTimes(1);
   });

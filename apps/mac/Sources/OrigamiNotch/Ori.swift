@@ -75,19 +75,21 @@ struct Ori: View {
             }
         }
         .frame(width: size, height: size)
-        .offset(y: hopped ? -size * 0.09 : 0)
-        .onChange(of: mood) { _, new in hop(new) }
-        .onAppear { hop(mood) }
+        .offset(y: hopped && !reduceMotion ? -size * 0.09 : 0)
+        .task(id: mood == .done && !reduceMotion) {
+            guard mood == .done, !reduceMotion else {
+                hopped = false
+                return
+            }
+            withAnimation(.easeOut(duration: 0.10)) { hopped = true }
+            do { try await Task.sleep(for: .milliseconds(100)) }
+            catch { return }
+            withAnimation(.spring(duration: 0.18, bounce: 0)) { hopped = false }
+        }
         .accessibilityHidden(true)
     }
 
     private var moving: Bool { !reduceMotion && [.reading, .folding].contains(mood) }
-
-    private func hop(_ m: OriMood) {
-        guard m == .done, !reduceMotion else { return }
-        withAnimation(.easeOut(duration: 0.2)) { hopped = true }
-        withAnimation(.spring(duration: 0.32, bounce: 0).delay(0.2)) { hopped = false }
-    }
 
     private func drawEyes(_ ctx: inout GraphicsContext, t: TimeInterval) {
         let ink = Color(hex: 0x261C16)

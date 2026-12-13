@@ -94,7 +94,15 @@ enum MetricTransfer {
 enum PaperArt {
     static func asset(_ text: String) -> String {
         let words = text.lowercased()
-        if words.contains(#/\b(bengaluru|bangalore|indiranagar|metro|apartment[s]?|rent|flats?|commute)\b/#) { return "bengaluru" }
+        if words.contains(#/\b(cricket|ipl|ranji|t20|odi)\b/#) { return "cricket" }
+        if words.contains(#/\b(flats?|apartments?|housing|house hunting|bhk|\d+bhk|real estate|home loans?)\b/#) { return "housing" }
+        if words.contains(#/\b(cars?|hatchbacks?|sedans?|suvs?|evs?|test drives?)\b/#) { return "car" }
+        if words.contains(#/\b(gardens?|gardening|houseplants?|plant care|balcony plants|watering)\b/#) { return "garden" }
+        if words.contains(#/\b(weddings?|shaadi|sangeet|mehendi)\b/#) { return "wedding" }
+        if words.contains(#/\b(movies?|films?|cinema|bollywood|tollywood)\b/#) { return "cinema" }
+        if words.contains(#/\b(astronomy|stargazing|telescopes?|solar system|planets?)\b/#) { return "astronomy" }
+        if words.contains(#/\b(cameras?|photography|dslr|mirrorless)\b/#) { return "camera" }
+        if words.contains(#/\b(bengaluru|bangalore|indiranagar)\b/#) { return "bengaluru" }
         if words.contains("jaipur") { return "jaipur" }
         if words.contains(#/\b(phones?|iphone|samsung|galaxy|pixel|laptops?|macbook|storage|battery)\b/#) { return "technology" }
         if words.contains(#/\b(colleges?|iit|nit|bits|campus|tuition|admission)\b/#) { return "campus" }

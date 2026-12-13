@@ -1,6 +1,6 @@
 'use client'
 import { cn } from '@/lib/utils'
-import { LazyMotion, domAnimation, m, AnimatePresence, type TargetAndTransition, type Transition, type Variant, type Variants } from 'motion/react'
+import { LazyMotion, domAnimation, m, useReducedMotion, AnimatePresence, type TargetAndTransition, type Transition, type Variant, type Variants } from 'motion/react'
 import React from 'react'
 
 export type PresetType = 'blur' | 'fade-in-blur' | 'scale' | 'fade' | 'slide'
@@ -179,14 +179,15 @@ const createVariantsWithTransition = (baseVariants: Variants, transition?: Trans
 }
 
 export function TextEffect({ children, per = 'word', as = 'p', variants, className, preset = 'fade', delay = 0, speedReveal = 1, speedSegment = 1, trigger = true, onAnimationComplete, onAnimationStart, segmentWrapperClassName, containerTransition, segmentTransition, style }: TextEffectProps) {
+    const reduce = useReducedMotion()
     const segments = splitText(children, per)
     const MotionTag = m[as as keyof typeof m] as typeof m.div
 
     const baseVariants = preset ? presetVariants[preset] : { container: defaultContainerVariants, item: defaultItemVariants }
 
-    const stagger = defaultStaggerTimes[per] / speedReveal
+    const stagger = Math.min(defaultStaggerTimes[per] / Math.max(0.1, speedReveal), 0.16 / Math.max(1, segments.length - 1))
 
-    const baseDuration = 0.3 / speedSegment
+    const baseDuration = Math.min(0.24, 0.2 / Math.max(0.1, speedSegment))
 
     const customStagger = hasTransition(variants?.container?.visible ?? {}) ? (variants?.container?.visible as TargetAndTransition).transition?.staggerChildren : undefined
 
@@ -213,9 +214,9 @@ export function TextEffect({ children, per = 'word', as = 'p', variants, classNa
         <AnimatePresence mode="popLayout">
             {trigger && (
                 <MotionTag
-                    initial="hidden"
+                    initial={reduce ? false : "hidden"}
                     animate="visible"
-                    exit="exit"
+                    exit={reduce ? undefined : "exit"}
                     variants={computedVariants.container}
                     className={className}
                     onAnimationComplete={onAnimationComplete}

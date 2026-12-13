@@ -2,6 +2,7 @@
 
 import type { AppData } from "@origami/core";
 import { siteOf } from "@origami/core";
+import { MotionConfig } from "motion/react";
 import * as React from "react";
 import { Component, type ErrorInfo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
@@ -152,7 +153,7 @@ export function Runner() {
             <Boundary key={job?.js}>
               {/* Older programs can predate the visual component or already lay out their own images. */}
               {job && !/\bAppVisual\b|\.image\b|["']img["']/.test(job.js) && <AppVisual className="mx-3 mt-3 sm:mx-6" />}
-              <App />
+              <MotionConfig reducedMotion="user"><App /></MotionConfig>
             </Boundary>
           </TooltipProvider>
         </RuntimeContext.Provider>

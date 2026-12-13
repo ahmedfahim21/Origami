@@ -107,7 +107,7 @@ function ShareDialog({
           </div>
         ) : (
           <Button disabled={busy || !!target.error} onClick={() => run("POST")}>
-            {busy ? <LoaderCircle className="animate-spin" /> : <Link2 />} {target.local ? "Enable sharing and preview here" : "Make a link"}
+            {busy ? <LoaderCircle className="motion-safe:animate-spin" /> : <Link2 />} {target.local ? "Enable sharing and preview here" : "Make a link"}
           </Button>
         )}
       </DialogContent>
@@ -351,7 +351,7 @@ export function AppPage({ id }: { id: string }) {
             )}
             {app.data!.tabs.some((tab) => !windowOf(tab.url)) && (
               <Button variant="ghost" size="sm" aria-label="Refresh web pages" onClick={refresh} disabled={busy !== null}>
-                <RotateCw className={busy === "Reading the pages again" ? "animate-spin" : undefined} /> <span className="hidden sm:inline">Refresh</span>
+                <RotateCw className={busy === "Reading the pages again" ? "motion-safe:animate-spin" : undefined} /> <span className="hidden sm:inline">Refresh</span>
               </Button>
             )}
             <div className={desktop ? "hidden" : "flex items-center gap-1"}>
@@ -477,7 +477,7 @@ export function AppPage({ id }: { id: string }) {
               onChange={(e) => setUrl(e.target.value)}
               disabled={!!busy}
             />
-            <Button disabled={!url.trim() || !!busy}>{busy && <LoaderCircle className="animate-spin" />}Add page</Button>
+            <Button disabled={!url.trim() || !!busy}>{busy && <LoaderCircle className="motion-safe:animate-spin" />}Add page</Button>
           </form>
         </DialogContent>
       </Dialog>

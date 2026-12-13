@@ -41,7 +41,7 @@ export function HaloSegmented({ items, value, defaultValue, onValueChange, class
     >
       {items.map(item => (
         <Toggle key={item.value} value={item.value} disabled={item.disabled}
-          className="flex min-h-9 flex-auto items-center justify-center rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm">
+          className="flex min-h-9 min-w-0 wrap-anywhere pointer-coarse:min-h-11 flex-auto items-center justify-center rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm">
           {item.label}
         </Toggle>
       ))}

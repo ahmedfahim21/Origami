@@ -496,3 +496,36 @@
   font-size: 0.8rem;
   box-shadow: 0 6px 20px -6px rgb(0 0 0 / 0.3);
 }
+
+/* Retain zoom and give coarse pointers room, including inside generated frames. */
+@media (pointer: coarse) {
+  :is(input, textarea, select):not([type="checkbox"], [type="radio"], [type="range"]) {
+    font-size: max(16px, 1em);
+  }
+  [data-slot="tabs-list"][data-orientation="horizontal"] { height: auto; flex-wrap: wrap; max-width: 100%; }
+  [data-slot="button"], [data-slot="tabs-trigger"], [data-slot="accordion-trigger"] {
+    min-height: 44px;
+  }
+  [data-slot="button"][data-size^="icon"] { min-width: 44px; }
+  [data-slot="switch"], [data-slot="checkbox"] { position: relative; }
+  :is([data-slot="switch"], [data-slot="checkbox"])::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+    width: max(100%, 44px);
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Keep completion events for components that unmount after an exit. */
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+  :is(button, [data-press], [data-slot="button"]):active { scale: 1 !important; }
+}

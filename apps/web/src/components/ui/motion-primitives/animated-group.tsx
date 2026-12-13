@@ -1,6 +1,6 @@
 'use client'
 import React, { type ReactNode } from 'react'
-import { LazyMotion, domAnimation, m, type Variants } from 'motion/react'
+import { LazyMotion, domAnimation, m, useReducedMotion, type Variants } from 'motion/react'
 
 export type PresetType = 'fade' | 'slide' | 'scale' | 'blur' | 'blur-slide' | 'zoom' | 'flip' | 'bounce' | 'rotate' | 'swing'
 
@@ -19,24 +19,24 @@ export type AnimatedGroupProps = {
 const defaultContainerVariants: Variants = {
     visible: {
         transition: {
-            staggerChildren: 0.1,
+            staggerChildren: 0.03,
         },
     },
 }
 
 const defaultItemVariants: Variants = {
     hidden: { opacity: 0 },
-    visible: { opacity: 1 },
+    visible: { opacity: 1, transition: { duration: 0.18, ease: "easeOut" } },
 }
 
 const presetVariants: Record<PresetType, Variants> = {
     fade: {},
     slide: {
-        hidden: { y: 20 },
+        hidden: { y: 8 },
         visible: { y: 0 },
     },
     scale: {
-        hidden: { scale: 0.8 },
+        hidden: { scale: 0.97 },
         visible: { scale: 1 },
     },
     blur: {
@@ -44,42 +44,42 @@ const presetVariants: Record<PresetType, Variants> = {
         visible: { filter: 'blur(0px)' },
     },
     'blur-slide': {
-        hidden: { filter: 'blur(4px)', y: 20 },
+        hidden: { filter: 'blur(4px)', y: 8 },
         visible: { filter: 'blur(0px)', y: 0 },
     },
     zoom: {
-        hidden: { scale: 0.5 },
+        hidden: { scale: 0.96 },
         visible: {
             scale: 1,
-            transition: { type: 'spring', stiffness: 300, damping: 20 },
+            transition: { type: 'spring', duration: 0.24, bounce: 0 },
         },
     },
     flip: {
-        hidden: { rotateX: -90 },
+        hidden: { rotateX: -12 },
         visible: {
             rotateX: 0,
-            transition: { type: 'spring', stiffness: 300, damping: 20 },
+            transition: { type: 'spring', duration: 0.24, bounce: 0 },
         },
     },
     bounce: {
-        hidden: { y: -50 },
+        hidden: { y: -8 },
         visible: {
             y: 0,
-            transition: { type: 'spring', stiffness: 400, damping: 10 },
+            transition: { type: 'spring', duration: 0.24, bounce: 0 },
         },
     },
     rotate: {
-        hidden: { rotate: -180 },
+        hidden: { rotate: -6 },
         visible: {
             rotate: 0,
-            transition: { type: 'spring', stiffness: 200, damping: 15 },
+            transition: { type: 'spring', duration: 0.24, bounce: 0 },
         },
     },
     swing: {
         hidden: { rotate: -10 },
         visible: {
             rotate: 0,
-            transition: { type: 'spring', stiffness: 300, damping: 8 },
+            transition: { type: 'spring', duration: 0.24, bounce: 0 },
         },
     },
 }
@@ -90,21 +90,23 @@ const addDefaultVariants = (variants: Variants) => ({
 })
 
 function AnimatedGroup({ children, className, variants, preset, as = 'div', asChild = 'div' }: AnimatedGroupProps) {
+    const reduce = useReducedMotion()
+    const count = React.Children.count(children)
     const selectedVariants = {
         item: addDefaultVariants(preset ? presetVariants[preset] : {}),
-        container: addDefaultVariants(defaultContainerVariants),
+        container: count > 6 ? {} : defaultContainerVariants,
     }
     const containerVariants = variants?.container || selectedVariants.container
     const itemVariants = variants?.item || selectedVariants.item
 
-    const MotionComponent = m.create(as as keyof React.JSX.IntrinsicElements)
+    const MotionComponent = React.useMemo(() => m.create(as as keyof React.JSX.IntrinsicElements), [as])
 
-    const MotionChild = m.create(asChild as keyof React.JSX.IntrinsicElements)
+    const MotionChild = React.useMemo(() => m.create(asChild as keyof React.JSX.IntrinsicElements), [asChild])
 
     return (
         <LazyMotion features={domAnimation}>
         <MotionComponent
-            initial="hidden"
+            initial={reduce ? false : "hidden"}
             animate="visible"
             variants={containerVariants}
             className={className}>

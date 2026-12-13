@@ -142,6 +142,8 @@ export function AppSidebar() {
                     <Settings /> Settings and allowance
                   </Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem asChild><Link href="/docs">Mac guide</Link></DropdownMenuItem>
+                <DropdownMenuItem asChild><Link href="/privacy">Privacy policy</Link></DropdownMenuItem>
                 <ThemeSubmenu />
                 <DropdownMenuSeparator />
                 <form action="/auth/signout" method="post">

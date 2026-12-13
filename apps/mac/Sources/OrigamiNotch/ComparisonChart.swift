@@ -43,6 +43,7 @@ struct ComparisonSeries: Equatable {
 }
 
 struct ComparisonChart: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let series: [ComparisonSeries]
     let total: Int
     let selected: Set<Int>
@@ -58,7 +59,7 @@ struct ComparisonChart: View {
         HStack(spacing: 7) {
             Circle().fill(tint).frame(width: 9, height: 9)
             if series.count > 1 {
-                Picker("Compare", selection: Binding(get: { index }, set: change)) {
+                Picker(index == metric ? "Sort and compare by" : "Second comparison", selection: Binding(get: { index }, set: change)) {
                     ForEach(series.indices, id: \.self) { i in Text(series[i].label).tag(i) }
                 }.labelsHidden().pickerStyle(.menu)
             } else { Text(series[index].label) }
@@ -92,7 +93,7 @@ struct ComparisonChart: View {
             HStack(spacing: 24) {
                 Button { ascending.toggle() } label: {
                     Label(ascending ? "Low to high" : "High to low", systemImage: ascending ? "arrow.up" : "arrow.down")
-                }.frame(width: 128, alignment: .leading).help("Reverse the order by " + axis.label)
+                }.accessibilityValue("Sorted by " + axis.label).frame(width: 128, alignment: .leading).help("Reverse the order by " + axis.label)
                 chooser(metric, tint: primaryInk) { next in
                     if next == second { second = metric }
                     metric = next
@@ -125,6 +126,7 @@ struct ComparisonChart: View {
                 Spacer()
                 Text(points.count < total ? "Review missing values in Table" : "Each scale starts at zero")
             }.foregroundStyle(.secondary).font(.callout)
-        }.animation(Motion.reduceMotion ? nil : .easeInOut(duration: 0.22), value: points)
+        }.animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: other)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: points)
     }
 }

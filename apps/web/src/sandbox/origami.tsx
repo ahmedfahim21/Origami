@@ -3,6 +3,7 @@
 import { tabOfFact, type AppData, type Field, type Idea } from "@origami/core";
 import { createContext, useCallback, useContext, useState } from "react";
 
+import { comparisonScale } from "@origami/core";
 import { artFor } from "@/lib/art";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +17,7 @@ export interface SandboxFact {
   text: string;
   num: number | null;
   confirmed: boolean;
+  disputed?: boolean;
   url: string;
   site: string;
   was?: string;
@@ -67,7 +69,7 @@ export function toRuntimeItems(data: AppData, siteOf: (url: string) => string): 
       facts: Object.fromEntries(Object.entries(item.facts).map(([k, f]) => {
         const source = urls.get(tabOfFact(f) ?? item.tabId);
         if (!source) throw new Error("Missing source for " + item.name + " / " + k);
-        return [k, { text: f.text, num: f.num, confirmed: f.confirmed, quote: f.quote, was: f.was, url: source, site: siteOf(source) }];
+        return [k, { text: f.text, num: f.num, confirmed: f.confirmed, disputed: Boolean(f.alternatives?.length), quote: f.quote, was: f.was, url: source, site: siteOf(source) }];
       })),
     };
   });
@@ -110,6 +112,49 @@ export function WeekStrip({ start = 1, selected, onSelect, completed = [] }: {
   );
 }
 
+/** Filter by ID, then read original facts so edited assumptions never acquire citations. */
+export function CompareBars({ items, field }: { items?: SandboxItem[]; field?: string }) {
+  const { fields, items: all } = useApp();
+  const [choice, setChoice] = useState<string>();
+  const ids = new Set((items ?? all).map(item => item.id));
+  const rows = all.filter(item => ids.has(item.id));
+  const axes = fields.flatMap(metric => {
+    const scale = metric.kind === "number" && comparisonScale(rows, metric.key);
+    return scale ? [{ ...metric, ...scale }] : [];
+  });
+  const axis = axes.find(a => a.key === (choice ?? field)) ?? axes[0];
+  if (!axis) return null;
+  return (
+    <figure className="min-w-0 space-y-3 rounded-2xl border bg-card p-4 text-sm text-card-foreground">
+      <figcaption className="flex flex-wrap items-center justify-between gap-2">
+        {axes.length === 1 ? axis.label : (
+          <select className="min-h-11 max-w-full rounded-xl border bg-background px-3 text-base text-foreground"
+            aria-label="Compare by" value={axis.key} onChange={e => setChoice(e.target.value)}>
+            {axes.map(a => <option key={a.key} value={a.key}>{a.label}</option>)}
+          </select>
+        )}
+        <span className="text-muted-foreground">{axis.values.size} of {rows.length} comparable</span>
+      </figcaption>
+      {rows.map(item => {
+        const value = axis.values.get(item.id);
+        return (
+          <div key={item.id} className="space-y-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 wrap-anywhere">
+              <span>{item.name}</span>
+              {value === undefined ? <span className="text-muted-foreground">Unavailable</span>
+                : <Fact item={item} field={axis.key} className="min-h-8 underline" />}
+            </div>
+            {value !== undefined && <div aria-hidden className="h-2 overflow-hidden rounded-full bg-muted">
+              <div className="h-full origin-left rounded-full bg-chart-1 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
+                style={{ transform: "scaleX(" + value / axis.maximum + ")" }} />
+            </div>}
+          </div>
+        );
+      })}
+    </figure>
+  );
+}
+
 /** A source picture opens its page. An illustration is decoration and can never become a citation. */
 export function AppVisual({ className }: { className?: string }) {
   const { idea, items } = useRuntime();
@@ -126,6 +171,8 @@ export function AppVisual({ className }: { className?: string }) {
     console.warn("Origami could not display a picture from", new URL(src, window.location.href).hostname);
     setFailed((prev) => [...prev, src]);
   };
+  // Wide slots would crop a paper object to a thin horizontal slice.
+  const sources = new Set(items.map(item => item.url).filter(Boolean)).size;
   return (
     <figure className={cn("flex h-24 gap-1 overflow-hidden rounded-2xl bg-muted", className)}>
       {pictures.length ? pictures.map((item) => (
@@ -137,8 +184,15 @@ export function AppVisual({ className }: { className?: string }) {
           </span>
         </button>
       )) : (
-        <img src={art!} alt="" className="size-full object-cover" style={{ objectPosition: art === "/art/study.webp" ? "50% 15%" : "50% 58%" }}
-          onError={() => hide(art!)} />
+        <div className="paper-visual flex size-full items-center">
+          <img src={art!} alt="" className="size-full rounded-2xl object-cover" onError={() => hide(art!)} />
+          <div className="min-w-0 flex-1 px-4 text-sm">
+            <span className="block text-base tracking-tight">{{ decide: "Comparison", plan: "Plan", learn: "Study" }[idea.kind]}</span>
+            <span className="text-muted-foreground">{items.length} {items.length === 1 ? "item" : "items"}
+              {sources > 0 && <> · {sources} {sources === 1 ? "source" : "sources"}</>}
+            </span>
+          </div>
+        </div>
       )}
     </figure>
   );

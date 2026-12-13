@@ -759,8 +759,7 @@ struct Flow: Layout {
     }
 }
 
-/// Five bars that follow the microphone while you talk. Height only through scale, so it stays
-/// on the GPU; each bar answers a little later than the last, like a voice, not a block.
+/// Track the current microphone sample without queuing delayed updates.
 private struct LevelMeter: View {
     let level: Float
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -772,10 +771,12 @@ private struct LevelMeter: View {
                 Capsule().fill(.white)
                     .frame(width: 2.5, height: 16)
                     .scaleEffect(y: reduceMotion ? 0.6 : max(0.18, CGFloat(level) * Self.shape[i]), anchor: .center)
-                    .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.12).delay(Double(i) * 0.015), value: level)
+                    .opacity(reduceMotion ? 0.45 + 0.55 * Double(min(1, max(0, level))) : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: level)
             }
         }
         .frame(width: 22, height: 16)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Listening")
     }
 }

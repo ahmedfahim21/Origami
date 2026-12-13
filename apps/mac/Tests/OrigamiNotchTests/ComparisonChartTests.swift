@@ -33,6 +33,9 @@ struct ComparisonChartTests {
         #expect(PaperArt.asset("iPhone 16 · Price") == "technology")
         #expect(PaperArt.asset("Indiranagar · Monthly rent") == "bengaluru")
         #expect(PaperArt.asset("Interview prep") == "study")
+        #expect(PaperArt.asset("IPL fixtures in Bengaluru") == "cricket")
+        #expect(PaperArt.asset("Pune 2BHK rent") == "housing")
+        #expect(PaperArt.asset("Astronomy quiz") == "astronomy")
         #expect(PaperArt.asset("Planning") == "work")
     }
 }

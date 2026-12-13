@@ -41,8 +41,22 @@ describe("writeApp", () => {
     expect(draftProfile(data, false)).toEqual(standard);
     expect(draftProfile({ ...compact, items: Array(5).fill(compact.items[0]) }, false)).toEqual(standard);
     expect(draftProfile({ ...compact, idea: { ...compact.idea, kind: "plan" } }, false)).toEqual(standard);
+    const price = compact.items[1]!.facts.price!;
+    price.text = "$129999";
+    expect(draftProfile(compact, false)).toEqual(standard);
+    price.text = "₹1,29,999";
+    price.alternatives = [{ tabId: "t1", text: "₹99,999", quote: null }];
+    expect(draftProfile(compact, false)).toEqual(standard);
+    delete price.alternatives;
     compact.items[1]!.facts.price!.confirmed = false;
     expect(draftProfile(compact, false)).toEqual(standard);
+  });
+  it("repairs a comparison with an unknown metric before it reaches the sandbox", async () => {
+    const chart = 'import { CompareBars } from "origami"; export default function App(){ return <CompareBars field="price" />; }';
+    const { stream } = scripted(chart.replace("price", "cost"), chart);
+    const events = await run(writeApp(data, { allowed: { origami: { names: new Set(["CompareBars"]) } }, catalog: "", stream }));
+    expect(events.at(-1)).toEqual({ type: "done", program: chart, repaired: true });
+    expect(events[1]).toMatchObject({ type: "repairing", problems: [expect.stringContaining("cost")] });
   });
   it("streams the code and finishes with the checked app", async () => {
     const { turns, stream } = scripted(GOOD);

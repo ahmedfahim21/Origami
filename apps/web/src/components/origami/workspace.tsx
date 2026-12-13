@@ -7,6 +7,7 @@ import { createContext, useContext, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod/v4";
 
+import { comparisonScale } from "@origami/core";
 import { Button } from "@/components/ui/button";
 import { copyToClipboardWithMeta } from "@/components/ui/copy-button";
 
@@ -35,28 +36,6 @@ export function workspaceProgram(data: AppData) {
   const mode = match?.mode ?? ({ plan: "list", decide: "compare", learn: "recall" } as const)[kind];
   const field = fields.find(f => f.key === match?.field) ?? fields.find(f => f.better);
   return 'root = Workspace(' + JSON.stringify(mode) + ', ' + JSON.stringify(field?.key ?? "") + ')';
-}
-
-// Keep unlike units, ambiguous quotes and unverified values out of the visual scale.
-export function comparisonScale(rows: Item[], key: string) {
-  if (/\b(id|pin|pincode|postcode|zip|phone|year|latitude|longitude|serial|model|sku)\b/i.test(key)) return null;
-  const values = new Map<string, number>();
-  let unit: string | undefined;
-  let maximum = 0;
-  for (const row of rows) {
-    const fact = row.facts[key];
-    if (!fact?.confirmed || fact.alternatives?.length || fact.num == null || !Number.isFinite(fact.num)) continue;
-    const match = fact.text.trim().match(/^([₹$£€]|INR|USD|EUR|GBP|Rs\.?)?\s*((?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(%|\/\d+|[a-zA-Z]+)?$/);
-    if (!match || fact.num !== Number(match[2]!.replaceAll(",", ""))) return null;
-    const current = (match[1] ?? "") + (match[3] ?? "");
-    if (unit !== undefined && current !== unit) return null;
-    unit = current;
-    maximum = Math.max(maximum, fact.num);
-    values.set(row.id, fact.num);
-  }
-  const bound = unit === "%" ? 100 : unit?.startsWith("/") ? Number(unit.slice(1)) : undefined;
-  if (values.size < 2 || maximum <= 0 || (bound !== undefined && (!Number.isFinite(bound) || bound < maximum))) return null;
-  return { values, maximum: bound ?? maximum };
 }
 
 function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
@@ -96,11 +75,11 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
       <span className="text-xs text-muted-foreground">{profile.name}</span>
       <span className="mr-auto pl-1 text-muted-foreground" role="status">{selected.length ? selected.length + " selected" : rows.length + " verified"}</span>
       {mode === "compare" && fields.length > 0 && <>
-        <select className="max-w-36 truncate rounded-lg border bg-background p-1.5 text-xs" aria-label="Sort results" value={by ? sort : ""} onChange={e => { setSort(e.target.value); setReverse(false); }}>
+        <select className="min-h-11 max-w-40 truncate rounded-lg border bg-background p-1.5 text-base sm:min-h-8 sm:text-sm" aria-label="Sort results" value={by ? sort : ""} onChange={e => { setSort(e.target.value); setReverse(false); }}>
           <option value="">Source order</option>
           {fields.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
         </select>
-        {by && <Button size="icon-sm" variant="ghost" aria-label="Reverse order" onClick={() => setReverse(!reverse)}><ArrowDownUp /></Button>}
+        {by && <Button size="icon-sm" variant="ghost" aria-label="Reverse order" aria-pressed={reverse} onClick={() => setReverse(!reverse)}><ArrowDownUp /></Button>}
       </>}
       <Button size="sm" variant="outline" onClick={() => copy(false)}><Copy /> Copy</Button>
       <Button size="sm" variant="outline" title="Paste into Numbers or Excel" onClick={() => copy(true)}><Table2 /> Copy table</Button>
@@ -121,9 +100,9 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
             <img loading="lazy" src={row.image} alt="" referrerPolicy="no-referrer" className="size-12 rounded-lg bg-muted object-contain"
               onError={e => { e.currentTarget.hidden = true; }} />}
           <div className="min-w-0 flex-1 wrap-anywhere">
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
               <span>{row.name}</span>
-              {axis && value !== undefined && <span className="shrink-0 tabular-nums" title={row.facts[axis.key].quote ?? undefined}>{row.facts[axis.key].text}</span>}
+              {axis && value !== undefined && <span className="max-w-full tabular-nums" title={row.facts[axis.key].quote ?? undefined}>{row.facts[axis.key].text}</span>}
               {mode === "recall" && <Button size="sm" variant="secondary" aria-expanded={showing} onClick={() => setReveal(showing ? reveal.filter(k => k !== id) : [...reveal,id])}>{showing ? "Hide" : "Reveal"}</Button>}
             </div>
             {axis && scale && value !== undefined &&

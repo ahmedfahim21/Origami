@@ -38,3 +38,19 @@
   border-radius: 12px;
   justify-self: stretch;
 }
+
+.paper-visual {
+  container-type: size;
+}
+.paper-visual > div {
+  display: none;
+}
+@container (min-aspect-ratio: 5/2) and (min-width: 260px) and (min-height: 80px) {
+  .paper-visual > img {
+    width: 150cqh;
+    flex-shrink: 0;
+  }
+  .paper-visual > div {
+    display: block;
+  }
+}

@@ -27,6 +27,7 @@ private struct NativeAnswer: NSViewRepresentable {
 }
 
 struct CardExportSheet: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let preferredSize = NSSize(width: 940, height: 550)
     let card: DesktopCard
     let done: Set<Int>
@@ -183,7 +184,7 @@ struct CardActions: View {
                     if let places { MapEditor(document: places) }
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(20)
-                .animation(Motion.reduceMotion ? nil : .easeOut(duration: 0.15), value: destination)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: destination)
         }
         .quickLookPreview($preview)
         .onAppear { refreshSelection() }
