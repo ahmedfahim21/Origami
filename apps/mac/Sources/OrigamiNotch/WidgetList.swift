@@ -166,7 +166,11 @@ enum SnapshotFiles {
         }
     }
 
-    static func kind(_ slot: Int) -> String { "OrigamiSnapshot\(slot)" }
+    // WidgetKit batches all cached sizes of a kind. A retired small Slot 1
+    // otherwise rejects the entire medium reload. Storage stays keyed by slot.
+    static func kind(_ slot: Int) -> String {
+        slot == SlotSize.medium.slot ? "OrigamiSlot1Medium" : "OrigamiSnapshot\(slot)"
+    }
 
     // Mode travels atomically with the approved values. The extension never reads row IDs.
     struct Publication: Codable {

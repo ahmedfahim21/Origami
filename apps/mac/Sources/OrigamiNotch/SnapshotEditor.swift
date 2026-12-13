@@ -186,7 +186,8 @@ struct SnapshotEditor: View {
             errorText = nil
             let id = UUID()
             checkID = id
-            let receipt = "\(entry.title) · \(size.name) · \(mode)"
+            let receipt = "\(size.name) · \(mode)"
+            log("Origami: saved widget \(SnapshotFiles.kind(slot)), linked \(link != nil)")
             let target = SnapshotFiles.kind(slot)
             published = "\(receipt). Checking widgets…"
             Task { @MainActor in
@@ -196,9 +197,10 @@ struct SnapshotEditor: View {
                     }
                     let installed = configurations.contains { $0.kind == target && $0.family == size.family }
                     guard checkID == id else { return }
+                    log("Origami: checked widget \(target), matching placement \(installed)")
                     published = installed
-                        ? "\(receipt). Widget configured. Check your desktop or Notification Center after macOS refreshes."
-                        : "\(receipt). Right-click the desktop → Edit Widgets → Origami → Slot \(slot)."
+                        ? "\(receipt) saved. Refresh requested from macOS."
+                        : "Saved. Right-click the desktop → Edit Widgets → Origami → \(size.name)."
                 } catch {
                     guard checkID == id else { return }
                     published = "\(receipt). Check Edit Widgets → Origami → Slot \(slot)."

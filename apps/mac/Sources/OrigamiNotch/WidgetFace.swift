@@ -4,7 +4,7 @@ import OpenUIAppleWidgets
 
 enum SlotSize: String, CaseIterable {
     case small = "Small", medium = "Medium", large = "Large", wide = "Extra large"
-    // Keep the existing medium and small desktop placements on their original kinds.
+    // Keep publications tied to the same slot numbers when WidgetKit kinds change.
     var slot: Int {
         switch self {
         case .medium: 1

@@ -148,8 +148,9 @@ struct ListView: View {
 }
 
 struct OrigamiWidget: Widget {
+    static let kind = "OrigamiChecklistMedium"
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "OrigamiChecklist", intent: ChecklistConfiguration.self, provider: ListProvider()) { entry in
+        AppIntentConfiguration(kind: Self.kind, intent: ChecklistConfiguration.self, provider: ListProvider()) { entry in
             ListView(entry: entry, importable: (entry.configurationIsAutomatic))
         }
         .configurationDisplayName("Origami Checklist")
@@ -303,8 +304,9 @@ struct FocusBackground: View {
 }
 
 struct FocusWidget: Widget {
+    static let kind = "OrigamiFocusSmall"
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "OrigamiFocus", intent: FocusConfiguration.self, provider: FocusProvider()) { entry in
+        AppIntentConfiguration(kind: Self.kind, intent: FocusConfiguration.self, provider: FocusProvider()) { entry in
             FocusView(entry: entry)
         }
         .configurationDisplayName("Origami Focus")
@@ -375,9 +377,9 @@ struct SnapshotItem: TimelineEntry {
 
     static func key(_ slot: Int) -> String { "origami.snapshot.\(slot)" }
 
-    static func load(_ slot: Int) -> Self {
+    static func load(_ slot: Int, folder: URL? = nil) -> Self {
         do {
-            if let publication = try SnapshotFiles.publication(slot, in: SnapshotFiles.folder()) {
+            if let publication = try SnapshotFiles.publication(slot, in: folder ?? SnapshotFiles.folder()) {
                 return Self(slot: slot, value: publication.entry, failed: false, published: true, linked: publication.linked)
             }
         } catch {
@@ -405,6 +407,7 @@ struct SnapshotProvider: TimelineProvider {
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotItem>) -> Void) {
         let item = SnapshotItem.load(slot)
+        NSLog("Origami: timeline slot %ld, published %d, failed %d", slot, item.published ? 1 : 0, item.failed ? 1 : 0)
         if case .countdown = item.value?.visual {
             // Prepare future dates now so the count can change offline, without waking the app.
             let entries = SnapshotFiles.midnights(after: item.date).map { date in
