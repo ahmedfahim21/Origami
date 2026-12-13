@@ -19,6 +19,7 @@ it("adds a criterion, preserves weights and the pinned ID through reorder, and u
   const props = { data, decision, update() { throw new Error("unexpected write"); } };
   expect(renderToStaticMarkup(<ResultPin {...props} />)).toContain('value="i1" selected=""');
   const html = renderToStaticMarkup(<ComparisonColumns {...props} />);
+  expect(renderToStaticMarkup(<ComparisonColumns {...props} demo />)).toContain("Demo entries reset when you reload.");
   expect(html.match(/placeholder="Unknown"/g)).toHaveLength(3);
   expect(html.indexOf("NIT Trichy")).toBeLessThan(html.indexOf("BITS Pilani"));
   const updated = enterValue({ ...decision, pin: "i2" }, label, "i1", " 25 min ");

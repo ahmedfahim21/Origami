@@ -128,6 +128,7 @@ export function AppPage({ id }: { id: string }) {
   const [progress, setProgress] = useState<BuildProgress | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [controlRevision, setControlRevision] = useState(0);
   const [undo, setUndo] = useState<{ program: string; id: string } | { added: string; id: string } | null>(null);
   const [showResults, setShowResults] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -209,6 +210,7 @@ export function AppPage({ id }: { id: string }) {
         const fresh: ApiApp = await response.json();
         if (ctl.signal.aborted || latest.current !== current || current.updatedAt === fresh.updatedAt ||
             !fresh.program || !fresh.data) return;
+        if (JSON.stringify(current.state) !== JSON.stringify(fresh.state)) setControlRevision(revision => revision + 1);
         const next = { ...current, state: fresh.state, program: fresh.program, data: JSON.stringify(current.data) === JSON.stringify(fresh.data) ? current.data : fresh.data, readAt: fresh.readAt, updatedAt: fresh.updatedAt, shareId: fresh.shareId };
         latest.current = next;
         setApp(next);
@@ -433,7 +435,7 @@ export function AppPage({ id }: { id: string }) {
           </div>
           {decision && <ComparisonColumns data={app.data!} decision={decision} update={saveDecision} disabled={!!busy} />}
           {showResults && <div className="mb-6"><LiveWorkspace data={app.data!} /></div>}
-          <SandboxApp code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openWebSource} onError={(m) => { setShowResults(true); toast.error(m); }} />
+          <SandboxApp controlRevision={controlRevision} code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openWebSource} onError={(m) => { setShowResults(true); toast.error(m); }} />
           </>
         )}
       </main>

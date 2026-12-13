@@ -21,6 +21,8 @@ interface Props {
   code: string;
   data: AppData;
   example?: "colleges";
+  /** External saves only. A local slider change already lives inside the frame. */
+  controlRevision?: number;
   saved: Record<string, unknown>;
   save: (key: string, value: unknown) => void;
   openSource: (source: SourceClick) => void;
@@ -39,7 +41,7 @@ type Render = Prepared & { code: string; data: AppData };
  * sandboxed frame at an opaque origin: it can't read cookies, storage or this page, and its
  * policy blocks the network. Everything it does comes back here as a message.
  */
-export function SandboxApp({ code, data, example, saved, save, openSource, onError, theme, className }: Props) {
+export function SandboxApp({ code, data, example, controlRevision, saved, save, openSource, onError, theme, className }: Props) {
   const { resolvedTheme } = useTheme();
   const shownTheme = theme ?? (resolvedTheme === "dark" ? "dark" : "light");
   const frame = useRef<HTMLIFrameElement>(null);
@@ -63,7 +65,8 @@ export function SandboxApp({ code, data, example, saved, save, openSource, onErr
     const request = example
       ? json<Prepared>("sandbox/" + example, { signal: controller.signal })
       : json<Prepared>("sandbox", { body: { code, data }, signal: controller.signal });
-    request.then(result => {
+    request
+      .then(result => {
         if (!controller.signal.aborted) setPrepared({ ...result, code, data });
       })
       .catch((err: unknown) => {
@@ -120,7 +123,7 @@ export function SandboxApp({ code, data, example, saved, save, openSource, onErr
     const message: ToSandbox = { type: "render", js: prepared.js, css: prepared.css, data, saved, theme: shownTheme };
     // The frame's origin is opaque, so there is no origin to name; the frame is ours and holds nothing.
     frame.current.contentWindow.postMessage(message, "*");
-  }, [ready, prepared, data, code, shownTheme]);
+  }, [ready, prepared, data, code, shownTheme, controlRevision]);
 
   if (problem) {
     return (

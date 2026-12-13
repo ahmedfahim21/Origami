@@ -12,6 +12,7 @@ type Props = {
   data: AppData;
   update: (next: Decision) => void;
   disabled?: boolean;
+  demo?: boolean;
 };
 
 export function ResultPin({ decision, data, update, disabled }: Props) {
@@ -27,7 +28,7 @@ export function ResultPin({ decision, data, update, disabled }: Props) {
   </label>;
 }
 
-export function ComparisonColumns({ decision, data, update, disabled }: Props) {
+export function ComparisonColumns({ decision, data, update, disabled, demo }: Props) {
   const [evidence, setEvidence] = useState<Evidence>();
   if (!decision.columns.length) return null;
   const rows = [...data.items].sort((a,b) => Number(b.id === decision.pin) - Number(a.id === decision.pin));
@@ -61,6 +62,6 @@ export function ComparisonColumns({ decision, data, update, disabled }: Props) {
           })}</tr>)}</tbody>
       </table>
     </div>
-    <p className="border-t px-4 py-2 text-xs text-muted-foreground">Click an unknown value to fill it in. Your entries are private and don’t affect the ranking.</p>
+    <p className="border-t px-4 py-2 text-xs text-muted-foreground">Click an unknown value to fill it in. {demo ? "Demo entries reset when you reload." : "Your entries are private and don’t affect the ranking."}</p>
   </section>;
 }

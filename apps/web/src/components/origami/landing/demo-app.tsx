@@ -5,9 +5,11 @@ import Image from "next/image";
 import { useState } from "react";
 import { DEMO_CODE, DEMO_DATA, offerInPaise } from "@/lib/demo";
 import { LiveWorkspace } from "../workspace";
-import { SandboxApp, type SourceClick } from "../sandbox-app";
+import { SandboxApp } from "../sandbox-app";
+import { addColumn, readDecision, removeColumn } from "@/lib/client/decision";
+import { ComparisonColumns, ResultPin } from "../decision";
+import { openWebSource } from "../sources-sheet";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const samples = [
   { name: "Widget", icon: PanelsTopLeft, shot: "compose", title: "A checklist from Notes", context: "Select a packing list in Notes and press ⌃⌥W. Edit the list, choose Copy for Widget, then click Import list on Origami Checklist.", action: "Copy for Widget" },
@@ -181,28 +183,25 @@ function Quiz() {
 
 function Ranker() {
   const [saved, setSaved] = useState<Record<string, unknown>>({});
-  const [source, setSource] = useState<SourceClick | null>(null);
+  const [decision, setDecision] = useState(() => readDecision({}));
+  const label = "commute time";
   return (
     <>
-      <SandboxApp example="colleges" code={DEMO_CODE} data={DEMO_DATA} saved={saved} save={(k, v) => setSaved((s) => ({ ...s, [k]: v }))} openSource={setSource} />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <ResultPin decision={decision} update={setDecision} data={DEMO_DATA} />
+        {decision.columns.length ?
+          <div className="flex items-center gap-2 text-sm" role="status">
+            <span className="text-muted-foreground">Added: {label}</span>
+            <Button size="sm" variant="ghost" onClick={() => setDecision(removeColumn(decision, label))}><RotateCcw /> Undo</Button>
+          </div> :
+          <Button size="sm" variant="secondary" onClick={() => setDecision(addColumn(decision, label))}><Plus /> Add commute time</Button>}
+      </div>
+      <ComparisonColumns demo decision={decision} update={setDecision} data={DEMO_DATA} />
+      <SandboxApp example="colleges" code={DEMO_CODE} data={DEMO_DATA} saved={saved} save={(k, v) => setSaved((s) => ({ ...s, [k]: v }))} openSource={openWebSource} />
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer py-3 text-muted-foreground">Sort and copy the original ratings</summary>
         <LiveWorkspace data={DEMO_DATA} />
       </details>
-      <Dialog
-        open={!!source}
-        onOpenChange={(open) => {
-          if (!open) setSource(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Sample source · {source?.value}</DialogTitle>
-            <DialogDescription>{DEMO_DATA.tabs.find((t) => t.url === source?.url)?.title} · Sample preferences</DialogDescription>
-          </DialogHeader>
-          <blockquote className="border-l-2 pl-4">“{source?.quote}”</blockquote>
-        </DialogContent>
-      </Dialog>
     </>
   );
 }
