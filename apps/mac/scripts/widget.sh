@@ -16,6 +16,11 @@ if [[ -d "$release/Modules" ]]; then
     objects=("$release"/OpenUIAppleWidgets.build/*.swift.o)
 fi
 test -e "${objects[0]}"
+# Loading descriptors can fail even when the extension builds and signs.
+swiftc -parse-as-library -D CHECK_WIDGET_GALLERY -target "$(uname -m)-apple-macosx14.4" \
+    -I "$modules" "${objects[@]}" Sources/OrigamiNotch/{WidgetList,WidgetFace}.swift \
+    Widget/Checklist.swift Tests/WidgetGallery.swift -o build/check-gallery
+build/check-gallery
 printf '%s\n' "${objects[@]}" > build/widget-objects.txt
 xcodebuild -quiet -project Widget/OrigamiWidgets.xcodeproj -target OrigamiChecklist \
     -configuration Release ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO \

@@ -271,7 +271,10 @@ struct FocusWidget: Widget {
     }
 }
 
-@main struct OrigamiWidgets: WidgetBundle {
+#if !CHECK_WIDGET_GALLERY
+@main
+#endif
+struct OrigamiWidgets: WidgetBundle {
     var body: some Widget {
         OrigamiWidget()
         FocusWidget()
@@ -387,7 +390,8 @@ struct SnapshotWidget<Slot: SnapshotSlot>: Widget {
             SlotWidgetView(item: item)
                 .containerBackground(for: .widget) { SnapshotBackground(entry: item.value) }
         }
-        .configurationDisplayName("Origami · Slot \(slot)")
+        // Interpolated LocalizedStringKey traps while WidgetKit builds gallery descriptors.
+        .configurationDisplayName(Text(verbatim: "Origami · Slot \(slot)"))
         .description("Choose a layout in Origami and publish to this slot. Add it at any size.")
         .supportedFamilies(SlotSize.allCases.map(\.family))
     }
