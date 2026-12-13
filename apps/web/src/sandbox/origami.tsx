@@ -189,7 +189,7 @@ export function AppVisual({ className }: { className?: string }) {
           <div className="min-w-0 flex-1 px-4 text-sm">
             <span className="block text-base tracking-tight">{{ decide: "Comparison", plan: "Plan", learn: "Study" }[idea.kind]}</span>
             <span className="text-muted-foreground">{items.length} {items.length === 1 ? "item" : "items"}
-              {sources > 0 && <> · {sources} {sources === 1 ? "source" : "sources"}</>}
+              {sources > 0 && <> · {sources} {sources === 1 ? "source" : "sources"}</>}
             </span>
           </div>
         </div>

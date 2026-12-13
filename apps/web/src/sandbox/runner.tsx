@@ -4,7 +4,7 @@ import type { AppData } from "@origami/core";
 import { siteOf } from "@origami/core";
 import { MotionConfig } from "motion/react";
 import * as React from "react";
-import { Component, type ErrorInfo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Component, type ErrorInfo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -99,15 +99,6 @@ export function Runner() {
     html.style.colorScheme = job.theme;
   }, [job]);
 
-  // Report height so the frame can grow with the app instead of scrolling inside.
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => post({ type: "height", px: Math.ceil(el.getBoundingClientRect().height) }));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
   const loaded = useMemo((): { App: React.ComponentType } | { error: string } | null => {
     if (!job) return null;
     try {
@@ -134,12 +125,30 @@ export function Runner() {
     return value;
   }, [job]);
 
-  useEffect(() => {
+  // Chromium defers ResizeObserver in offscreen frames. Send the initial size
+  // before revealing the app, then follow edits, loaded fonts and window resizes.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el || !job) return;
+    let last = 0;
+    const measure = () => {
+      const px = Math.ceil(el.getBoundingClientRect().height);
+      if (px > 0 && px !== last) post({ type: "height", px });
+      last = px;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    document.fonts.addEventListener("loadingdone", measure);
     if (App) post({ type: "rendered" });
-  }, [App]);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", measure);
+    };
+  }, [App, job]);
 
   return (
-    <div ref={root} className="bg-background text-foreground">
+    <div ref={root} className="flow-root bg-background text-foreground">
       {job && <style>{job.css}</style>}
       {loaded && "error" in loaded && (
         <div className="p-8 text-sm text-muted-foreground">

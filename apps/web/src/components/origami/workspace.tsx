@@ -138,6 +138,6 @@ const library = createLibrary({ components: [workspace], root: "Workspace" });
 
 export function LiveWorkspace({ data }: { data: AppData }) {
   return <SourceContext.Provider value={data}>
-    <Renderer library={library} response={workspaceProgram(data)} isStreaming={false} onError={errors => console.error("Origami workspace", errors)} />
+    <Renderer library={library} response={workspaceProgram(data)} isStreaming={false} onError={errors => { if (errors.length) console.error("Origami workspace", errors); }} />
   </SourceContext.Provider>;
 }
