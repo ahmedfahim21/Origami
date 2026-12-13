@@ -25,6 +25,12 @@ export function notifyWorkspace(message: Message) {
   workspace()?.postMessage(message).catch(error => console.error("Mac workspace message failed", message.type, error));
 }
 
+// A source refresh can change a linked value just as a checkbox can. The Mac
+// re-reads the saved app and projects only the approved fields for each slot.
+export function notifyWidgetSave(saved: { id: string; shareId: string | null }, send = notifyWorkspace) {
+  if (saved.shareId === null) send({ type: "controlsSaved", id: saved.id });
+}
+
 // The current Mac sends its selection directly to the authenticated main frame, never via a URL.
 export async function workspaceInput(owner: string, bridge = workspace()): Promise<MacBuild> {
   if (!bridge) throw new Error("Open the notch and choose sources on your Mac.");

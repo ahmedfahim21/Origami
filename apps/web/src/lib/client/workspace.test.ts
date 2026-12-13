@@ -1,6 +1,14 @@
 import { expect, it, vi } from "vitest";
 import { makeRequest } from "@origami/core/server";
-import { workspaceInput } from "./workspace";
+import { notifyWidgetSave, workspaceInput } from "./workspace";
+
+it("signals private saves once without sending state or source content to widgets", () => {
+  const send = vi.fn();
+  const saved = { id: "planner", shareId: null, data: { items: ["private"] } };
+  notifyWidgetSave(saved, send);
+  notifyWidgetSave({ ...saved, shareId: "shared" }, send);
+  expect(send.mock.calls).toEqual([[{ type: "controlsSaved", id: "planner" }]]);
+});
 
 it("hands a Notes selection, Preview document and small capture to the build API without browser tabs", async () => {
   const sources = [

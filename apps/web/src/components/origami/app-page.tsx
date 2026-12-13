@@ -32,7 +32,7 @@ import { ApiError, call, json } from "@/lib/client/api";
 import { type BuildProgress, addSource, buildApp, changeApp, refreshApp } from "@/lib/client/build";
 import { shareTarget } from "@/lib/client/share";
 import { linkedCard } from "@/lib/notch";
-import { workspace, notifyWorkspace } from "@/lib/client/workspace";
+import { workspace, notifyWorkspace, notifyWidgetSave } from "@/lib/client/workspace";
 import { announce } from "@/lib/client/useApi";
 import type { ApiApp } from "@/lib/rows";
 
@@ -147,7 +147,7 @@ export function AppPage({ id }: { id: string }) {
         latest.current = { ...latest.current, ...change, updatedAt: next.updatedAt,
           ...(next.data && !change.data && JSON.stringify(latest.current.data) !== JSON.stringify(next.data) ? { data: next.data, readAt: next.readAt } : {}) };
         setApp(latest.current);
-        if (change.state && !next.shareId) notifyWorkspace({ type: "controlsSaved", id });
+        notifyWidgetSave(next);
       }
       return next;
     },
