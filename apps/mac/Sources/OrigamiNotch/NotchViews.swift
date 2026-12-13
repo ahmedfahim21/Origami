@@ -400,6 +400,33 @@ private struct AskView: View {
     @FocusState private var focused: Bool
     private let tint = Color(nsColor: .systemBlue)
 
+    @ViewBuilder private var sending: some View {
+        if model.readingScreen {
+            RoundedRectangle(cornerRadius: 13).fill(.white.opacity(0.08))
+                .frame(width: 186, height: 26).accessibilityHidden(true)
+        } else if !model.included.isEmpty {
+            HStack(spacing: 8) {
+                Text("Sending · \(model.included.count)").foregroundStyle(.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.included) { source in
+                            Button { model.toggle(source.id) } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: source.symbol).foregroundStyle(tint)
+                                    Text(source.sendLabel).lineLimit(1).frame(maxWidth: 198)
+                                    Image(systemName: "xmark").font(.system(size: 10)).foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 9).frame(height: 26)
+                                .background(.white.opacity(0.10), in: Capsule())
+                            }.buttonStyle(.plain).help("Remove \(source.progressTitle)")
+                                .accessibilityLabel("Remove \(source.sendLabel)")
+                        }
+                    }
+                }
+            }.frame(height: 26).font(.system(size: 12)).disabled(model.changing || model.readingFile)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.adding {
@@ -441,6 +468,7 @@ private struct AskView: View {
                     .accessibilityLabel("Build in workspace")
                     .help(model.included.isEmpty ? "Choose a source first" : "Open workspace (Return)")
                 }.modifier(InputSurface())
+                sending
                 if model.question == nil { suggestions }
                 if !model.choices.isEmpty {
                     Flow {
@@ -451,6 +479,7 @@ private struct AskView: View {
                     }
                 }
             }
+            if model.adding { sending }
             if model.readingScreen {
                 VStack(spacing: 6) {
                     HStack {
@@ -489,7 +518,8 @@ private struct AskView: View {
                                         case .shot(let shot):
                                             if shot.needsPicture {
                                                 Image(nsImage: NSImage(cgImage: shot.image, size: .zero)).resizable().scaledToFit().frame(maxHeight: 112)
-                                                Text("Sent as a picture").foregroundStyle(.secondary)
+                                                Text("Image and recognized text").foregroundStyle(.secondary)
+                                                Text(shot.lines.joined(separator: "\n"))
                                             } else {
                                                 Text(shot.lines.joined(separator: "\n"))
                                             }
