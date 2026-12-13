@@ -1,3 +1,4 @@
+import { requestedDays, studyDays, type StudyDay } from "./study";
 import Anthropic from "@anthropic-ai/sdk";
 import { CLAUDE_MODEL, FAST_MODEL } from "../claude/client";
 import { taskProfile } from "../pipeline/context";
@@ -13,6 +14,7 @@ import { changeUser, repairUser, writeSystem, writeUser } from "./prompt";
  */
 
 export type WriteEvent =
+  | { type: "study"; total: number | null; day?: StudyDay }
   | { type: "delta"; text: string }
   | { type: "repairing"; problems: string[] }
   | { type: "done"; program: string; repaired: boolean }
@@ -75,6 +77,7 @@ function claudeWriter(data: AppData, editing: boolean, goal?: string): StreamTex
 export interface WriteOptions {
   allowed: Allowed;
   catalog: string;
+  resume?: { days: StudyDay[]; total: number };
   about?: string;
   goal?: string;
   /** To change an existing app instead of writing a new one. */
@@ -118,9 +121,20 @@ function checkDraft(code: string, allowed: Allowed, data: AppData, previous?: st
 
 export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerator<WriteEvent> {
   const stream = opts.stream ?? claudeWriter(data, !!opts.change, opts.goal);
-  const system = writeSystem(opts.catalog);
-  const first = opts.change ? changeUser(data, opts.change.code, opts.change.request, opts.about) : writeUser(data, opts.about, opts.goal);
   try {
+    const duration = requestedDays(opts.goal || "") ?? requestedDays(data.idea.title);
+    const names = opts.allowed.origami?.names;
+    if (!opts.change && data.idea.kind === "plan" && names instanceof Set && names.has("StudyPlan") &&
+        taskProfile(data, opts.goal).name === "Study schedule" && (duration === undefined || duration > 0 && duration <= 90) &&
+        data.items.some(row => Object.values(row.facts).some(f => f.confirmed))) {
+      const result = yield* studyDays(data, opts, stream, duration);
+      const checked = checkDraft(result.program, opts.allowed, data);
+      if (!checked.ok) throw new Error(checked.errors.join(" "));
+      return yield { type: "done", ...result };
+    }
+    if (opts.resume) throw new Error("Cannot resume these days in a different tool.");
+    const system = writeSystem(opts.catalog);
+    const first = opts.change ? changeUser(data, opts.change.code, opts.change.request, opts.about) : writeUser(data, opts.about, opts.goal);
     let code = "";
     for await (const text of stream({ system, messages: [{ role: "user", content: first }] }, opts.signal)) {
       code += text;
