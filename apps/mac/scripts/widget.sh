@@ -24,7 +24,7 @@ xcodebuild -quiet -project Widget/OrigamiWidgets.xcodeproj -target OrigamiCheckl
 ditto build/widget-products/Release/OrigamiChecklist.appex "$EXT"
 plutil -replace CFBundleShortVersionString -string "$ORIGAMI_VERSION" "$EXT/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$ORIGAMI_BUILD" "$EXT/Contents/Info.plist"
-for intent in ChecklistConfiguration FocusConfiguration SnapshotConfiguration UpdateSnapshot; do
+for intent in ChecklistConfiguration FocusConfiguration UpdateSnapshot; do
     grep -aq "$intent" "$EXT/Contents/Resources/Metadata.appintents/extract.actionsdata"
 done
 # A plain executable exits during gallery descriptor discovery on macOS 26.

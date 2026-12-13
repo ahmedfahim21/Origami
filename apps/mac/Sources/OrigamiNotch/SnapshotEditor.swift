@@ -14,10 +14,14 @@ struct SnapshotEditor: View {
     @State private var slot = 1
     @State private var published: String?
     @State private var occupant: String?
-    @State private var replacing = false
+    @State private var confirming = false
+    @State private var follow = true
+    @State private var checkID: UUID?
     @ObservedObject private var updates = LiveUpdates.shared
 
-    private var link: WidgetLink? {
+    private var link: WidgetLink? { follow ? availableLink : nil }
+    private var mode: String { link == nil ? "Snapshot" : "Linked" }
+    private var availableLink: WidgetLink? {
         guard let live = document.card.live, let row, live.itemIds.indices.contains(row), let entry else { return nil }
         return WidgetLink(appId: live.appId, rowId: live.itemIds[row], title: entry.title, primary: primary, secondary: secondary)
     }
@@ -31,7 +35,7 @@ struct SnapshotEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Desktop snapshot").font(.title).lineLimit(1).minimumScaleFactor(0.8)
+                Text("Desktop widget").font(.title).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer()
                 Text(document.widgetAdvice).font(.callout).foregroundStyle(.secondary)
             }
@@ -72,15 +76,27 @@ struct SnapshotEditor: View {
             Spacer(minLength: 0)
             Divider()
             if let errorText { Text(errorText).foregroundStyle(.red) }
-            Text(published ?? (copied ? "Click Import on a free Origami Snapshot widget." :
-                 "In Edit Widgets, add Origami Snapshot and match the slot. " +
-                 (link == nil ? "Publishing replaces the slot with the preview." : "Link follows the saved row. Manage sources in Updates.")))
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if availableLink != nil {
+                Toggle("Follow saved row", isOn: $follow).toggleStyle(.switch).controlSize(.small)
+                    .onChange(of: follow) { published = nil; checkID = nil }
+            }
+            HStack {
+                Text(published ?? (copied ? "Click Import on a free Origami slot." :
+                    (link == nil ? "Snapshot keeps these values until you publish again." :
+                        "Linked updates when the saved row changes while Origami is running.")))
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if checkID != nil {
+                    Spacer()
+                    Button("Hide Origami") { NSApp.hide(nil) }.help("Hide Origami to see the desktop")
+                }
+            }
             HStack {
                 Picker("Slot", selection: $slot) {
                     ForEach(1...4, id: \.self) { Text(String($0)).tag($0) }
                 }.fixedSize().onChange(of: slot, initial: true) {
                     published = nil
+                    copied = false
+                    checkID = nil
                     occupant = nil
                     do {
                         occupant = try SnapshotFiles.read(slot, in: SnapshotFiles.folder())?.title ?? updates.settings.widgets[slot]?.title
@@ -91,6 +107,7 @@ struct SnapshotEditor: View {
                     Button("Clear") {
                         do {
                             try updates.publish(nil, slot: slot, link: nil)
+                            checkID = nil
                             occupant = nil
                             errorText = nil
                             published = "Slot \(slot) disconnected. Any earlier imported snapshot is visible again."
@@ -115,12 +132,12 @@ struct SnapshotEditor: View {
                         Label(copied ? "Copied" : "Copy Snapshot", systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
                 }.fixedSize()
-                Button(link == nil ? "Publish" : "Link widget") {
-                    if occupant != nil { replacing = true } else { publish() }
-                }.buttonStyle(.borderedProminent)
-                    .confirmationDialog("Replace \(occupant ?? "snapshot") in slot \(slot)?", isPresented: $replacing, titleVisibility: .visible) {
-                        Button("Replace", role: .destructive) { publish() }
+                Button("Publish…") { confirming = true }.buttonStyle(.borderedProminent)
+                    .confirmationDialog("\(entry?.title ?? "") · Slot \(slot) · \(mode)", isPresented: $confirming, titleVisibility: .visible) {
+                        Button(occupant == nil ? "Publish" : "Replace", role: occupant == nil ? nil : .destructive) { publish() }
                         Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text((occupant.map { "Replaces \($0). " } ?? "") + "These values will be visible in Edit Widgets and on widgets using this slot.")
                     }
             }.controlSize(.large).disabled(entry == nil)
         }
@@ -149,16 +166,37 @@ struct SnapshotEditor: View {
             try updates.publish(entry, slot: slot, link: link)
             occupant = entry.title
             errorText = nil
-            published = "Slot \(slot) updated. In Edit Widget, choose slot \(slot)." + (link == nil ? "" : " Changes to this saved row follow automatically.")
+            let id = UUID()
+            checkID = id
+            let receipt = "\(entry.title) · Slot \(slot) · \(mode)"
+            let target = SnapshotFiles.kind(slot)
+            published = "\(receipt). Checking widgets…"
+            Task { @MainActor in
+                do {
+                    let configurations: [WidgetInfo] = try await withCheckedThrowingContinuation { continuation in
+                        WidgetCenter.shared.getCurrentConfigurations { continuation.resume(with: $0) }
+                    }
+                    let installed = configurations.contains { $0.kind == target }
+                    guard checkID == id else { return }
+                    published = installed
+                        ? "\(receipt). Widget configured. Check your desktop or Notification Center after macOS refreshes."
+                        : "\(receipt). Right-click the desktop → Edit Widgets → Origami → Slot \(slot)."
+                } catch {
+                    guard checkID == id else { return }
+                    published = "\(receipt). Check Edit Widgets → Origami → Slot \(slot)."
+                    errorText = "Couldn’t check placement. \(error.localizedDescription)"
+                }
+            }
         } catch { errorText = error.localizedDescription }
     }
 
     private func preview(_ entry: AnswerEntry, family: WidgetFamily) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(entry.date, style: .time)
+                Text("Slot \(slot)")
+                Text(mode).foregroundStyle(.secondary)
                 Spacer()
-                Image(systemName: "link")
+                Image(systemName: link == nil ? "camera" : "link")
             }.font(.caption).foregroundStyle(.secondary)
             AnswerWidgetView(entry, family: family)
         }
@@ -167,6 +205,7 @@ struct SnapshotEditor: View {
     }
 
     private func update() {
+        checkID = nil
         copied = false
         published = nil
         errorText = nil

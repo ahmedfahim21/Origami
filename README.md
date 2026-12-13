@@ -74,11 +74,11 @@ The full tool is a separate generated React view checked against the component c
 
 These are previews of the native views with sample data. macOS provides the background and controls placement.
 
-1. Launch the bundled Origami.app once. Right-click the desktop, choose [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) and search for Origami. Add Checklist, Focus or Snapshot. Running the Swift executable alone skips the extension.
+1. Launch the bundled Origami.app once. Right-click the desktop, choose [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) and search for Origami. Add Checklist, Focus or the slot you published to. Running the Swift executable alone skips the extension.
 2. For a checklist, select lines in Notes and press ⌃⌥W. Choose Copy for Widget. From a saved web app on Mac, choose Widget, select the names or use Edit as list, choose Copy for Widget and confirm in the Mac app.
 3. Click Import list on the empty widget or the import arrow on an existing list. Widgets with a blank List follow the most recent import. To keep a different list, right-click the widget → Edit Widget → List and enter `Packing :: Tickets | Adapter | Keys`. Identical lists share progress.
 4. For Focus, use Edit Widget to set the subject and a duration from 1 to 120 minutes. Start and stop it on the desktop. The timer has no alarm.
-5. For Snapshot, choose Widget → Use on Mac in a saved app, or press ⌃⌥W → Use in apps… for a local table. In Widget, choose a row, one or two values and a slot. Choose Link widget to follow a saved row or Publish for a fixed local snapshot or summary. Right-click the desktop widget → Edit Widget and match the slot. The small size shows the first value. Medium shows both. Repeat with different slots for up to four snapshots.
+5. For Snapshot, choose Widget → Use on Mac in a saved app, or press ⌃⌥W → Use in apps… for a local table. In Widget, choose a row, one or two values and a slot. Turn on Follow saved row for Linked updates while Origami runs, or leave it off for a fixed Snapshot. Choose Publish and confirm the result and slot. In Edit Widgets → Origami, add that numbered slot once. Publishing to it again updates the existing widget on the next macOS refresh. The small size shows the first value. Medium shows both. Repeat with different slots for up to four snapshots.
 
 <p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Small and medium desktop widget previews for Indiranagar, with monthly rent and walking time to the metro"></p>
 

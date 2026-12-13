@@ -38,7 +38,10 @@ import Testing
         let two = AnswerEntry(date: .now, title: "Gym", primary: .init(label: "Sets", value: "3"))
         #expect(try SnapshotFiles.read(1, in: folder) == nil)
         try SnapshotFiles.publish(one, slot: 1, in: folder)
-        try SnapshotFiles.publish(two, slot: 2, in: folder)
+        try SnapshotFiles.publish(two, slot: 2, in: folder, linked: true)
+        #expect(Set((1...4).map(SnapshotFiles.kind)).count == 4)
+        #expect(try SnapshotFiles.publication(1, in: folder)?.linked == false)
+        #expect(try SnapshotFiles.publication(2, in: folder)?.linked == true)
         #expect(try SnapshotFiles.read(1, in: folder) == one)
         #expect(throws: MetricTransfer.Invalid.self) { try SnapshotFiles.publish(one, slot: 5, in: folder) }
         #expect(throws: MetricTransfer.Invalid.self) {

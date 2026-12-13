@@ -93,7 +93,7 @@ struct WidgetLink: Codable, Equatable {
             if let slots = UserDefaults.standard.array(forKey: "accountSnapshotSlots") as? [Int], !slots.isEmpty {
                 for slot in slots { try SnapshotFiles.publish(nil, slot: slot, in: folder) }
                 UserDefaults.standard.removeObject(forKey: "accountSnapshotSlots")
-                WidgetCenter.shared.reloadTimelines(ofKind: "OrigamiSnapshot")
+                for slot in slots { WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot)) }
             }
             guard let next else { return }
             if let data = UserDefaults.standard.data(forKey: "updates." + next) {
@@ -141,10 +141,10 @@ struct WidgetLink: Codable, Equatable {
         if let link { revisions[link.appId] = nil }
         next.widgets[slot] = link
         if link != nil && (owner == nil || problem != nil) { throw URLError(.userAuthenticationRequired) }
-        try SnapshotFiles.publish(entry, slot: slot, in: SnapshotFiles.folder())
+        try SnapshotFiles.publish(entry, slot: slot, in: SnapshotFiles.folder(), linked: link != nil)
         if owner != nil { try save(next) }
         UserDefaults.standard.set(Array(next.widgets.keys), forKey: "accountSnapshotSlots")
-        WidgetCenter.shared.reloadTimelines(ofKind: "OrigamiSnapshot")
+        WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot))
     }
 
     private func tick() {

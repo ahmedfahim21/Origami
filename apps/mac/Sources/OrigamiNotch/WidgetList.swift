@@ -156,6 +156,14 @@ struct SnapshotBackground: View {
 /// The extension is granted read-only access to this directory, never to the
 /// host's saved apps, source bindings or web session.
 enum SnapshotFiles {
+    static func kind(_ slot: Int) -> String { "OrigamiSnapshot\(slot)" }
+
+    // Mode travels atomically with the approved values. The extension never reads row IDs.
+    struct Publication: Codable {
+        let entry: AnswerEntry
+        let linked: Bool
+    }
+
     static func folder() throws -> URL {
         guard let path = getpwuid(getuid())?.pointee.pw_dir else { throw CocoaError(.fileNoSuchFile) }
         return URL(fileURLWithPath: String(cString: path), isDirectory: true)
@@ -168,15 +176,25 @@ enum SnapshotFiles {
     }
 
     static func read(_ slot: Int, in folder: URL) throws -> AnswerEntry? {
+        try publication(slot, in: folder)?.entry
+    }
+
+    static func publication(_ slot: Int, in folder: URL) throws -> Publication? {
         let url = try file(slot, in: folder)
-        do { return try MetricTransfer.decode(Data(contentsOf: url)) }
+        do {
+            let data = try Data(contentsOf: url)
+            let value = try JSONDecoder().decode(Publication.self, from: data)
+            _ = try MetricTransfer.encode(value.entry)
+            return value
+        }
         catch CocoaError.fileReadNoSuchFile { return nil }
     }
 
-    static func publish(_ entry: AnswerEntry?, slot: Int, in folder: URL) throws {
+    static func publish(_ entry: AnswerEntry?, slot: Int, in folder: URL, linked: Bool = false) throws {
         let file = try file(slot, in: folder)
         if let entry {
-            let data = try MetricTransfer.encode(entry)
+            _ = try MetricTransfer.encode(entry)
+            let data = try JSONEncoder().encode(Publication(entry: entry, linked: linked))
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try data.write(to: file, options: .atomic)
         } else if FileManager.default.fileExists(atPath: file.path) {

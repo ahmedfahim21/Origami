@@ -370,7 +370,7 @@ export function Playground() {
           {[
             { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the schedule in a Mac workspace. For a quick look, choose Preview in notch from the clock menu." },
             { shot: "review", title: "Compare two things at once", text: "See rent and walking time together. Pick other columns, change the order or open Table to edit your shortlist before exporting." },
-            { shot: "snapshot", title: "Keep the numbers you care about", text: "Choose Widget → Use on Mac. Link a saved row, then add Origami Snapshot in Edit Widgets with the same slot." },
+            { shot: "snapshot", title: "Keep the numbers you care about", text: "Choose Widget → Use on Mac. Publish a saved row, then add the same numbered slot in Edit Widgets → Origami." },
             { shot: "focus", title: "Start a focus session", text: "Add Origami Focus from Edit Widgets. Set a subject and duration, then start or stop your timer on the desktop." },
           ].map(({ shot, title, text }) => (
             <article key={shot}>
