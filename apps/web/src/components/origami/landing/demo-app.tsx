@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUpRight, PanelsTopLeft, Check, ChevronRight, Clock3, GraduationCap, Languages, Smartphone, MapPin, Minus, Plus, RotateCcw } from "lucide-react";
+import styles from "./paper.module.css";
 import Image from "next/image";
 import { useState } from "react";
 import { DEMO_CODE, DEMO_DATA, offerInPaise } from "@/lib/demo";
@@ -12,11 +13,11 @@ import { openWebSource } from "../sources-sheet";
 import { Button } from "@/components/ui/button";
 
 const samples = [
-  { name: "Widget", icon: PanelsTopLeft, shot: "compose", title: "A checklist from Notes", context: "Select a packing list in Notes and press ⌃⌥W. Edit the list, preview the layout and publish to a slot. Add that slot in Edit Widgets → Origami.", action: "Desktop widget…" },
-  { name: "Phones", icon: Smartphone, shot: "phones", title: "Which phone fits my budget?", context: "Apple India and Samsung India specs, plus two Amazon.in offers.", action: "Compare phones" },
-  { name: "Colleges", icon: GraduationCap, shot: "colleges", title: "Which branch would I choose?", context: "IIT Madras, NIT Trichy, BITS Pilani and JoSAA tabs.", action: "Compare colleges" },
-  { name: "Jaipur", icon: MapPin, shot: "trip", title: "Three days in Jaipur", context: "Tourism pages, a bazaar guide and train tickets.", action: "Plan each day" },
-  { name: "Kannada", icon: Languages, shot: "kannada", title: "Kannada at the market", context: "A phrasebook and a Bengaluru shopping guide.", action: "Quiz me" },
+  { name: "Jaipur", tint: "bg-strawberry", icon: MapPin, shot: "trip", title: "Plan three days in Jaipur", context: "Your train tickets and travel guides become an itinerary. Shift a day’s start time or tick off a stop.", sources: "Jaipur tourism pages, an Amer Fort guide and train tickets", action: "Plan each day", App: Trip },
+  { name: "Phones", tint: "bg-blueberry", icon: Smartphone, shot: "phones", title: "Which phone is the better deal?", context: "Compare Apple and Samsung specs. Enter two Amazon.in offers after discounts to see how much you’d save.", sources: "Apple India, Samsung India and two Amazon.in offers", action: "Compare phones", App: Phones },
+  { name: "Colleges", tint: "bg-mint", icon: GraduationCap, shot: "colleges", title: "Find the right college for you", context: "Weigh branch, budget and location for IIT Madras, NIT Trichy and BITS Pilani. The ratings are examples you can change.", sources: "IIT Madras, NIT Trichy, BITS Pilani and JoSAA", action: "Compare colleges", App: Ranker },
+  { name: "Kannada", tint: "bg-lemon", icon: Languages, shot: "kannada", title: "Practise Kannada at the market", context: "Turn a phrasebook and a Bengaluru shopping guide into a three-question quiz. Pick the English meaning.", sources: "Two Kannada vocabulary guides and a Bengaluru market guide", action: "Quiz me", App: Quiz },
+  { name: "Widget", tint: "bg-lavender", icon: PanelsTopLeft, shot: "compose", title: "Pack straight from Notes", context: "Select a packing list and press ⌃⌥W to make a widget. Try checking off an item in this preview.", sources: "The Jaipur packing list from Notes", action: null, App: WidgetExample },
 ];
 
 const days = [
@@ -34,7 +35,7 @@ function Trip() {
     <div className="grid sm:grid-cols-[43%_1fr]">
       <div className="relative min-h-44 overflow-hidden rounded-2xl sm:min-h-80">
         <Image
-          priority
+          unoptimized
           fill
           sizes="(max-width:640px) 94vw, 430px"
           src="/art/jaipur.webp"
@@ -44,7 +45,7 @@ function Trip() {
       </div>
       <div className="min-w-0 px-2 pt-5 pb-2 sm:px-7 sm:py-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-[26px] tracking-tight">3 days in Jaipur</h3>
+          <h3 className="text-[26px] tracking-tight">{days[day][0]}</h3>
           <span className="text-xs text-muted-foreground tabular-nums">{done.length} / 12 visited</span>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-1">
@@ -53,9 +54,9 @@ function Trip() {
               key={name}
               aria-pressed={day === i}
               onClick={() => setDay(i)}
-              className="rounded-full px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted aria-pressed:bg-peach aria-pressed:text-peach-ink"
+              className="rounded-full px-3 py-2 text-sm text-muted-foreground hover:bg-muted aria-pressed:bg-lavender aria-pressed:text-lavender-ink"
             >
-              Day {i + 1}{day === i && " · " + name}
+              Day {i + 1}
             </button>
           ))}
           <div className="ml-auto flex items-center gap-1 text-sm">
@@ -113,7 +114,7 @@ function Quiz() {
   const q = quiz[index];
   return (
     <div className="grid sm:grid-cols-[43%_1fr]">
-      <div className="flex flex-col items-center gap-3 overflow-hidden rounded-2xl bg-peach pb-6 text-peach-ink">
+      <div className="flex flex-col items-center gap-3 overflow-hidden rounded-2xl bg-lavender pb-6 text-lavender-ink">
         <div className="relative mb-3 h-40 w-full sm:min-h-48 sm:flex-1">
           <Image src="/art/market.webp" alt="A shopper at a vegetable market" fill sizes="420px" className="object-cover" />
         </div>
@@ -319,84 +320,44 @@ function WidgetExample() {
   </>;
 }
 
-export function Playground() {
-  const [active, setActive] = useState(1);
-  const [visited, setVisited] = useState(() => new Set([active]));
+export function Playground({ example }: { example?: string }) {
+  const initial = Math.max(0, samples.findIndex(sample => sample.name.toLowerCase() === example));
+  const [active, setActive] = useState(initial);
+  const [visited, setVisited] = useState(() => new Set([initial]));
   const sample = samples[active];
   return (
-    <>
-      <section className="mx-auto grid max-w-[1100px] items-center gap-8 pt-8 pb-12 sm:pt-14 lg:grid-cols-[.88fr_1.12fr] lg:gap-12 lg:pb-20">
-        <div className="max-w-xl">
-          <h1 className="text-[clamp(2.8rem,5.1vw,4.6rem)] leading-[1.01] tracking-[-.065em] text-balance">Make a tool from what’s open.</h1>
-          <p className="mt-5 max-w-md text-lg leading-relaxed text-pretty text-muted-foreground">
-            Select text in Notes, a PDF in Preview or a few tabs. Your Mac’s notch suggests what to make. Build and edit in a Mac workspace, then keep a widget on your desktop.
-          </p>
-          <div className="mt-7 flex flex-wrap items-center gap-3">
-            <Button asChild size="lg" className="rounded-full"><a href="/docs">Set up on Mac <ArrowUpRight /></a></Button>
-            <Button asChild size="lg" variant="outline" className="rounded-full"><a href="#examples">Try the examples</a></Button>
+    <section id="examples" aria-label="Interactive examples" className="mx-auto max-w-[1060px] scroll-mt-6 pt-4">
+      <div role="group" aria-label="Choose an example" className={styles.dock}>
+        {samples.map(({ name, icon: Icon, tint }, i) => (
+          <button key={name} data-press onClick={() => { setActive(i); setVisited(previous => new Set(previous).add(i)); }}
+            aria-pressed={active === i} aria-controls="sample-app">
+            <Icon className={tint}/>{name}
+          </button>
+        ))}
+      </div>
+      <div id="sample-app" className="rounded-[30px] border border-black/10 bg-card p-2 text-card-foreground shadow-[0_12px_40px_-12px_#1520391a,0_2px_4px_#15203908] sm:p-3 dark:border-white/15">
+        <div key={sample.shot} className="flex flex-wrap items-center justify-between gap-3 px-3 py-4 sm:px-5 sm:py-5">
+          <div aria-live="polite" className="max-w-[680px]">
+            <h2 className="text-2xl tracking-tight">{sample.title}</h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{sample.context}</p>
           </div>
-          <p className="mt-4 text-sm text-muted-foreground">Already running? Press <kbd className="rounded-md border bg-card px-2 py-1 font-sans text-foreground">⌃ ⌥ Space</kbd></p>
+          <details className="group w-full sm:w-auto sm:open:w-full">
+            <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-full border px-3 py-2 text-sm hover:bg-muted [&::-webkit-details-marker]:hidden">
+              <span className="group-open:hidden">{!sample.action ? "See the original list" : "What was open?"}</span><span className="hidden group-open:inline">Hide preview</span>
+              <ChevronRight size={15} className="group-open:rotate-90"/>
+            </summary>
+            <figure className="mt-3 rounded-2xl bg-muted text-center">
+              <Image unoptimized width={1120} height={810} src={"/guide/" + sample.shot + ".webp"} alt={sample.sources}
+                className="mx-auto h-auto max-w-[min(100%,480px)] drop-shadow-lg" />
+              <figcaption className="p-4 text-sm">{!sample.action
+                ? "With the packing list selected in Notes, ⌃⌥W opened this checklist on the Mac."
+                : sample.sources + " were open. Origami suggested “" + sample.action + "” in the notch."}</figcaption>
+            </figure>
+          </details>
         </div>
-        <div className="relative mx-auto aspect-[1.28] w-full max-w-[640px] overflow-hidden rounded-[28px] bg-muted">
-          <Image src="/art/study.webp" priority fill alt="" className="object-cover" sizes="(max-width: 800px) 95vw, 600px" />
-          <Image src="/guide/suggest.webp" priority unoptimized width={1120} height={810} alt="The Mac notch suggests a study plan from selected text in Notes and a related interview guide in Preview"
-            className="absolute top-0 left-1/2 h-auto w-[85%] -translate-x-1/2 drop-shadow-xl" />
-        </div>
-      </section>
-
-      <section id="examples" aria-label="Interactive examples" className="mx-auto max-w-[1060px] scroll-mt-6 border-t pt-9">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-3xl tracking-tight">Try a workflow</h2>
-          <div className="flex flex-wrap gap-1 rounded-2xl bg-muted p-1">
-            {samples.map(({ name, icon: Icon }, i) => (
-              <button key={name} data-press onClick={() => { setActive(i); setVisited(previous => new Set(previous).add(i)); }} aria-pressed={active === i}
-                className="flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-4 sm:text-sm">
-                <Icon className="hidden size-4 sm:block" />{name}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div key={sample.shot} className="mb-4 grid items-center gap-5 rounded-3xl bg-muted/60 px-5 pb-5 sm:grid-cols-[1fr_46%] sm:gap-9 sm:px-8">
-          <div className="order-last sm:order-first sm:pt-5">
-            <p className="text-xs text-muted-foreground">Example Mac setup</p>
-            <h3 className="mt-2 text-2xl tracking-tight">{sample.title}</h3>
-            <p className="mt-2 text-sm text-muted-foreground">{sample.context}</p>
-            <p className="mt-4 text-sm">Choose “{sample.action}” in the notch.</p>
-          </div>
-          <div className="relative aspect-[1.52]">
-            <Image unoptimized fill src={"/guide/" + sample.shot + ".webp"} alt={sample.context} className="object-contain object-top motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150" />
-          </div>
-        </div>
-        <div className="rounded-[26px] border bg-card p-2 shadow-sm sm:p-3">
-          {visited.has(0) && <div hidden={active !== 0}><WidgetExample /></div>}
-          {visited.has(1) && <div hidden={active !== 1}><Phones /></div>}
-          {visited.has(2) && <div hidden={active !== 2}><Ranker /></div>}
-          {visited.has(3) && <div hidden={active !== 3}><Trip /></div>}
-          {visited.has(4) && <div hidden={active !== 4}><Quiz /></div>}
-        </div>
-      </section>
-
-      <section className="mx-auto mt-16 max-w-[1060px] border-t pt-10">
-        <h2 className="text-3xl tracking-tight">Back on your Mac</h2>
-        <div className="mt-6 grid gap-6 sm:grid-cols-2">
-          {[
-            { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the schedule in a Mac workspace. For a quick look, choose Preview in notch from the clock menu." },
-            { shot: "review", title: "Compare two things at once", text: "See rent and walking time together. Pick other columns, change the order or open Table to edit your shortlist before exporting." },
-            { shot: "snapshot", title: "Give each decision its own widget", text: "Choose Desktop widget in the toolbar. Link a rent comparison, keep your progress or count down to a trip. Add the matching slot in Edit Widgets → Origami." },
-            { shot: "focus", title: "Start a focus session", text: "Add Origami Focus from Edit Widgets. Set a subject and duration, then start or stop your timer on the desktop." },
-          ].map(({ shot, title, text }) => (
-            <article key={shot}>
-              <div className="relative aspect-[1.5] overflow-hidden rounded-3xl bg-lavender">
-                <Image fill sizes="500px" src={shot === "plan" || shot === "focus" ? "/art/study.webp" : "/art/bengaluru.webp"} alt="" className="object-cover" />
-                <Image width={780} height={620} unoptimized src={"/guide/" + shot + ".webp"} alt={title}
-                  className={"absolute left-1/2 h-auto -translate-x-1/2 drop-shadow-lg " + (shot === "plan" ? "top-0 w-[78%]" : shot === "focus" ? "top-1/2 w-[46%] -translate-y-1/2" : "top-1/2 w-[93%] -translate-y-1/2 rounded-xl")} />
-              </div>
-              <h3 className="mt-4 text-xl tracking-tight">{title}</h3>
-              <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{text}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-    </>
+        {samples.map(({ App, name }, i) => visited.has(i) &&
+          <div key={name} hidden={active !== i} className={visited.size > 1 ? styles.result : undefined}><App /></div>)}
+      </div>
+    </section>
   );
 }
