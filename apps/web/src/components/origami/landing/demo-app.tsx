@@ -184,7 +184,7 @@ function Ranker() {
   const [source, setSource] = useState<SourceClick | null>(null);
   return (
     <>
-      <SandboxApp code={DEMO_CODE} data={DEMO_DATA} saved={saved} save={(k, v) => setSaved((s) => ({ ...s, [k]: v }))} openSource={setSource} />
+      <SandboxApp example="colleges" code={DEMO_CODE} data={DEMO_DATA} saved={saved} save={(k, v) => setSaved((s) => ({ ...s, [k]: v }))} openSource={setSource} />
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer py-3 text-muted-foreground">Sort and copy the original ratings</summary>
         <LiveWorkspace data={DEMO_DATA} />

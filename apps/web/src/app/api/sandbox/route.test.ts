@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { DEMO_CODE, DEMO_DATA } from "@/lib/demo";
+import { GET as colleges } from "./colleges/route";
 import { POST } from "./route";
 
 const data = {
@@ -21,6 +23,17 @@ const post = (body: unknown, origin: string | null = "http://127.0.0.1:4747") =>
   });
 
 describe("POST /api/sandbox", () => {
+  it("serves the entire checked college app as a precompiled public example", async () => {
+    const live = await POST(post({ code: DEMO_CODE, data: DEMO_DATA }));
+    const sample = await colleges();
+    expect(live.status).toBe(200);
+    expect(sample.status).toBe(200);
+    const result = await sample.json();
+    expect(result).toEqual(await live.json());
+    expect(result.js).toContain("weights");
+    expect(result.css).toContain(".tabular-nums");
+  }, 60_000);
+
   it("turns the code into runnable JS and only the CSS it uses, without being signed in", async () => {
     const res = await POST(post({ code: CODE, data }));
     expect(res.status).toBe(200);
