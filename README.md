@@ -70,29 +70,29 @@ The full tool is a separate generated React view checked against the component c
 
 | Origami Checklist | Origami Focus |
 | --- | --- |
-| <img src="apps/web/public/guide/widget.webp" width="344" alt="WidgetKit checklist with three interview tasks and a progress ring"> | <img src="apps/web/public/guide/focus.webp" width="344" alt="WidgetKit 25 minute focus timer with an illustrated paper crane"> |
+| <img src="apps/web/public/guide/widget.webp" width="344" alt="WidgetKit checklist with three interview tasks and a progress ring"> | <img src="apps/web/public/guide/focus.webp" width="161" alt="Small WidgetKit timer set for 25 minutes"> |
 
 These are previews of the native views with sample data. macOS provides the background and controls placement.
 
 1. In a saved app, click the folded checklist in the Mac toolbar or choose More → Desktop widget. For a local list, select lines in Notes, press ⌃⌥W and choose Desktop widget.
-2. Preview the layout and size. Choose a numbered slot and confirm Publish. Linked follows the saved app while Origami runs. Snapshot keeps a fixed copy. You can replace an existing slot without removing it from the desktop.
-3. The first time you use a slot, right-click the desktop → [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) → Origami. Add the matching slot at the size you want. Each of six slots supports small, medium, large and extra large. Launch the bundled app once for macOS to discover the extension.
+2. Choose a layout and size. Each size selects one slot automatically. Medium uses Slot 1, small uses Slot 2, large uses Slot 3 and extra large uses Slot 4. Check the current occupant before choosing Publish or Replace.
+3. The first time you use a size, right-click the desktop → [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) → Origami. Choose the matching size and slot. Unused slots have a dashed outline and say Available. Replacing a publication updates the existing widget after macOS refreshes it.
 
-For a study plan, choose Progress and check the counts in the preview. Leave Follow plan progress on. If Slot 1 shows an older snapshot, select Slot 1 and confirm Replace. A linked plan uses its overall task counter, which can differ from the number of sources. Plans without an identifiable counter can still publish a snapshot of the checklist in Review.
+For a private study plan, choose Progress. If the plan reports several measures, choose which one to track. Leave Follow plan progress on for a linked widget. To replace an older snapshot, pick its size and confirm Replace. Linked widgets follow saves while Origami runs. Snapshots stay fixed. Source inputs never count as scheduled tasks. When the plan has no supported measure, Progress is hidden.
 
-Origami Focus and Origami Checklist are separate interactive widgets. Edit Focus to set the subject and duration, then start or stop it on the desktop. It has no alarm. For an independent checklist, choose ⌃⌥W → More → Copy unfinished tasks for Origami Checklist and use Import list on the widget. Identical imported lists share progress.
+Focus (small) and Checklist (medium) work independently of the four slots. Edit Focus to set the subject and duration, then start or stop it on the desktop. It has no alarm. For an independent checklist, choose ⌃⌥W → More → Copy unfinished tasks for Origami Checklist and use Import list on the widget. Identical imported lists share progress.
 
-<p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Native sample previews of a Bengaluru rent comparison, an Indiranagar rent and metro card, a study progress ring and a Jaipur trip countdown"></p>
+<p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Native sample previews of a Bengaluru rent comparison, an Indiranagar rent and metro card, a study progress ring and a focus timer"></p>
 
 | Layout | What appears on the desktop | Updates |
 | --- | --- | --- |
 | Spotlight | One or two reviewed values, such as rent and metro time | Link a saved row or publish a snapshot |
 | Compare | Bars for the first six reviewed options with comparable values in one unit | Link the displayed options or publish a snapshot |
-| Progress | A ring showing completed tasks and the total | Link an eligible private plan or publish a snapshot |
+| Progress | A task or metric count, or a percentage when only that is known | Link an eligible private plan or publish a snapshot |
 | List | Up to six unfinished tasks, shortlisted names or study topics | Snapshot |
 | Countdown | Days until an event you choose, with a week strip at larger sizes | The saved date stays fixed. The day count advances locally |
 
-Small and medium charts show fewer rows. Check the confirmation before publishing because other sizes can show more. The reusable views and validation live in [OpenUIAppleWidgets](https://github.com/ahmedfahim21/OpenUIApple/tree/c09be2bb93b92fc8bd0729405919a7a69cd0bfc4/Sources/OpenUIAppleWidgets). Origami manages access, selection, storage and refresh.
+Small and medium charts show fewer rows. Check the confirmation before publishing to see the complete set of values being published. The reusable views and validation live in [OpenUIAppleWidgets](https://github.com/ahmedfahim21/OpenUIApple/tree/c09be2bb93b92fc8bd0729405919a7a69cd0bfc4/Sources/OpenUIAppleWidgets). Origami manages access, selection, storage and refresh.
 
 Clear disconnects the slot and reveals any earlier manual import. For a manual copy in Spotlight, choose More → Copy Snapshot, then Import on an unused widget. For any layout, choose More → Save Widget.json to review and export a static snapshot. The file includes the full visual, even when the small preview shows fewer rows. The [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple) displays the primary metric. There is no automatic transfer to a watch.
 

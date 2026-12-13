@@ -292,9 +292,9 @@ function WidgetExample() {
     </div>
     {gallery ? <figure className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
       <Image src="/guide/snapshot.webp" width={1492} height={772} unoptimized className="mx-auto w-full max-w-[840px] rounded-2xl"
-        alt="Native previews showing a Bengaluru rent comparison, rent and metro values, interview progress and a trip countdown" />
+        alt="Native previews showing a Bengaluru rent comparison, rent and metro values, interview progress and a focus timer" />
       <figcaption className="mx-auto max-w-xl px-3 py-4 text-center text-sm text-muted-foreground">
-        Six slots, each available in four sizes. Link prices to saved results or keep a snapshot. Sample data shown.
+        One slot per size. Follow a saved result or keep a snapshot. Sample data shown.
       </figcaption>
     </figure> : <div className="relative grid min-h-96 place-items-center overflow-hidden rounded-2xl p-4">
     <Image fill src="/art/jaipur.webp" sizes="(max-width: 1100px) 98vw, 1030px" alt="" className="object-cover" />
@@ -389,7 +389,7 @@ export function Playground() {
               <div className="relative aspect-[1.5] overflow-hidden rounded-3xl bg-lavender">
                 <Image fill sizes="500px" src={shot === "plan" || shot === "focus" ? "/art/study.webp" : "/art/bengaluru.webp"} alt="" className="object-cover" />
                 <Image width={780} height={620} unoptimized src={"/guide/" + shot + ".webp"} alt={title}
-                  className={"absolute left-1/2 h-auto -translate-x-1/2 drop-shadow-lg " + (shot === "plan" ? "top-0 w-[78%]" : shot === "focus" ? "top-1/2 w-[68%] -translate-y-1/2" : "top-1/2 w-[93%] -translate-y-1/2 rounded-xl")} />
+                  className={"absolute left-1/2 h-auto -translate-x-1/2 drop-shadow-lg " + (shot === "plan" ? "top-0 w-[78%]" : shot === "focus" ? "top-1/2 w-[46%] -translate-y-1/2" : "top-1/2 w-[93%] -translate-y-1/2 rounded-xl")} />
               </div>
               <h3 className="mt-4 text-xl tracking-tight">{title}</h3>
               <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{text}</p>

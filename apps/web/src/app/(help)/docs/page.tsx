@@ -7,7 +7,7 @@ const steps = [
   ["Space", "Create a tool", "Select text or open a few tabs. Check the sources in the notch and deselect anything private. Choose a suggestion or describe your goal. Press Return and answer any follow-up. In the workspace, check a value against its source, then ask for a change."],
   ["X", "Capture an area", "Drag over a table or a paragraph. Origami reads text on your Mac. If there’s too little text, the image itself can go to the model. Review the crop before submitting."],
   ["C", "Collect on your Mac", "Compare amounts, review dates or copy links from visible windows. Select text to create a widget. Refresh after switching apps. Collect works offline."],
-  ["W", "Keep a widget", "Select text and choose Desktop widget. In a saved app, click the folded checklist in the toolbar. Pick a layout and publish to one of six slots. Right-click the desktop → Edit Widgets → Origami and add the matching slot once. Linked follows saved changes. Snapshot stays fixed. For a separate window, choose More → Open floating window."],
+  ["W", "Keep a widget", "Select text and choose Desktop widget. In a saved app, click the folded checklist in the toolbar. Pick a layout and size. Medium uses Slot 1, small Slot 2, large Slot 3 and extra large Slot 4. For plans, choose Progress and the metric to track. Confirm Publish or Replace. Right-click the desktop → Edit Widgets → Origami and add the matching slot once. A dashed outline means the slot is available. Linked follows saved changes. Snapshot stays fixed. For a separate window, choose More → Open floating window."],
 ];
 
 export default function Guide() {
