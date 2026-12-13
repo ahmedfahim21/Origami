@@ -74,6 +74,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var talkKeys: TalkKeys!
 
+    // A second launch from Finder or Spotlight should reveal the app even
+    // when only the menu bar item is running. Never capture Finder on reopen.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows visible: Bool) -> Bool {
+        guard let notch, !visible, !notch.isOpen else { return true }
+        if let session = notch.workspaces.sessions.last {
+            session.present()
+        } else if !notch.workspaces.showLibrary() {
+            notch.open(reading: false)
+        }
+        return false
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         CardWindows.shared.restore()
         notch = NotchController()
@@ -276,7 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func discardDraft() { notch.model.discardDraft() }
 
     @objc private func openWorkspace() {
-        if notch.workspaces.open(.library) { notch.close(why: "menu") }
+        if notch.workspaces.showLibrary() { notch.close(why: "menu") }
     }
 
     @objc private func showWorkspace(_ sender: NSMenuItem) {

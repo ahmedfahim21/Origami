@@ -57,6 +57,20 @@ import Testing
         #expect(model.collection?.reviews.isEmpty == true && model.sources.isEmpty)
     }
 
+    @Test func bareChatClocksDoNotCrowdOutEvents() throws {
+        var snapshot = WindowCollection()
+        snapshot.receive(.init(windows: [
+            .init(app: "ChatGPT", bundle: nil, title: "Trip", lines: [
+                "16:29", "16:30", "16:33", "5:03 PM", "· 11:05 ·", "09:40", "Bad 27:89",
+                "Board at 16:45", "19:30 Dinner", "22 Dec 2026"
+            ], front: true)
+        ]))
+        #expect(snapshot.reviews.map(\.id) == [.dates])
+        let dates = try #require(snapshot.reviews.first)
+        #expect(dates.card.rows.map(\.name) == ["Board at 16:45", "19:30 Dinner", "22 Dec 2026"])
+        #expect(dates.action == "Review 3 reminders")
+    }
+
     @Test func copyUsesOnlyReviewedValuesAndDropsDuplicateLines() {
         var snapshot = WindowCollection()
         snapshot.receive(.init(windows: [

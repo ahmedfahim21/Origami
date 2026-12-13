@@ -23,6 +23,10 @@ enum WorkspaceDestination {
         return UUID(uuidString: url.lastPathComponent)
     }
 
+    static func reusableLibrary(_ url: URL, failed: Bool, closing: Bool) -> Bool {
+        !failed && !closing && trusted(url) && url.path == library.url.path
+    }
+
     static func allows(_ url: URL) -> Bool {
         trusted(url) && (["/app", "/app/settings", "/app/from-mac"].contains(url.path) || appID(url) != nil)
     }
@@ -92,13 +96,14 @@ struct WorkspaceInput {
         for session in sessions { session.closeImmediately() }
     }
 
-    func findSavedTool() {
+    // Only File > New Workspace explicitly asks for a second library.
+    @discardableResult func showLibrary(search: Bool = false) -> Bool {
         if let library = sessions.first(where: { $0.isLibrary }) {
             library.present()
-            library.focusSearch()
-        } else {
-            open(.library)
+            if search { library.focusSearch() }
+            return true
         }
+        return open(.library)
     }
 
     @discardableResult func open(_ destination: WorkspaceDestination) -> Bool {
@@ -176,7 +181,7 @@ struct WorkspaceInput {
     private var sidebarItem: NSSplitViewItem?
     private var items: [String: NSToolbarItem] = [:]
     var title: String { window?.title ?? "Workspace" }
-    var isLibrary: Bool { !failed && !closing && (web.url ?? target).path == "/app" }
+    var isLibrary: Bool { WorkspaceDestination.reusableLibrary(web.url ?? target, failed: failed, closing: closing) }
     var appID: UUID? { WorkspaceDestination.appID(web.url ?? target) }
 
     init(_ manager: WorkspaceWindows, owner: String, destination: WorkspaceDestination) {
@@ -196,7 +201,7 @@ struct WorkspaceInput {
         window.minSize = NSSize(width: 620, height: 480)
         window.title = target.path == "/app/from-mac" ? "Making your app" : "Origami"
         window.toolbarStyle = .unified
-        let bar = NSToolbar(identifier: "OrigamiWorkspace")
+        let bar = Self.makeToolbar()
         bar.delegate = self
         bar.displayMode = .iconOnly
         let view = NSView()
@@ -451,6 +456,12 @@ struct WorkspaceInput {
         ("share", "Share", "square.and.arrow.up"), ("pin", "Keep on Top", "pin"), ("browser", "Open in Browser", "safari")
     ]
 
+    // AppKit mirrors insertions across toolbars with the same identifier.
+    // Library and build windows have different sidebar and action indices.
+    static func makeToolbar() -> NSToolbar {
+        NSToolbar(identifier: NSToolbar.Identifier("OrigamiWorkspace-" + UUID().uuidString))
+    }
+
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .space] +
             Self.tools.map { NSToolbarItem.Identifier($0.0) }
@@ -514,7 +525,7 @@ struct WorkspaceInput {
 
     @objc private func importFile() { manager?.notch?.importFromWorkspace() }
 
-    @objc func findSavedTool(_ sender: Any?) { manager?.findSavedTool() }
+    @objc func findSavedTool(_ sender: Any?) { manager?.showLibrary(search: true) }
 
     func focusSearch() {
         window?.makeFirstResponder(web)

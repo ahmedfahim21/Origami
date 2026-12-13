@@ -33,6 +33,47 @@ import Testing
         ]))
     }
 
+    @Test func firstPasteDetectsFormatAndEditsRespectUserChoice() {
+        var draft = WidgetDraft()
+        draft.editorText = "Area|Rent\nHSR|₹35,000"
+        #expect(draft.format == .table)
+        draft.format = .checklist
+        draft.editorText += "\nIndiranagar|₹42,000"
+        #expect(draft.format == .checklist)
+        var cards = WidgetDraft()
+        cards.editorText = "ನೀರು :: water"
+        #expect(cards.format == .study)
+        var explicit = WidgetDraft()
+        explicit.format = .table
+        explicit.editorText = "Hello :: world"
+        #expect(explicit.format == .table)
+    }
+
+    @Test func reviewCanInvalidateTheLayoutWithoutChangingTheSlotOrSync() {
+        let choice = WidgetChoice(size: .large, layout: .comparison, follow: false)
+        #expect(choice.validLayout(in: [.list, .comparison], fallback: .list) == .comparison)
+        #expect(choice.validLayout(in: [.spotlight, .list], fallback: .spotlight) == .spotlight)
+        #expect(choice.size?.slot == 3)
+        #expect(!choice.follow)
+    }
+
+    @Test func pastedMarkdownTableSkipsFormattingAndKeepsBlankValues() throws {
+        let draft = WidgetDraft(text: """
+        | Area | Rent | Metro |
+        | :--- | ---: | :---: |
+        | HSR | ₹35,000 | 30 min |
+        | Bellandur | | 15 min |
+        """)
+        #expect(draft.format == .table)
+        let expected = try WidgetDraft(text: "Area\tRent\tMetro\nHSR\t₹35,000\t30 min\nBellandur\t\t15 min").card()
+        #expect(try draft.card() == expected)
+        #expect(try WidgetDraft(text: "Area|Rent|Metro\n---|---|---\nHSR|₹35,000|30 min\nBellandur||15 min").card() == expected)
+        #expect(throws: WidgetDraft.InputError.self) { try WidgetDraft(text: "| A | B |\n| --- | --- |").card() }
+        #expect(throws: WidgetDraft.InputError.invalidRow(3)) {
+            try WidgetDraft(text: "| A | B |\n| --- | --- |\n| HSR |").card()
+        }
+    }
+
     @Test func spreadsheetRowsKeepColumnOrderAndMissingValues() throws {
         let draft = WidgetDraft(text: "Area\tRent\tTime\nHSR\t₹35,000\t30 min\nBellandur\t\t15 min")
         #expect(draft.format == .table)

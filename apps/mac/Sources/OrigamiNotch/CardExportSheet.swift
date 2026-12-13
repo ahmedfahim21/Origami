@@ -75,6 +75,7 @@ struct CardActions: View {
 
     let document: CardDocument
     @State var destination = Destination.review
+    @State private var widgetChoice = WidgetChoice()
     @State private var table = false
     private let series: [ComparisonSeries]
 
@@ -188,7 +189,7 @@ struct CardActions: View {
                 case .updates:
                     if let live = document.card.live { UpdateEditor(live: live) }
                 case .widget:
-                    SnapshotEditor(document: document)
+                    SnapshotEditor(document: document, choice: $widgetChoice)
                 case .calendar:
                     CalendarEditor(document: document)
                 case .maps:

@@ -43,6 +43,26 @@ struct WorkspaceTests {
         #expect(NSDictionary(dictionary: ask).isEqual(to: ["goal": "Compare offers", "question": "", "sources": [expected]]))
     }
 
+    @MainActor @Test func buildToolbarCannotMutateAnOpenLibrary() {
+        let library = WorkspaceWindow.makeToolbar()
+        let build = WorkspaceWindow.makeToolbar()
+        #expect(library.identifier != build.identifier)
+        build.insertItem(withItemIdentifier: .flexibleSpace, at: 0)
+        #expect(build.items.map(\.itemIdentifier) == [.flexibleSpace])
+        #expect(library.items.isEmpty)
+    }
+
+    @Test func reopeningOnlyReusesHealthyLibraryWindows() throws {
+        let library = WorkspaceDestination.library.url
+        #expect(WorkspaceDestination.reusableLibrary(library, failed: false, closing: false))
+        #expect(!WorkspaceDestination.reusableLibrary(library, failed: true, closing: false))
+        #expect(!WorkspaceDestination.reusableLibrary(library, failed: false, closing: true))
+        let foreign = try #require(URL(string: "https://outside.example/app"))
+        for url in [foreign, WorkspaceDestination.saved(UUID()).url, WorkspaceDestination.build([:]).url] {
+            #expect(!WorkspaceDestination.reusableLibrary(url, failed: false, closing: false))
+        }
+    }
+
     @Test func onlyAppRoutesAtTheConfiguredOriginStayInTheWorkspace() throws {
         let id = UUID()
         let saved = WorkspaceDestination.saved(id).url
