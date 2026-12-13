@@ -21,25 +21,36 @@ import OpenUIApple
         #expect(document.widgetNames == ["iPhone 16", "Galaxy S25"])
         #expect(document.slotLayouts == [.comparison, .spotlight, .list, .countdown])
         let series = try #require(document.widgetSeries.first)
-        let (entry, visual) = try document.slotContent(.comparison, series: series, event: nil, day: .now)
+        let entry = try document.slotContent(.comparison, series: series, event: nil, day: .now)
         #expect(entry.title == card.title && entry.primary == .init(label: "Price", value: "2 options") && entry.secondary == nil)
-        #expect(visual == .comparison(label: "Price", bars: [
+        #expect(entry.visual == .comparison(label: "Price", bars: [
             .init(name: "iPhone 16", display: "₹60,000", fraction: 1),
             .init(name: "Galaxy S25", display: "₹45,000", fraction: 0.75)]))
         let link = try #require(document.chartLink(series))
         #expect(link.chartRows?.map(\.id) == ["i","g"])
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        try SnapshotFiles.publish(entry, slot: 6, in: folder, linked: true, visual: visual)
+        try SnapshotFiles.publish(entry, slot: 6, in: folder, linked: true)
         let saved = try #require(try SnapshotFiles.publication(6, in: folder))
-        #expect(saved.entry == entry && saved.linked && saved.visual == visual)
+        #expect(saved.entry == entry && saved.linked)
+        let export = try MetricTransfer.encode(entry)
+        #expect(try JSONDecoder().decode(AnswerEntry.self, from: export) == entry)
+        let file = try Data(contentsOf: SnapshotFiles.file(6, in: folder))
+        let envelope = try #require(JSONSerialization.jsonObject(with: file) as? [String: Any])
+        #expect(Set(envelope.keys) == ["entry", "linked"])
+        let payload = try #require(envelope["entry"] as? [String: Any])
+        #expect(Set(payload.keys) == ["date", "title", "primary", "visual"])
+        let invalid = AnswerEntry(date: entry.date, title: entry.title, primary: entry.primary, visual: .progress(current: 3, total: 2))
+        #expect(throws: AnswerVisual.ValidationError.self) { try SnapshotFiles.publish(invalid, slot: 6, in: folder) }
+        #expect(throws: AnswerVisual.ValidationError.self) { try MetricTransfer.decode(JSONEncoder().encode(invalid)) }
+        #expect(try Data(contentsOf: SnapshotFiles.file(6, in: folder)) == file)
         let raw = try String(contentsOf: SnapshotFiles.file(6, in: folder), encoding: .utf8)
         #expect(!raw.contains("Excluded") && !raw.contains(".pdf") && !raw.contains("rowId"))
         try FileManager.default.removeItem(at: folder)
         var next = try WidgetDraft(text: "Phone|Price\nNew|₹1\nGalaxy S25|₹40,000\niPhone 16|₹50,000").card()
         next.live = .init(appId: "phones", itemIds: ["new","g","i"], sources: [])
-        let (updated, chart) = try link.refreshed(next)
+        let updated = try link.refreshed(next)
         #expect(updated.title == entry.title && updated.primary == entry.primary && updated.secondary == nil)
-        #expect(chart == .comparison(label: "Price", bars: [
+        #expect(updated.visual == .comparison(label: "Price", bars: [
             .init(name: "iPhone 16", display: "₹50,000", fraction: 1),
             .init(name: "Galaxy S25", display: "₹40,000", fraction: 0.8)]))
         next.live = card.live
@@ -47,18 +58,39 @@ import OpenUIApple
         #expect(throws: CardDocument.DocumentError.self) { try document.slotContent(.countdown, series: nil, event: 2, day: .now) }
     }
 
+    @Test func previewSlotsRetainTheirVisualWhenReopened() throws {
+        let entry = AnswerEntry(date: .now, title: "Revision", primary: .init(label: "Completed", value: "2 of 5"))
+        let visual = AnswerVisual.progress(current: 2, total: 5)
+        struct Draft: Encodable {
+            let entry: AnswerEntry
+            let linked: Bool
+            let visual: AnswerVisual
+        }
+        let data = try JSONEncoder().encode(Draft(entry: entry, linked: false, visual: visual))
+        let saved = try JSONDecoder().decode(SnapshotFiles.Publication.self, from: data)
+        #expect(!saved.linked)
+        #expect(saved.entry == AnswerEntry(date: entry.date, title: entry.title, primary: entry.primary, visual: visual))
+        let rewritten = try JSONEncoder().encode(saved)
+        let object = try #require(JSONSerialization.jsonObject(with: rewritten) as? [String: Any])
+        #expect(Set(object.keys) == ["entry", "linked"])
+        #expect(try JSONDecoder().decode(SnapshotFiles.Publication.self, from: rewritten).entry == saved.entry)
+    }
+
     @Test func progressAndListUseActualReviewState() throws {
         let card = try DesktopCard.checklist("[x] Arrays\nGraphs\nTrees\nHeaps\nMath\nDP\nLists\nSorting", title: "Interview prep")
         let doc = try CardDocument(card, done: card.initiallyDone)
         #expect(doc.slotLayouts == [.progress, .spotlight, .list, .countdown])
-        let (summary, ring) = try doc.slotContent(.progress, series: nil, event: nil, day: .now)
+        let summary = try doc.slotContent(.progress, series: nil, event: nil, day: .now)
         #expect(summary.primary.value == "1 of 8" && summary.secondary?.value == "7")
-        #expect(ring == .progress(current: 1, total: 8))
-        let (_, list) = try doc.slotContent(.list, series: nil, event: nil, day: .now)
-        #expect(list == .list(names: ["Graphs","Trees","Heaps","Math","DP","Lists"], total: 7))
+        #expect(summary.visual == .progress(current: 1, total: 8))
+        let list = try doc.slotContent(.list, series: nil, event: nil, day: .now)
+        #expect(list.visual == .list(names: ["Graphs","Trees","Heaps","Math","DP","Lists"], total: 7))
         let day = Date(timeIntervalSince1970: 1800000000)
-        let (event, date) = try doc.slotContent(.countdown, series: nil, event: 1, day: day)
-        #expect(event.title == "Graphs" && date == .countdown(day: day))
+        let event = try doc.slotContent(.countdown, series: nil, event: 1, day: day)
+        #expect(event.title == "Graphs" && event.visual == .countdown(day: day))
+        for snapshot in [summary, list, event] {
+            #expect(try MetricTransfer.decode(MetricTransfer.encode(snapshot)) == snapshot)
+        }
         #expect(doc.selected == [0] && doc.card == card)
         let complete = try CardDocument(card, done: Set(card.rows.indices))
         #expect(!complete.slotLayouts.contains(.list))
@@ -89,10 +121,10 @@ import OpenUIApple
         let ring = AnswerVisual.progress(current: 9, total: 12)
         let list = AnswerVisual.list(names: ["Arrays","Maps","Graphs","Sorting","Heaps","Revision"], total: 7)
         func face(_ size: SlotSize, _ slot: Int, _ visual: AnswerVisual?, title: String) -> some View {
-            let value = AnswerEntry(date: now, title: title, primary: entry.primary, secondary: entry.secondary)
-            return WidgetFace(entry: value, visual: visual, slot: slot, linked: slot < 3, size: size, now: now)
+            let value = AnswerEntry(date: now, title: title, primary: entry.primary, secondary: entry.secondary, visual: visual)
+            return WidgetFace(entry: value, slot: slot, linked: slot < 3, size: size, now: now)
                 .padding(16).frame(width: size.dimensions.width, height: size.dimensions.height)
-                .background(SnapshotBackground(entry: value, dense: visual != nil))
+                .background(SnapshotBackground(entry: value))
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         for size in SlotSize.allCases {

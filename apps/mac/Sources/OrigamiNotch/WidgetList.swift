@@ -58,6 +58,7 @@ enum MetricTransfer {
     }
 
     static func encode(_ entry: AnswerEntry) throws -> Data {
+        try entry.visual?.validate()
         let data = try JSONEncoder().encode(entry)
         guard data.count <= 8192, valid(entry) else { throw Invalid() }
         return data
@@ -141,7 +142,6 @@ struct PaperBanner: View {
 
 struct SnapshotBackground: View {
     let entry: AnswerEntry?
-    var dense = false
     var body: some View {
         let asset = PaperArt.asset([entry?.title, entry?.primary.label, entry?.secondary?.label].compactMap { $0 }.joined(separator: " "))
         Color(red: 0.1, green: 0.12, blue: 0.18).overlay {
@@ -150,7 +150,7 @@ struct SnapshotBackground: View {
                     .overlay(LinearGradient(colors: [.black.opacity(0.56), .clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
                     .overlay(LinearGradient(colors: [.black.opacity(0.54), .clear], startPoint: .leading, endPoint: .trailing))
             }
-        }.overlay(.black.opacity(dense ? 0.36 : 0)).clipped().accessibilityHidden(true)
+        }.overlay(.black.opacity(entry?.visual != nil ? 0.36 : 0)).clipped().accessibilityHidden(true)
     }
 }
 
@@ -172,7 +172,32 @@ enum SnapshotFiles {
     struct Publication: Codable {
         let entry: AnswerEntry
         let linked: Bool
-        var visual: AnswerVisual? = nil
+
+        init(entry: AnswerEntry, linked: Bool) {
+            self.entry = entry
+            self.linked = linked
+        }
+
+        private enum DraftKey: CodingKey { case visual }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            guard fields.contains(.entry) else {
+                self.init(entry: try AnswerEntry(from: decoder), linked: false)
+                return
+            }
+            let value = try fields.decode(AnswerEntry.self, forKey: .entry)
+            let linked = try fields.decode(Bool.self, forKey: .linked)
+            // Preserve slots published by the preview that stored the drawing beside the entry.
+            let draft = try decoder.container(keyedBy: DraftKey.self)
+            if value.visual == nil, let visual = try draft.decodeIfPresent(AnswerVisual.self, forKey: .visual) {
+                try visual.validate()
+                self.init(entry: AnswerEntry(date: value.date, title: value.title, primary: value.primary,
+                                             secondary: value.secondary, visual: visual), linked: linked)
+            } else {
+                self.init(entry: value, linked: linked)
+            }
+        }
     }
 
     static func folder() throws -> URL {
@@ -194,24 +219,17 @@ enum SnapshotFiles {
         let url = try file(slot, in: folder)
         do {
             let data = try Data(contentsOf: url)
-            do {
-                let value = try JSONDecoder().decode(Publication.self, from: data)
-                _ = try MetricTransfer.encode(value.entry)
-                try value.visual?.validate()
-                return value
-            } catch DecodingError.keyNotFound(let key, _) where key.stringValue == "entry" {
-                // A slot saved before the mode was recorded holds just the approved AnswerEntry.
-                return Publication(entry: try MetricTransfer.decode(data), linked: false)
-            }
+            let value = try JSONDecoder().decode(Publication.self, from: data)
+            _ = try MetricTransfer.encode(value.entry)
+            return value
         } catch CocoaError.fileReadNoSuchFile { return nil }
     }
 
-    static func publish(_ entry: AnswerEntry?, slot: Int, in folder: URL, linked: Bool = false, visual: AnswerVisual? = nil) throws {
+    static func publish(_ entry: AnswerEntry?, slot: Int, in folder: URL, linked: Bool = false) throws {
         let file = try file(slot, in: folder)
         if let entry {
             _ = try MetricTransfer.encode(entry)
-            try visual?.validate()
-            let data = try JSONEncoder().encode(Publication(entry: entry, linked: linked, visual: visual))
+            let data = try JSONEncoder().encode(Publication(entry: entry, linked: linked))
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try data.write(to: file, options: .atomic)
         } else if FileManager.default.fileExists(atPath: file.path) {

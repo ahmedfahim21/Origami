@@ -327,14 +327,13 @@ struct SnapshotItem: TimelineEntry {
     let failed: Bool
     var published = false
     var linked = false
-    var visual: AnswerVisual?
 
     static func key(_ slot: Int) -> String { "origami.snapshot.\(slot)" }
 
     static func load(_ slot: Int) -> Self {
         do {
             if let publication = try SnapshotFiles.publication(slot, in: SnapshotFiles.folder()) {
-                return Self(slot: slot, value: publication.entry, failed: false, published: true, linked: publication.linked, visual: publication.visual)
+                return Self(slot: slot, value: publication.entry, failed: false, published: true, linked: publication.linked)
             }
         } catch {
             NSLog("Origami: cannot read published widget %@", error.localizedDescription)
@@ -359,7 +358,7 @@ struct SnapshotProvider: TimelineProvider {
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotItem>) -> Void) {
         let item = SnapshotItem.load(slot)
-        if case .countdown = item.visual {
+        if case .countdown = item.value?.visual {
             // Prepare future dates now so the count can change offline, without waking the app.
             let entries = SnapshotFiles.midnights(after: item.date).map { date in
                 var next = item
@@ -386,7 +385,7 @@ struct SnapshotWidget<Slot: SnapshotSlot>: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: SnapshotFiles.kind(slot), provider: SnapshotProvider(slot: slot)) { item in
             SlotWidgetView(item: item)
-                .containerBackground(for: .widget) { SnapshotBackground(entry: item.value, dense: item.visual != nil) }
+                .containerBackground(for: .widget) { SnapshotBackground(entry: item.value) }
         }
         .configurationDisplayName("Origami · Slot \(slot)")
         .description("Choose a layout in Origami and publish to this slot. Add it at any size.")
@@ -404,7 +403,7 @@ private struct SlotWidgetView: View {
                 Label("Can’t read slot \(item.slot). Publish again in Origami.", systemImage: "exclamationmark.triangle")
                     .font(.callout)
             } else if item.published, let value = item.value {
-                WidgetFace(entry: value, visual: item.visual, slot: item.slot, linked: item.linked,
+                WidgetFace(entry: value, slot: item.slot, linked: item.linked,
                            size: SlotSize.allCases.first { $0.family == family } ?? .small, now: item.date)
                     .privacySensitive()
             } else {

@@ -185,15 +185,13 @@ extension CardDocument {
 }
 
 extension ComparisonSeries {
-    var visual: AnswerVisual {
+    func summary(title: String) -> AnswerEntry {
         let bars = points.prefix(AnswerVisual.limit).map {
             AnswerVisual.Bar(name: $0.name, display: $0.display, fraction: $0.value / maximum)
         }
-        return .comparison(label: label, bars: bars)
-    }
-
-    func summary(title: String) -> AnswerEntry {
-        AnswerEntry(date: .now, title: title, primary: .init(label: label, value: "\(min(points.count, AnswerVisual.limit)) options"))
+        return AnswerEntry(date: .now, title: title,
+                           primary: .init(label: label, value: "\(bars.count) options"),
+                           visual: .comparison(label: label, bars: bars))
     }
 }
 
@@ -213,26 +211,28 @@ extension CardDocument {
         return available
     }
 
-    func slotContent(_ layout: SlotLayout, series: ComparisonSeries?, event: Int?, day: Date) throws -> (AnswerEntry, AnswerVisual) {
+    func slotContent(_ layout: SlotLayout, series: ComparisonSeries?, event: Int?, day: Date) throws -> AnswerEntry {
         guard !reviewedIndices.isEmpty else { throw DocumentError(message: "Choose a row in Review first.") }
         switch layout {
         case .comparison:
             guard let series else { throw DocumentError(message: "Choose a comparable metric.") }
-            return (series.summary(title: card.title), series.visual)
+            return series.summary(title: card.title)
         case .progress:
             guard card.kind == .plan else { throw DocumentError(message: "Choose a checklist to show progress.") }
             let summary = try snapshot(row: nil).entry(primary: "Completed", secondary: "Remaining")
-            return (summary, .progress(current: selected.count, total: card.rows.count))
+            return AnswerEntry(date: summary.date, title: summary.title, primary: summary.primary,
+                               secondary: summary.secondary, visual: .progress(current: selected.count, total: reviewedIndices.count))
         case .list:
             let names = widgetNames
             guard !names.isEmpty else { throw DocumentError(message: "No items left to show.") }
             let value = AnswerEntry.Metric(label: card.kind == .plan ? "Remaining" : "Items", value: String(names.count))
-            return (.init(date: .now, title: card.title, primary: value), .list(names: Array(names.prefix(AnswerVisual.limit)), total: names.count))
+            return AnswerEntry(date: .now, title: card.title, primary: value,
+                               visual: .list(names: Array(names.prefix(AnswerVisual.limit)), total: names.count))
         case .countdown:
             if let event, !reviewedIndices.contains(event) { throw DocumentError(message: "Choose a date for a reviewed item.") }
             let title = event.map { card.rows[$0].name } ?? card.title
             let value = AnswerEntry.Metric(label: "Date", value: day.formatted(date: .abbreviated, time: .omitted))
-            return (.init(date: .now, title: title, primary: value), .countdown(day: day))
+            return AnswerEntry(date: .now, title: title, primary: value, visual: .countdown(day: day))
         case .spotlight:
             throw DocumentError(message: "Choose a value to feature.")
         }

@@ -21,7 +21,6 @@ enum SlotSize: String, CaseIterable {
 /// The editor and extension use the same typography, spacing and family breakpoints.
 struct WidgetFace: View {
     let entry: AnswerEntry
-    let visual: AnswerVisual?
     let slot: Int
     let linked: Bool
     let size: SlotSize
@@ -35,7 +34,7 @@ struct WidgetFace: View {
                 if size != .small { Image(systemName: linked ? "link" : "camera").accessibilityHidden(true) }
                 Text(linked ? "Linked" : "Snapshot")
             }.font(.caption).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.white.opacity(0.85))
-            AnswerVisualView(entry: entry, visual: visual, family: size.family, now: now)
+            AnswerVisualView(entry: entry, visual: entry.visual, family: size.family, now: now)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(.white)

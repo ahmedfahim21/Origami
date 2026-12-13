@@ -12,7 +12,6 @@ struct SnapshotEditor: View {
     @State private var chart = 0
     @State private var event: Int?
     @State private var day: Date
-    @State private var visual: AnswerVisual?
     @State private var row: Int?
     @State private var snapshot: CardDocument.Snapshot?
     @State private var primary = ""
@@ -25,6 +24,7 @@ struct SnapshotEditor: View {
     @State private var readFailure: String?
     private var occupant: String? { occupied[slot] }
     @State private var confirming = false
+    @State private var confirmingExport = false
     @State private var follow = true
     @State private var checkID: UUID?
     @ObservedObject private var updates = LiveUpdates.shared
@@ -67,9 +67,9 @@ struct SnapshotEditor: View {
                     if let entry {
                         let dimensions = size.dimensions
                         let scale = max(0, min(1, (geo.size.width - 24) / dimensions.width, (geo.size.height - 20) / dimensions.height))
-                        WidgetFace(entry: entry, visual: visual, slot: slot, linked: link != nil, size: size)
+                        WidgetFace(entry: entry, slot: slot, linked: link != nil, size: size)
                             .padding(16).frame(width: dimensions.width, height: dimensions.height)
-                            .background(SnapshotBackground(entry: entry, dense: visual != nil))
+                            .background(SnapshotBackground(entry: entry))
                             .environment(\.colorScheme, .dark)
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                             .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
@@ -127,9 +127,13 @@ struct SnapshotEditor: View {
                     }.help("Remove this slot’s published values")
                 }
                 Spacer()
-                if layout == .spotlight {
-                    exportMenu
-                }
+                exportMenu
+                    .confirmationDialog("Save \(entry?.title ?? "") as Widget.json?", isPresented: $confirmingExport, titleVisibility: .visible) {
+                        Button("Save…") { saveSnapshot() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(disclosure + "\nThe file includes every value listed here, even if the preview shows fewer.")
+                    }
                 Button("Publish…") { confirming = true }.buttonStyle(.borderedProminent)
                     .confirmationDialog("\(entry?.title ?? "") · \(layout.rawValue) · Slot \(slot) · \(mode)", isPresented: $confirming, titleVisibility: .visible) {
                         Button(occupant == nil ? "Publish" : "Replace", role: occupant == nil ? nil : .destructive) { publish() }
@@ -170,7 +174,7 @@ struct SnapshotEditor: View {
     private func publish() {
         guard let entry else { return }
         do {
-            try updates.publish(entry, slot: slot, link: link, visual: visual)
+            try updates.publish(entry, slot: slot, link: link)
             occupied[slot] = entry.title
             errorText = nil
             let id = UUID()
@@ -198,12 +202,11 @@ struct SnapshotEditor: View {
     }
 
     private var disclosure: String {
-        switch visual {
+        switch entry?.visual {
         case let .comparison(label, bars):
             return label + "\n" + bars.map { $0.name + " · " + $0.display }.joined(separator: "\n")
-        case let .list(names, _): return names.joined(separator: "\n")
-        case .countdown, .progress: return entry?.primary.value ?? ""
-        case nil: return [entry?.primary, entry?.secondary].compactMap { $0 }.map { $0.label + " · " + $0.value }.joined(separator: "\n")
+        case let .list(names, total): return "\(total) total\n" + names.joined(separator: "\n")
+        case .countdown, .progress, nil: return [entry?.primary, entry?.secondary].compactMap { $0 }.map { $0.label + " · " + $0.value }.joined(separator: "\n")
         }
     }
 
@@ -271,21 +274,31 @@ struct SnapshotEditor: View {
     private var exportMenu: some View {
         Menu("More") {
             Button("Save Widget.json…") {
-                do {
-                    if let entry { try save(.json, "Widget.json") { try MetricTransfer.encode(entry).write(to: $0, options: .atomic) } }
-                } catch { errorText = error.localizedDescription }
-            }.help("Save the displayed values for the OpenUIApple watchOS sample")
-            Button {
-                do {
-                    guard let entry else { return }
-                    try MetricTransfer.copy(entry)
-                    errorText = nil
-                    copied = true
-                } catch { errorText = error.localizedDescription }
-            } label: {
-                Label(copied ? "Copied" : "Copy Snapshot", systemImage: copied ? "checkmark" : "doc.on.doc")
+                confirmingExport = true
+            }.help("Save a static snapshot for OpenUIApple")
+            if layout == .spotlight {
+                Button {
+                    do {
+                        guard let entry else { return }
+                        try MetricTransfer.copy(entry)
+                        errorText = nil
+                        copied = true
+                    } catch { errorText = error.localizedDescription }
+                } label: {
+                    Label(copied ? "Copied" : "Copy Snapshot", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
             }
         }.fixedSize()
+    }
+
+    private func saveSnapshot() {
+        guard let entry else { return }
+        do {
+            try save(.json, "Widget.json") { url in
+                try MetricTransfer.encode(entry).write(to: url, options: .atomic)
+                errorText = nil
+            }
+        } catch { errorText = error.localizedDescription }
     }
 
     private func configure() {
@@ -312,22 +325,17 @@ struct SnapshotEditor: View {
         published = nil
         errorText = nil
         entry = nil
-        visual = nil
         do {
             let value: AnswerEntry
             if let snapshot {
                 value = try snapshot.entry(primary: primary, secondary: secondary)
             } else {
-                let result = try document.slotContent(layout, series: series.indices.contains(chart) ? series[chart] : nil, event: event, day: day)
-                do { try result.1.validate() }
-                catch is AnswerVisual.ValidationError {
-                    throw CardDocument.DocumentError(message: "Use shorter names without line breaks, then try again.")
-                }
-                visual = result.1
-                value = result.0
+                value = try document.slotContent(layout, series: series.indices.contains(chart) ? series[chart] : nil, event: event, day: day)
             }
             _ = try MetricTransfer.encode(value)
             entry = value
+        } catch is AnswerVisual.ValidationError {
+            errorText = "Use shorter names without line breaks, then try again."
         } catch { errorText = error.localizedDescription }
     }
 }
