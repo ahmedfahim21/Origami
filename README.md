@@ -1,24 +1,59 @@
-<p align="center"><a href="https://origami.ahmedfahim.dev/"><img src="apps/web/public/origami-for-mac.png" width="720" alt="Origami for Mac. Turn what’s open into a little app. An AI app builder in your Mac’s notch."></a></p>
-<p align="center"><a href="https://origami.ahmedfahim.dev/#examples">Explore five examples</a> · <a href="#install-the-mac-preview">Get the Mac preview</a> · <a href="GUIDE.md">Read the guide</a></p>
+<p align="center">
+  <img src="apps/web/public/guide/origami.png" width="96" height="96" alt="Origami app icon">
+</p>
 
-| Choose the pages in the notch | Keep a result on your desktop |
-| --- | --- |
-| <img width="360" src="apps/web/public/guide/colleges.webp" alt="The notch suggests Compare colleges for four selected pages"> | <img width="490" src="apps/web/public/guide/snapshot.webp" alt="Example desktop widgets for rent, commute, study progress and a focus timer"> |
+<h1 align="center">Origami</h1>
 
-## From course pages to a college shortlist
+<p align="center">Turn open tabs, notes and PDFs into interactive apps on your Mac.</p>
 
-Open the course pages for IIT Madras, NIT Trichy and BITS Pilani. Press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Space</kbd> and pick “Compare colleges” in the notch. Check which tabs you’re sending. Then adjust the sliders to see how budget, location and branch preference change your ranking.
+<p align="center">
+  <a href="https://origami.ahmedfahim.dev/">Watch the demo</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="GUIDE.md">User guide</a> ·
+  <a href="#development">Development</a> ·
+  <a href="LICENSE">MIT license</a>
+</p>
 
-<p align="center"><a href="https://origami.ahmedfahim.dev/?example=colleges#examples"><img width="840" src="apps/web/public/guide/workspace.webp" alt="College finder in the Mac workspace. With these sample preferences, NIT Trichy leads the shortlist."></a></p>
+Origami is an open-source macOS app that lives in the notch. Select something you’re working on, press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Space</kbd> and choose which sources to send. Origami uses AI to turn them into a tool you can edit, save and reopen.
 
-Ask “Add hostel costs” to refine the comparison. Check a figure against its source, share the shortlist by link or keep a result on your desktop as a widget.
+Say you have course pages open for IIT Madras, NIT Trichy and BITS Pilani. Choose Compare colleges and you get a ranked shortlist. Move the budget slider to see which option comes out on top, then ask “Add hostel costs” without starting over.
 
-## Install the Mac preview
+<p align="center">
+  <img src="apps/web/public/guide/workspace.webp" width="800" alt="Origami’s college finder ranks three courses using adjustable weights for branch interest, budget and location.">
+</p>
 
-The preview requires macOS 14.4 or later and isn’t notarized. [Get the archive and verify it](GUIDE.md#install-the-mac-preview) or [build from source](GUIDE.md#build-the-mac-app).
+## What you can do
 
-## Run it
+- Plan a study week. Combine topics from Notes with a guide in Preview. Adjust the pace, check off tasks and follow saved progress in a desktop widget.
+- Compare apartments. Bring rent and commute times into one table, check a figure against its source and export your shortlist as CSV or PDF.
+- Share a working app. Send an interactive link. Anyone with the link can explore their own choices in a browser without changing your saved version.
 
-For web development, use Node 22+ and pnpm. [Configure the web environment](GUIDE.md#develop-the-web-app-locally), then run `pnpm install` and `pnpm dev`. Run `pnpm test` for the web and core suites.
+[See more examples](GUIDE.md#screenshots) · [How widgets work](GUIDE.md#desktop-widgets) · [Privacy and sharing](GUIDE.md#privacy-and-sharing)
 
-[Screenshot gallery](GUIDE.md#screenshots) · [Mac shortcuts](GUIDE.md#shortcuts) · [Desktop widgets](GUIDE.md#desktop-widgets) · [Privacy and sharing](GUIDE.md#privacy-and-sharing) · [Build and test](GUIDE.md#test-it)
+## Get started
+
+The Mac preview requires macOS 14.4 or later. It’s not notarized. Follow the [download and verification instructions](GUIDE.md#install-the-mac-preview) or [build from source](GUIDE.md#build-the-mac-app).
+
+1. Move Origami.app to Applications and open it. Look for the folded paper icon in the menu bar.
+2. Select text in Notes and press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Space</kbd>. Sign in when prompted and grant Accessibility access to read the selection.
+3. Choose a suggestion or describe what you want. Review the sources, remove anything you want to keep private and press Return to open the workspace.
+
+AI generation uses the hosted service. For offline work, press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>C</kbd> to collect text, prices and dates locally without signing in.
+
+## Development
+
+[apps/mac](apps/mac) contains the Swift notch, workspace and WidgetKit extension. [apps/web](apps/web) serves the Next.js editor, AI endpoints and shared apps. [packages/core](packages/core) handles extraction, generation and rendering. Native previews and exports use [OpenUIApple](https://github.com/ahmedfahim21/OpenUIApple).
+
+For the web app, use Node.js 22+ and pnpm. From the repository root, run `pnpm install`, then [configure the web environment](GUIDE.md#develop-the-web-app-locally).
+
+```sh
+pnpm dev        # http://127.0.0.1:4747
+pnpm test       # Web and core tests
+pnpm typecheck
+```
+
+For native changes, follow the [Mac build guide](GUIDE.md#build-the-mac-app) and run `swift test --package-path apps/mac`. See the [verification commands](GUIDE.md#test-it) before opening a pull request.
+
+## License
+
+Origami is available under the [MIT License](LICENSE).
