@@ -1,5 +1,5 @@
 {
-  "originHash" : "a10c795f318cfddfbba8326e6670fd46eed5b1662a7dc5b9659cad1c056c0be5",
+  "originHash" : "d68b000f38e59e354f5681872c3f515b4a43e4a4665bd8a57050019ec46274e9",
   "pins" : [
     {
       "identity" : "openui",
@@ -15,8 +15,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ahmedfahim21/OpenUIApple.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "e4a15afeb4d1c3558700d8d66aa5be34f3500c92"
+        "revision" : "c09be2bb93b92fc8bd0729405919a7a69cd0bfc4"
       }
     },
     {

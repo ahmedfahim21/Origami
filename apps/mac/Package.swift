@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "OrigamiNotch",
     platforms: [.macOS("14.4")],
-    dependencies: [.package(url: "https://github.com/ahmedfahim21/OpenUIApple.git", branch: "main")],
+    dependencies: [.package(url: "https://github.com/ahmedfahim21/OpenUIApple.git", revision: "c09be2bb93b92fc8bd0729405919a7a69cd0bfc4")],
     targets: [
         .executableTarget(
             name: "OrigamiNotch",
