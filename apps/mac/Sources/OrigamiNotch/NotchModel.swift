@@ -790,7 +790,7 @@ final class NotchModel: ObservableObject {
             phase = .showing
         case "changed":
             canUndo = true
-            feedback = "Changes saved"
+            feedback = (body["added"] as? String).map { "Added: " + $0 } ?? "Changes saved"
             stage = nil
             changing = false
             change = ""

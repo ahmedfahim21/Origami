@@ -1,11 +1,14 @@
 "use client";
 
 import "./maps";
+import { controlWrites } from "@/lib/client/control-writes";
+import { addColumn, decisionKey, readDecision, removeColumn, requestedColumn, type Decision } from "@/lib/client/decision";
+import { ComparisonColumns, ResultPin } from "./decision";
 import { DesktopWidget } from "./desktop-widget";
 import { siteOf, windowOf } from "@origami/core";
 import { Link2, LoaderCircle, MoreHorizontal, Plus, RotateCw, Share2, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -125,7 +128,7 @@ export function AppPage({ id }: { id: string }) {
   const [progress, setProgress] = useState<BuildProgress | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [undo, setUndo] = useState<{ program: string; id: string } | null>(null);
+  const [undo, setUndo] = useState<{ program: string; id: string } | { added: string; id: string } | null>(null);
   const [showResults, setShowResults] = useState(false);
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
@@ -133,10 +136,6 @@ export function AppPage({ id }: { id: string }) {
   const [deleting, setDeleting] = useState(false);
   const latest = useRef<ApiApp | null>(null);
   const stopper = useRef<AbortController | null>(null);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingState = useRef<ApiApp["state"] | null>(null);
-  const saving = useRef<Promise<void> | null>(null);
-
   const patch = useCallback(
     async (change: Partial<Pick<ApiApp, "program" | "data" | "state" | "readAt" | "docs" | "title">>, version?: string) => {
       const expectedUpdatedAt = change.data ? version ?? latest.current?.updatedAt : undefined;
@@ -151,6 +150,12 @@ export function AppPage({ id }: { id: string }) {
     },
     [id],
   );
+
+  const writes = useMemo(() => controlWrites(
+    (_, state) => patch({ state }),
+    err => toast.error("Couldn’t save changes. " + message(err)),
+  ), [patch]);
+  const flush = useCallback(() => writes.flush(id), [writes, id]);
 
   const build = useCallback(
     async (target: ApiApp) => {
@@ -196,7 +201,7 @@ export function AppPage({ id }: { id: string }) {
     let checking = false;
     const check = async () => {
       const current = latest.current;
-      if (checking || !current?.program || busy || document.hidden) return;
+      if (checking || !current?.program || busy || writes.dirty(id) || document.hidden) return;
       checking = true;
       try {
         const response = await call("apps/" + id + "?since=" + encodeURIComponent(current.updatedAt), { signal: ctl.signal });
@@ -204,7 +209,7 @@ export function AppPage({ id }: { id: string }) {
         const fresh: ApiApp = await response.json();
         if (ctl.signal.aborted || latest.current !== current || current.updatedAt === fresh.updatedAt ||
             !fresh.program || !fresh.data) return;
-        const next = { ...current, data: JSON.stringify(current.data) === JSON.stringify(fresh.data) ? current.data : fresh.data, readAt: fresh.readAt, updatedAt: fresh.updatedAt, shareId: fresh.shareId };
+        const next = { ...current, state: fresh.state, program: fresh.program, data: JSON.stringify(current.data) === JSON.stringify(fresh.data) ? current.data : fresh.data, readAt: fresh.readAt, updatedAt: fresh.updatedAt, shareId: fresh.shareId };
         latest.current = next;
         setApp(next);
       } catch (error) {
@@ -214,31 +219,13 @@ export function AppPage({ id }: { id: string }) {
     window.addEventListener("focus", check);
     const timer = window.setInterval(check, 60_000);
     return () => { ctl.abort(); window.removeEventListener("focus", check); window.clearInterval(timer); };
-  }, [id, busy]);
+  }, [id, busy, writes]);
 
-  // A workspace can close during the debounce. Serialize writes and let AppKit await the last one.
-  const flush = useCallback(async () => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = null;
-    if (saving.current) return saving.current;
-    if (!pendingState.current) return;
-    saving.current = (async () => {
-      try {
-        while (pendingState.current) {
-          const state = pendingState.current;
-          await patch({ state });
-          if (state === pendingState.current) pendingState.current = null;
-        }
-      } finally { saving.current = null; }
-    })();
-    return saving.current;
-  }, [patch]);
-
+  // AppKit awaits this hook before closing a workspace during the debounce.
   useEffect(() => {
-    if (!workspace()) return;
-    window.origamiFlush = flush;
+    if (workspace()) window.origamiFlush = flush;
     return () => {
-      delete window.origamiFlush;
+      if (window.origamiFlush === flush) delete window.origamiFlush;
       void flush().catch(err => toast.error("Couldn’t save changes. " + message(err)));
     };
   }, [flush]);
@@ -249,17 +236,28 @@ export function AppPage({ id }: { id: string }) {
       const state = { ...latest.current!.state, [key]: value };
       latest.current = { ...latest.current!, state };
       setApp(latest.current);
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      pendingState.current = state;
-      saveTimer.current = setTimeout(() => void flush().catch(err => toast.error("Couldn’t save changes. " + message(err))), 600);
+      writes.queue(id, state);
     },
-    [flush],
+    [writes, id],
   );
+
+  function saveDecision(next: Decision) {
+    save(decisionKey, next);
+    if (undo && "added" in undo && !next.columns.some(col => col.label === undo.added)) setUndo(null);
+  }
 
   async function change(request: string) {
     const current = latest.current!;
     setBusy("Changing the app");
     try {
+      await flush();
+      const label = requestedColumn(current.data!, request);
+      if (label) {
+        saveDecision(addColumn(readDecision(latest.current!.state), label));
+        await flush();
+        setUndo({ added: label, id: current.id });
+        return true;
+      }
       const me = await json<{ about: string }>("me");
       const program = await changeApp(current.data!, current.program!, request, me.about);
       await patch({ program });
@@ -279,9 +277,16 @@ export function AppPage({ id }: { id: string }) {
     if (!undo || undo.id !== id || busy) return;
     setBusy("Restoring previous version");
     try {
-      await patch({ program: undo.program });
+      await flush();
+      if ("added" in undo) {
+        saveDecision(removeColumn(readDecision(latest.current!.state), undo.added));
+        await flush();
+        toast.success("Removed " + undo.added);
+      } else {
+        await patch({ program: undo.program });
+        toast.success("Previous layout restored");
+      }
       setUndo(null);
-      toast.success("Previous layout restored");
     } catch (err) { toast.error(message(err)); }
     finally { setBusy(null); }
   }
@@ -333,6 +338,7 @@ export function AppPage({ id }: { id: string }) {
   }, [id, app?.title, app?.program, app?.data, busy, buildError]);
 
   if (loadError) return <p className="p-8 text-sm text-destructive">{loadError}</p>;
+  const decision = app?.data?.idea.kind === "decide" && app.data.items.length ? readDecision(app.state) : null;
   const built = app?.program !== null && app?.data !== null && app !== null;
   const lines = progress?.program ? progress.program.split("\n").length : 0;
 
@@ -416,11 +422,16 @@ export function AppPage({ id }: { id: string }) {
         {app && built && (
           <>
           <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
-            {undo?.id === id && <Button variant="ghost" size="sm" disabled={!!busy} onClick={undoEdit}>Undo edit</Button>}
+            {decision && <ResultPin decision={decision} data={app.data!} update={saveDecision} disabled={!!busy} />}
+            {undo?.id === id && <div role="status" className="flex items-center gap-1 text-sm motion-safe:animate-in motion-safe:fade-in">
+              {"added" in undo && <span className="text-muted-foreground">Added: {undo.added}</span>}
+              <Button variant="ghost" size="sm" disabled={!!busy} onClick={undoEdit}>Undo</Button>
+            </div>}
             <Button variant="outline" size="sm" aria-expanded={showResults} onClick={() => setShowResults(!showResults)}>
               {showResults ? "Hide source results" : "Review & copy results"}
             </Button>
           </div>
+          {decision && <ComparisonColumns data={app.data!} decision={decision} update={saveDecision} disabled={!!busy} />}
           {showResults && <div className="mb-6"><LiveWorkspace data={app.data!} /></div>}
           <SandboxApp code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openWebSource} onError={(m) => { setShowResults(true); toast.error(m); }} />
           </>

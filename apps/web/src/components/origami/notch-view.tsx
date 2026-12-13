@@ -13,6 +13,9 @@ import type { ApiApp, ApiAppSummary } from "@/lib/rows";
 import { sourceLink } from "@/lib/sourceLink";
 import { browserClient } from "@/lib/supabase/browser";
 
+import { controlWrites } from "@/lib/client/control-writes";
+import { addColumn, decisionKey, readDecision, removeColumn, requestedColumn, type Decision } from "@/lib/client/decision";
+import { ComparisonColumns, ResultPin } from "./decision";
 import { SandboxApp, type SourceClick } from "./sandbox-app";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -33,13 +36,38 @@ export function NotchView() {
   const stop = useRef<AbortController | null>(null);
   const latest = useRef<Shown | null>(null);
   latest.current = shown;
-  const previous = useRef<Pick<Shown, "data" | "program"> | null>(null);
-  const saveTimer = useRef<number | undefined>(undefined);
+  const previous = useRef<(Pick<Shown, "data" | "program"> & { added?: string }) | null>(null);
+  const [writes] = useState(() => controlWrites(
+    (id, state) => json<ApiApp>("apps/" + id, { method: "PATCH", body: { state } }),
+    err => toMac({ type: "failed", message: "Changes could not be saved. " + message(err) }),
+  ));
+
+  const save = useCallback((key: string, value: unknown) => {
+    const current = latest.current;
+    if (!current?.id) return;
+    const next = { ...current, state: { ...current.state, [key]: value } };
+    latest.current = next;
+    setShown(next);
+    writes.queue(current.id, next.state);
+  }, [writes]);
+
+  const updateDecision = useCallback(async (id: string, decision: Decision) => {
+    save(decisionKey, decision);
+    await writes.flush(id);
+  }, [save, writes]);
 
   const change = useCallback(async (request: string) => {
     const current = latest.current;
     if (!current?.id) return toMac({ type: "failed", message: "There's no app to change yet." });
     try {
+      const label = requestedColumn(current.data, request);
+      if (label) {
+        await updateDecision(current.id, addColumn(readDecision(current.state), label));
+        previous.current = { data: current.data, program: current.program, added: label };
+        toMac({ type: "changed", added: label });
+        return;
+      }
+      await writes.flush(current.id);
       const program = await changeApp(current.data, current.program, request, about.current);
       await json<ApiApp>(`apps/${current.id}`, { method: "PATCH", body: { program } });
       previous.current = { data: current.data, program: current.program };
@@ -50,7 +78,7 @@ export function NotchView() {
       console.error("Changing the app failed:", err);
       toMac({ type: "failed", message: message(err) });
     }
-  }, []);
+  }, [updateDecision, writes]);
 
   // The Mac app calls window.origami, and hears from this page through its message handler.
   useEffect(() => {
@@ -153,6 +181,12 @@ export function NotchView() {
         const before = previous.current;
         try {
           if (!current?.id || !before) throw new Error("There is no change to undo.");
+          if (before.added) {
+            await updateDecision(current.id, removeColumn(readDecision(current.state), before.added));
+            previous.current = null;
+            toMac({ type: "undone" });
+            return;
+          }
           const body = before.data === current.data ? { program: before.program } : { data: before.data };
           await json<ApiApp>("apps/" + current.id, { method: "PATCH", body });
           previous.current = null;
@@ -165,6 +199,7 @@ export function NotchView() {
       change: (request) => void change(request),
       stop: () => stop.current?.abort(),
       reset: () => {
+        if (latest.current?.id) void writes.flush(latest.current.id).catch(report);
         stop.current?.abort();
         previous.current = null;
         setShown(null);
@@ -191,7 +226,7 @@ export function NotchView() {
     // Inside the panel, being signed out is the Mac app's to show: no redirect to /login.
     whenSignedOut(() => toMac({ type: "signedOut" }));
     void check();
-  }, [change]);
+  }, [change, updateDecision, writes]);
 
   const cardId = shown?.id;
   const cardData = shown?.data;
@@ -199,31 +234,21 @@ export function NotchView() {
     if (cardId && cardData) toMac({ type: "card", appId: cardId, card: linkedCard(cardId, cardData.idea.title, cardData) });
   }, [cardId, cardData]);
 
-  const save = useCallback((key: string, value: unknown) => {
-    const current = latest.current;
-    if (!current) return;
-    const next = { ...current, state: { ...current.state, [key]: value } };
-    latest.current = next;
-    setShown(next);
-    if (!next.id) return;
-    window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => {
-      json<ApiApp>(`apps/${next.id}`, { method: "PATCH", body: { state: next.state } }).catch((err: unknown) => {
-        console.error("Saving the app's state failed:", err);
-        toMac({ type: "failed", message: `Your changes to the app weren't saved: ${message(err)}` });
-      });
-    }, 600);
-  }, []);
-
   const openSource = useCallback((source: SourceClick) => {
     toMac(sourceMessage(source, sourceLink));
   }, []);
 
+  const decision = shown?.data.idea.kind === "decide" && shown.data.items.length ? readDecision(shown.state) : null;
+  const update = (next: Decision) => save(decisionKey, next);
   if (mac === false) {
     return <p className="m-auto max-w-sm p-6 text-center text-sm text-muted-foreground">This page runs inside the Origami Mac app.</p>;
   }
   return (
     <div className="h-dvh overflow-y-auto bg-black px-5 pt-1 pb-6 text-foreground">
+      {shown && decision && <div className="mb-3 space-y-2">
+        <ResultPin data={shown.data} decision={decision} update={update} />
+        <ComparisonColumns data={shown.data} decision={decision} update={update} />
+      </div>}
       {shown?.program && (
         <SandboxApp
           key={shown.id}
