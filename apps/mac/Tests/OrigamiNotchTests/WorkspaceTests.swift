@@ -23,7 +23,13 @@ struct WorkspaceTests {
         model.screenRead(context)
         model.toggle("w0")
         #expect(model.included.map(\.sendLabel) == ["Notes selection", "Preview · p. 3"])
+        let sidebar = model.included.map(WorkspaceSource.init)
+        #expect(sidebar.map(\.id) == ["sel", "w0"])
+        #expect(sidebar.map(\.label) == ["Notes selection", "Preview · p. 3"])
+        #expect(sidebar.map(\.app) == ["Notes", "Preview"])
+        #expect(sidebar.map(\.symbol) == ["text.cursor", "macwindow"])
         model.toggle("sel")
+        #expect(model.included.map(WorkspaceSource.init).map(\.id) == ["w0"])
         var payload: [String: Any]?
         model.presentWorkspace = { destination in
             if case .build(let ask) = destination { payload = ask }

@@ -409,8 +409,8 @@ private struct AskView: View {
                         ForEach(model.included) { source in
                             Button { model.toggle(source.id) } label: {
                                 HStack(spacing: 5) {
-                                    Image(systemName: source.symbol).foregroundStyle(tint)
-                                    Text(source.sendLabel).lineLimit(1).frame(maxWidth: model.included.count > 1 ? 146 : 280)
+                                    ReviewedSourceLabel(source: WorkspaceSource(source), compact: true)
+                                        .tint(tint).frame(maxWidth: model.included.count > 1 ? 166 : 300)
                                     Image(systemName: "xmark").font(.system(size: 10)).foregroundStyle(.secondary)
                                 }
                                 .padding(.horizontal, 9).frame(height: 26)
