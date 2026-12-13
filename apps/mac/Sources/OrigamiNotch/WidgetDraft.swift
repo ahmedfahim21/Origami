@@ -16,7 +16,7 @@ struct WidgetDraft: Identifiable, Equatable {
             }
         }
     }
-    enum InputError: LocalizedError {
+    enum InputError: LocalizedError, Equatable {
         case missingPair(Int)
         case invalidTable
         case invalidRow(Int)
@@ -73,7 +73,7 @@ struct WidgetDraft: Identifiable, Equatable {
         if format == .checklist { return try .checklist(text, title: label) }
         let lines = Self.lines(text)
         guard !lines.isEmpty else { throw DesktopCard.InputError.empty }
-        guard lines.count <= (format == .table ? 97 : 96) else { throw DesktopCard.InputError.tooLong }
+        guard lines.count <= (format == .table ? 98 : 96) else { throw DesktopCard.InputError.tooLong }
         if format == .study {
             let rows = try lines.enumerated().map { i, line -> DesktopCard.Row in
                 guard let separator = line.range(of: "::") ?? line.range(of: "\t") else { throw InputError.missingPair(i + 1) }
@@ -85,25 +85,38 @@ struct WidgetDraft: Identifiable, Equatable {
             return .init(title: label, kind: .learn, rows: rows)
         }
         let delimiter = lines[0].contains("\t") ? "\t" : "|"
+        // Markdown uses optional border pipes and a non-data alignment row.
+        // Keep the original indices for errors and source citations.
+        let bordered = delimiter == "|" && lines[0].hasPrefix("|") && lines[0].hasSuffix("|")
         let table = lines.map { line in
-            line.components(separatedBy: delimiter).map { $0.trimmingCharacters(in: .whitespaces) }
+            var cells = line.components(separatedBy: delimiter).map { $0.trimmingCharacters(in: .whitespaces) }
+            if bordered && cells.first == "" && cells.last == "" {
+                cells = Array(cells.dropFirst().dropLast())
+            }
+            return cells
         }
         let headers = table[0]
         guard table.count > 1, (2...9).contains(headers.count), !headers.contains(""), Set(headers).count == headers.count else {
             throw InputError.invalidTable
         }
-        let rows = try table.dropFirst().enumerated().map { i, cells -> DesktopCard.Row in
-            guard cells.count == headers.count, !cells[0].isEmpty else { throw InputError.invalidRow(i + 2) }
+        let aligned = delimiter == "|" && table[1].count == headers.count &&
+            table[1].allSatisfy { $0.wholeMatch(of: #/:?-{3,}:?/#) != nil }
+        let start = aligned ? 2 : 1
+        guard table.count > start else { throw InputError.invalidTable }
+        guard table.count - start <= 96 else { throw DesktopCard.InputError.tooLong }
+        let rows = try (start..<table.count).map { i -> DesktopCard.Row in
+            let cells = table[i]
+            guard cells.count == headers.count, !cells[0].isEmpty else { throw InputError.invalidRow(i + 1) }
             var details = cells.indices.dropFirst().compactMap { j -> DesktopCard.Detail? in
                 cells[j].isEmpty ? nil : .init(label: headers[j], value: cells[j])
             }
             // Cite the original filename even if the card is renamed. A changed
             // heading or row can no longer substantiate the imported values.
-            if importedTable.first == lines.first, importedTable.indices.contains(i + 1),
-               importedTable[i + 1] == lines[i + 1] {
+            if importedTable.first == lines.first, importedTable.indices.contains(i),
+               importedTable[i] == lines[i] {
                 var label = "Source"
                 while headers.contains(label) { label = "File " + label }
-                details.append(.init(label: label, value: "\(originalName) · Row \(i + 2)"))
+                details.append(.init(label: label, value: "\(originalName) · Row \(i + 1)"))
             }
             return .init(name: cells[0], details: details)
         }

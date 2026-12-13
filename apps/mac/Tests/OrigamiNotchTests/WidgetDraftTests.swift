@@ -33,6 +33,23 @@ import Testing
         ]))
     }
 
+    @Test func pastedMarkdownTableSkipsFormattingAndKeepsBlankValues() throws {
+        let draft = WidgetDraft(text: """
+        | Area | Rent | Metro |
+        | :--- | ---: | :---: |
+        | HSR | ₹35,000 | 30 min |
+        | Bellandur | | 15 min |
+        """)
+        #expect(draft.format == .table)
+        let expected = try WidgetDraft(text: "Area\tRent\tMetro\nHSR\t₹35,000\t30 min\nBellandur\t\t15 min").card()
+        #expect(try draft.card() == expected)
+        #expect(try WidgetDraft(text: "Area|Rent|Metro\n---|---|---\nHSR|₹35,000|30 min\nBellandur||15 min").card() == expected)
+        #expect(throws: WidgetDraft.InputError.self) { try WidgetDraft(text: "| A | B |\n| --- | --- |").card() }
+        #expect(throws: WidgetDraft.InputError.invalidRow(3)) {
+            try WidgetDraft(text: "| A | B |\n| --- | --- |\n| HSR |").card()
+        }
+    }
+
     @Test func spreadsheetRowsKeepColumnOrderAndMissingValues() throws {
         let draft = WidgetDraft(text: "Area\tRent\tTime\nHSR\t₹35,000\t30 min\nBellandur\t\t15 min")
         #expect(draft.format == .table)
