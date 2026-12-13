@@ -5,6 +5,7 @@ import { buildAppData, type FoundItem, type Idea, type AppData, type FoundPages,
 import type { MakeParts } from "@/lib/notch";
 import type { ApiApp } from "@/lib/rows";
 
+import { studyStream, type StudyDraft } from "./study";
 import { json } from "./api";
 import { makeApp, readPages, saveMade } from "./build";
 
@@ -55,6 +56,7 @@ export interface StartProgress {
   sources: StartSource[];
   partial?: AppData;
   preview?: AppData;
+  study?: StudyDraft;
   /** Lines of the app written so far. */
   lines: number;
 }
@@ -91,6 +93,8 @@ export type MacBuild = Omit<MakeParts, "keys"> & { goal: string; question?: stri
 
 /** Scoped to a single Mac window and owner. Never persisted or shared. */
 export interface BuildRetry {
+  study?: StudyDraft;
+  pendingSave?: { made: Awaited<ReturnType<typeof makeApp>>; state?: Record<string, unknown>; id?: string };
   ready?: { data: AppData; docs: TabDoc[]; sources: StartSource[] };
 }
 
@@ -115,6 +119,16 @@ export async function buildFromSources(
     progress.preview = ready.data;
     progress.title = ready.data.idea.title;
     progress.stage = "Writing the app";
+    if (retry?.study) {
+      progress.study = retry.study;
+      progress.stage = "Resuming";
+    }
+    if (retry?.pendingSave) {
+      progress.stage = "Saving";
+      report();
+      const pending = retry.pendingSave;
+      return saveMade(pending.made, signal, pending.state, pending);
+    }
   }
   if (!webProgress) report();
   const read = !ready && toRead.length ? await readPages(toRead, signal) : [];
@@ -133,6 +147,11 @@ export async function buildFromSources(
   }
   const rows = new Map<string, FoundItem[]>();
   let selected: Idea | undefined;
+  const schedule = studyStream(draft => {
+    progress.study = draft;
+    if (retry) retry.study = draft;
+    report();
+  }, retry?.study);
   const made = await makeApp(
     { docs, pictures, goal: goal || undefined, about: about || undefined, interactive: true, question },
     {
@@ -147,6 +166,10 @@ export async function buildFromSources(
         rows.set(tabId, items);
         const ordered = [...docs].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
         progress.partial = buildAppData(selected, ordered, ordered.flatMap(doc => rows.get(doc.id) || []));
+      },
+      study: event => {
+        progress.stage = "Planning your days";
+        schedule.receive(event);
       },
       repairing: () => { progress.stage = "Checking and fixing controls"; report(); },
       found: (tabId, count, error, names) => {
@@ -171,10 +194,12 @@ export async function buildFromSources(
         report();
       },
     },
-    signal, ready?.data,
+    signal, ready?.data, retry?.study,
   );
   signal.throwIfAborted();
+  const state = schedule.finish();
   progress.stage = "Saving";
   report();
-  return saveMade(made, signal);
+  if (retry) retry.pendingSave = { made, state };
+  return saveMade(made, signal, state, retry?.pendingSave);
 }

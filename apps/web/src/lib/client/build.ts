@@ -18,6 +18,7 @@ import {
 
 import type { ApiApp } from "@/lib/rows";
 
+import { studyStream, type StudyDraft } from "./study";
 import { fingerprint } from "./fingerprints";
 import { call, json, lines } from "./api";
 
@@ -33,7 +34,8 @@ export interface BuildProgress {
   pages: Record<string, PageProgress>;
   program: string | null;
   data: AppData | null;
-  phase: "reading" | "writing";
+  phase: "reading" | "writing" | "saving";
+  study?: StudyDraft;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -45,12 +47,14 @@ export async function buildApp(
   about: string,
   onProgress: (p: BuildProgress) => void,
   signal: AbortSignal,
-): Promise<{ data: AppData; program: string }> {
+): Promise<{ data: AppData; program: string; state?: Record<string, unknown> }> {
   const pages: Record<string, PageProgress> = Object.fromEntries(docs.map((d) => [d.id, { status: "working", note: "" }]));
   let program: string | null = null;
   let data: AppData | null = null;
   let phase: BuildProgress["phase"] = "reading";
-  const report = () => onProgress({ pages: { ...pages }, program, data, phase });
+  let study: StudyDraft | undefined;
+  const report = () => onProgress({ pages: { ...pages }, program, data, phase, study });
+  const schedule = studyStream(draft => { study = draft; report(); });
   report();
 
   const found = await Promise.all(
@@ -83,7 +87,13 @@ export async function buildApp(
   let repairing = false;
   const res = await call("compose", { body: { data, about: about || undefined }, signal });
   for await (const event of lines<ComposeEvent>(res)) {
-    if (event.type === "done") return { data, program: event.program };
+    if (event.type === "study") { schedule.receive(event); continue; }
+    if (event.type === "done") {
+      const state = schedule.finish();
+      phase = "saving";
+      report();
+      return { data, program: event.program, state };
+    }
     if (event.type === "error") throw new Error(event.message);
     if (event.type === "repairing") repairing = true;
     else if (!repairing) {
@@ -228,6 +238,7 @@ export class Clarification extends Error {
 export interface MakeHandlers {
   idea(idea: Idea): void;
   rows?(tabId: string, items: FoundItem[], docs: TabDoc[]): void;
+  study?(event: Extract<MakeEvent, { type: "study" }>): void;
   repairing?(): void;
   found(tabId: string, count: number, error?: string, names?: string[]): void;
   /** The facts are in; the app is about to be written. */
@@ -264,14 +275,17 @@ async function* buildEvents(route: string, body: unknown, signal: AbortSignal) {
 }
 
 /** Everything in one request (the Mac notch's path): the idea, each page as it's read, then the app as it's written. */
-export async function makeApp(body: MakeBody, on: MakeHandlers, signal: AbortSignal, resume?: AppData): Promise<{ idea: Idea; data: AppData; program: string; docs: TabDoc[] }> {
+export async function makeApp(body: MakeBody, on: MakeHandlers, signal: AbortSignal, resume?: AppData, study?: StudyDraft): Promise<{ idea: Idea; data: AppData; program: string; docs: TabDoc[] }> {
   const docs = [...body.docs];
   let idea: Idea | null = resume?.idea ?? null;
   let data: AppData | null = resume ?? null;
   let text = "";
   let repairing = false;
   const route = resume ? "compose" : "make";
-  const request = resume ? { data: resume, about: body.about, goal: body.goal } : body;
+  const request = resume ? {
+    data: resume, about: body.about, goal: body.goal,
+    resume: study?.days.length ? { days: study.days, total: study.total } : undefined,
+  } : body;
   for await (const e of buildEvents(route, request, signal)) {
     if (e.type === "clarify") throw new Clarification(e.question, e.choices, docs, body.goal);
     if (e.type === "pictures") docs.push(...e.docs);
@@ -285,6 +299,7 @@ export async function makeApp(body: MakeBody, on: MakeHandlers, signal: AbortSig
       on.checkpoint?.(data, [...docs]);
       on.data(data);
     }
+    else if (e.type === "study") on.study?.(e);
     else if (e.type === "repairing") { repairing = true; on.repairing?.(); }
     else if (e.type === "delta") {
       if (repairing) continue;
@@ -300,11 +315,12 @@ export async function makeApp(body: MakeBody, on: MakeHandlers, signal: AbortSig
 }
 
 /** A made app, saved to the person's library, built and ready. */
-export async function saveMade(made: { idea: Idea; data: AppData; program: string; docs: TabDoc[] }, signal?: AbortSignal): Promise<ApiApp> {
-  const created = await json<ApiApp>("apps", { body: { idea: made.idea, docs: made.docs }, signal });
-  return json<ApiApp>(`apps/${created.id}`, {
+export async function saveMade(made: { idea: Idea; data: AppData; program: string; docs: TabDoc[] }, signal?: AbortSignal, state?: Record<string, unknown>, checkpoint?: { id?: string }): Promise<ApiApp> {
+  const id = checkpoint?.id ?? (await json<ApiApp>("apps", { body: { idea: made.idea, docs: made.docs }, signal })).id;
+  if (checkpoint) checkpoint.id = id;
+  return json<ApiApp>(`apps/${id}`, {
     method: "PATCH",
-    body: { data: made.data, program: made.program, readAt: new Date().toISOString(), docs: [] },
+    body: { data: made.data, program: made.program, state, readAt: new Date().toISOString(), docs: [] },
     signal,
   });
 }
