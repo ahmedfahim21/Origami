@@ -154,7 +154,7 @@ struct OrigamiWidget: Widget {
         }
         .configurationDisplayName("Origami Checklist")
         .description("Keep your next tasks on the desktop and check them off here.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemMedium])
     }
 }
 
@@ -309,7 +309,7 @@ struct FocusWidget: Widget {
         }
         .configurationDisplayName("Origami Focus")
         .description("Start a timed session from your desktop. Edit its name and duration.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall])
     }
 }
 
@@ -318,18 +318,16 @@ struct FocusWidget: Widget {
 #endif
 struct OrigamiWidgets: WidgetBundle {
     var body: some Widget {
-        OrigamiWidget()
-        FocusWidget()
         SnapshotWidgets().body
-        SnapshotWidget<Slot5>()
-        SnapshotWidget<Slot6>()
+        FocusWidget()
+        OrigamiWidget()
     }
 }
 
 struct SnapshotWidgets: WidgetBundle {
     var body: some Widget {
-        SnapshotWidget<Slot1>()
         SnapshotWidget<Slot2>()
+        SnapshotWidget<Slot1>()
         SnapshotWidget<Slot3>()
         SnapshotWidget<Slot4>()
     }
@@ -370,6 +368,8 @@ struct SnapshotItem: TimelineEntry {
     let slot: Int
     let value: AnswerEntry?
     let failed: Bool
+    var gallery = false
+    var vacantPreview: Bool { gallery && value == nil && !failed }
     var published = false
     var linked = false
 
@@ -396,10 +396,12 @@ struct SnapshotItem: TimelineEntry {
 struct SnapshotProvider: TimelineProvider {
     let slot: Int
     func placeholder(in context: Context) -> SnapshotItem {
-        SnapshotItem(slot: slot, value: nil, failed: false)
+        SnapshotItem(slot: slot, value: nil, failed: false, gallery: true)
     }
     func getSnapshot(in context: Context, completion: @escaping (SnapshotItem) -> Void) {
-        completion(.load(slot))
+        var item = SnapshotItem.load(slot)
+        item.gallery = context.isPreview
+        completion(item)
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotItem>) -> Void) {
         let item = SnapshotItem.load(slot)
@@ -417,40 +419,43 @@ struct SnapshotProvider: TimelineProvider {
     }
 }
 
-protocol SnapshotSlot { static var number: Int { get } }
-enum Slot1: SnapshotSlot { static let number = 1 }
-enum Slot2: SnapshotSlot { static let number = 2 }
-enum Slot3: SnapshotSlot { static let number = 3 }
-enum Slot4: SnapshotSlot { static let number = 4 }
-enum Slot5: SnapshotSlot { static let number = 5 }
-enum Slot6: SnapshotSlot { static let number = 6 }
+protocol SnapshotSlot { static var size: SlotSize { get } }
+enum Slot1: SnapshotSlot { static let size = SlotSize.medium }
+enum Slot2: SnapshotSlot { static let size = SlotSize.small }
+enum Slot3: SnapshotSlot { static let size = SlotSize.large }
+enum Slot4: SnapshotSlot { static let size = SlotSize.wide }
 
 struct SnapshotWidget<Slot: SnapshotSlot>: Widget {
-    private var slot: Int { Slot.number }
+    private var slot: Int { Slot.size.slot }
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: SnapshotFiles.kind(slot), provider: SnapshotProvider(slot: slot)) { item in
-            SlotWidgetView(item: item)
-                .containerBackground(for: .widget) { SnapshotBackground(entry: item.value) }
+            SlotWidgetView(item: item, size: Slot.size)
+                .containerBackground(for: .widget) {
+                    if item.vacantPreview { Color.secondary.opacity(0.08) }
+                    else { SnapshotBackground(entry: item.value) }
+                }
         }
         // Interpolated LocalizedStringKey traps while WidgetKit builds gallery descriptors.
-        .configurationDisplayName(Text(verbatim: "Origami · Slot \(slot)"))
-        .description("Choose a layout in Origami and publish to this slot. Add it at any size.")
-        .supportedFamilies(SlotSize.allCases.map(\.family))
+        .configurationDisplayName(Text(verbatim: Slot.size.name))
+        .description("Publish from Desktop widget in Origami. Each size has its own slot.")
+        .supportedFamilies([Slot.size.family])
     }
 }
 
 private struct SlotWidgetView: View {
-    @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
     let item: SnapshotItem
+    let size: SlotSize
 
     var body: some View {
         Group {
-            if item.published && item.failed {
+            if item.vacantPreview {
+                VacantSlotFace(size: size)
+            } else if item.published && item.failed {
                 Label("Can’t read slot \(item.slot). Publish again in Origami.", systemImage: "exclamationmark.triangle")
                     .font(.callout)
             } else if item.published, let value = item.value {
-                WidgetFace(entry: value, slot: item.slot, linked: item.linked,
-                           size: SlotSize.allCases.first { $0.family == family } ?? .small, now: item.date)
+                WidgetFace(entry: value, linked: item.linked, size: size, now: item.date)
                     .privacySensitive()
             } else {
                 VStack(alignment: .leading, spacing: 8) {
@@ -474,6 +479,7 @@ private struct SlotWidgetView: View {
                     }
                 }
             }
-        }.foregroundStyle(.white).environment(\.colorScheme, .dark)
+        }.foregroundStyle(item.vacantPreview ? Color.primary : Color.white)
+            .environment(\.colorScheme, item.vacantPreview ? scheme : .dark)
     }
 }

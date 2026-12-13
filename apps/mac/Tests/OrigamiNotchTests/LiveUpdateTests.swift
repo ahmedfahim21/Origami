@@ -46,11 +46,11 @@ import Testing
         #expect(throws: DecodingError.self) { try SnapshotFiles.read(1, in: folder) }
         try SnapshotFiles.publish(one, slot: 1, in: folder)
         try SnapshotFiles.publish(two, slot: 2, in: folder, linked: true)
-        #expect(Set(SnapshotFiles.slots.map(SnapshotFiles.kind)).count == 6)
+        #expect(Set(SnapshotFiles.slots.map(SnapshotFiles.kind)).count == 4)
         #expect(try SnapshotFiles.publication(1, in: folder)?.linked == false)
         #expect(try SnapshotFiles.publication(2, in: folder)?.linked == true)
         #expect(try SnapshotFiles.read(1, in: folder) == one)
-        #expect(throws: MetricTransfer.Invalid.self) { try SnapshotFiles.publish(one, slot: 7, in: folder) }
+        #expect(throws: MetricTransfer.Invalid.self) { try SnapshotFiles.publish(one, slot: 5, in: folder) }
         #expect(throws: MetricTransfer.Invalid.self) {
             try SnapshotFiles.publish(.init(date: .now, title: "", primary: one.primary), slot: 1, in: folder)
         }

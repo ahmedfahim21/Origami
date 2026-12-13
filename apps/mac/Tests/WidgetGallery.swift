@@ -16,8 +16,14 @@ import WidgetKit
         check(SnapshotWidget<Slot2>())
         check(SnapshotWidget<Slot3>())
         check(SnapshotWidget<Slot4>())
-        check(SnapshotWidget<Slot5>())
-        check(SnapshotWidget<Slot6>())
-        print("Verified Checklist, Focus and all six widget configurations")
+        let sizes = [Slot1.size, Slot2.size, Slot3.size, Slot4.size]
+        precondition(sizes.map(\.slot) == [1, 2, 3, 4])
+        precondition(sizes.map(\.family) == [.systemMedium, .systemSmall, .systemLarge, .systemExtraLarge])
+        var vacant = SnapshotItem(slot: 2, value: nil, failed: false)
+        precondition(!vacant.vacantPreview)
+        vacant.gallery = true
+        precondition(vacant.vacantPreview)
+        precondition(!SnapshotItem(slot: 2, value: nil, failed: true, gallery: true).vacantPreview)
+        print("Verified four fixed widget sizes, vacant gallery state, Checklist and Focus")
     }
 }

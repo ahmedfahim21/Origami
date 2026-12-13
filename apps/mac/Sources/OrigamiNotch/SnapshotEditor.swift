@@ -18,7 +18,7 @@ struct SnapshotEditor: View {
     @State private var secondary: String?
     @State private var entry: AnswerEntry?
     @State private var copied = false
-    @State private var slot = 1
+    private var slot: Int { size.slot }
     @State private var published: String?
     @State private var occupied: [Int: String] = [:]
     @State private var readFailure: String?
@@ -56,11 +56,16 @@ struct SnapshotEditor: View {
             HStack {
                 Text("Desktop widget").font(.title2)
                 Spacer()
-                Picker("Preview", selection: $size) {
+                Picker("Size", selection: $size) {
                     ForEach(SlotSize.allCases, id: \.self) { option in
                         Text(option.rawValue).tag(option)
                     }
-                }.fixedSize().help("Choose the size in Edit Widgets on your Mac")
+                }.pickerStyle(.segmented).fixedSize()
+                .onChange(of: size) {
+                    published = nil
+                    copied = false
+                    checkID = nil
+                }
             }
             Picker("Layout", selection: $layout) {
                 ForEach(layouts, id: \.self) { option in Text(option.rawValue).tag(option) }
@@ -71,7 +76,7 @@ struct SnapshotEditor: View {
                     if let entry {
                         let dimensions = size.dimensions
                         let scale = max(0, min(1, (geo.size.width - 24) / dimensions.width, (geo.size.height - 20) / dimensions.height))
-                        WidgetFace(entry: entry, slot: slot, linked: link != nil, size: size)
+                        WidgetFace(entry: entry, linked: link != nil, size: size)
                             .padding(16).frame(width: dimensions.width, height: dimensions.height)
                             .background(SnapshotBackground(entry: entry))
                             .environment(\.colorScheme, .dark)
@@ -109,16 +114,11 @@ struct SnapshotEditor: View {
                 }
             }
             HStack {
-                Picker("Slot", selection: $slot) {
-                    ForEach(SnapshotFiles.slots, id: \.self) { number in
-                        Text("\(number) · \(occupied[number] ?? "Empty")").tag(number)
-                    }
-                }.frame(maxWidth: 230).onChange(of: slot) {
-                    published = nil
-                    copied = false
-                    checkID = nil
-                    errorText = nil
-                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(size.name)
+                    Text(occupant ?? "Available").font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.tail)
+                }.frame(maxWidth: 240, alignment: .leading)
                 if occupant != nil {
                     Button("Clear") {
                         do {
@@ -138,12 +138,12 @@ struct SnapshotEditor: View {
                     } message: {
                         Text(disclosure + "\nThe file includes every value listed here, even if the preview shows fewer.")
                     }
-                Button("Publish to Slot \(slot)…") { confirming = true }.buttonStyle(.borderedProminent)
-                    .confirmationDialog("\(entry?.title ?? "") · \(layout.rawValue) · Slot \(slot) · \(mode)", isPresented: $confirming, titleVisibility: .visible) {
+                Button(occupant == nil ? "Publish to Slot \(slot)…" : "Replace Slot \(slot)…") { confirming = true }.buttonStyle(.borderedProminent)
+                    .confirmationDialog("\(entry?.title ?? "") · \(layout.rawValue) · \(size.name) · \(mode)", isPresented: $confirming, titleVisibility: .visible) {
                         Button(occupant == nil ? "Publish" : "Replace", role: occupant == nil ? nil : .destructive) { publish() }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text((occupant.map { "Replaces \($0). " } ?? "") + disclosure + " This updates every size of the slot.")
+                        Text((occupant.map { "Replaces \($0). " } ?? "") + disclosure)
                     }
             }.controlSize(.large).disabled(entry == nil || readFailure != nil)
         }
@@ -169,8 +169,9 @@ struct SnapshotEditor: View {
                 current[number] = try SnapshotFiles.read(number, in: folder)?.title ?? updates.settings.widgets[number]?.title
             }
             occupied = current
-            slot = SnapshotFiles.slots.first { updates.settings.widgets[$0] == availableLink && availableLink != nil }
-                ?? SnapshotFiles.slots.first { current[$0] == nil } ?? slot
+            let preferred: [SlotSize] = [.medium, .small, .large, .wide]
+            size = preferred.first { availableLink != nil && updates.settings.widgets[$0.slot] == availableLink }
+                ?? preferred.first { current[$0.slot] == nil } ?? .medium
             readFailure = nil
         } catch {
             readFailure = "Couldn’t check widget slots. \(error.localizedDescription)"
@@ -185,7 +186,7 @@ struct SnapshotEditor: View {
             errorText = nil
             let id = UUID()
             checkID = id
-            let receipt = "\(entry.title) · Slot \(slot) · \(mode)"
+            let receipt = "\(entry.title) · \(size.name) · \(mode)"
             let target = SnapshotFiles.kind(slot)
             published = "\(receipt). Checking widgets…"
             Task { @MainActor in
@@ -193,7 +194,7 @@ struct SnapshotEditor: View {
                     let configurations: [WidgetInfo] = try await withCheckedThrowingContinuation { continuation in
                         WidgetCenter.shared.getCurrentConfigurations { continuation.resume(with: $0) }
                     }
-                    let installed = configurations.contains { $0.kind == target }
+                    let installed = configurations.contains { $0.kind == target && $0.family == size.family }
                     guard checkID == id else { return }
                     published = installed
                         ? "\(receipt). Widget configured. Check your desktop or Notification Center after macOS refreshes."
