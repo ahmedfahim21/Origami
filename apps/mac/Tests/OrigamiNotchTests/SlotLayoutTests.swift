@@ -180,6 +180,19 @@ import OpenUIApple
         #expect(dates[1].timeIntervalSince(dates[0]) == 23 * 3600)
     }
 
+    @Test func largeTextMakesSpaceWithoutChangingTheSlotOrSkippingTasks() {
+        let normal = WidgetSpacing(scale: 1)
+        let large = WidgetSpacing(scale: 1.5)
+        #expect(normal.gap(6) == 6 && normal.gap(15) == 15)
+        #expect(large.gap(6) == 4 && large.gap(15) == 10)
+        #expect(normal.artworkWidth == 94 && large.artworkWidth == 63)
+        #expect(WidgetSpacing(scale: 4).artworkWidth == 60)
+        #expect(normal.checklistRows == 3 && large.checklistRows == 2)
+        let list = WidgetList(text: "Study :: Arrays | Graphs | Maps | Sets | Stacks")
+        let pages = (0..<3).flatMap { list.visible(done: [], limit: large.checklistRows, page: $0) }
+        #expect(Set(pages) == Set(list.items.indices))
+    }
+
     @Test func slotFamilyPreviewsFitTheEditor() throws {
         let now = try #require(ISO8601DateFormatter().date(from: "2026-12-13T10:00:00Z"))
         let entry = AnswerEntry(date: now, title: "Indiranagar", primary: .init(label: "Rent", value: "₹32,000"), secondary: .init(label: "Metro", value: "6 min"))

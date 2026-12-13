@@ -75,17 +75,19 @@ struct ListProvider: AppIntentTimelineProvider {
 }
 
 struct ListView: View {
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     @Environment(\.widgetFamily) private var family
     let entry: ListEntry
     var importable = false
 
     var body: some View {
         let list = entry.list
-        let limit = family == .systemLarge ? 7 : family == .systemSmall ? 2 : 3
-        HStack(spacing: 12) {
+        let spacing = WidgetSpacing(scale: scale)
+        let limit = family == .systemLarge ? 7 : family == .systemSmall ? 2 : spacing.checklistRows
+        HStack(spacing: spacing.gap(12)) {
             if family == .systemMedium && !list.items.isEmpty {
                 PaperBanner(asset: PaperArt.asset(list.title))
-                    .frame(width: 94)
+                    .frame(width: spacing.artworkWidth)
                     .overlay(alignment: .bottomLeading) {
                         ZStack {
                             Circle().stroke(.white.opacity(0.26), lineWidth: 3)
@@ -99,7 +101,7 @@ struct ListView: View {
                             .accessibilityLabel("\(entry.done.count) of \(list.items.count) completed")
                     }
             }
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: spacing.gap(7)) {
                 if family == .systemLarge { PaperBanner(asset: PaperArt.asset(list.title)).frame(height: 70) }
                 HStack {
                     if importable {
@@ -118,7 +120,7 @@ struct ListView: View {
                     }
                 }
                 if list.items.isEmpty {
-                    if family != .systemSmall { PaperBanner(asset: "work").frame(height: 42) }
+                    if family != .systemSmall && scale <= 1.2 { PaperBanner(asset: "work").frame(height: 42) }
                     Text(UserDefaults.standard.string(forKey: "importProblem") ?? "Copy a list in Origami, then import it here.")
                         .font(.caption).foregroundStyle(.secondary)
                     Button(intent: ImportOrigamiList()) { Label("Import list", systemImage: "square.and.arrow.down") }
@@ -245,13 +247,15 @@ struct FocusView: View {
 }
 
 struct FocusFace: View {
+    @ScaledMetric(relativeTo: .callout) private var scale: CGFloat = 1
     let entry: FocusEntry
     let compact: Bool
     let hasBackground: Bool
     var body: some View {
         let running = (entry.end ?? .distantPast) > entry.date
-        VStack(alignment: .leading, spacing: compact ? 6 : 10) {
-            HStack(spacing: 6) {
+        let spacing = WidgetSpacing(scale: scale)
+        VStack(alignment: .leading, spacing: spacing.gap(compact ? 6 : 10)) {
+            HStack(spacing: spacing.gap(6)) {
                 Image(systemName: running ? "timer" : "hourglass").widgetAccentable()
                 Text(entry.title).lineLimit(1).privacySensitive()
                 Spacer(minLength: 0)
@@ -271,9 +275,12 @@ struct FocusFace: View {
             }
             Spacer(minLength: 0)
             Button(intent: ToggleFocus(entry)) {
-                HStack(spacing: 5) {
+                HStack(spacing: spacing.gap(5)) {
                     Image(systemName: running ? "stop.fill" : "play.fill").font(.caption)
-                    Text(running ? "Stop" : entry.end == nil ? "Start focus" : "Start again")
+                    ViewThatFits(in: .horizontal) {
+                        Text(running ? "Stop" : entry.end == nil ? "Start focus" : "Start again").fixedSize()
+                        Text(running ? "Stop" : "Start")
+                    }
                 }
                 .font(.callout).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: compact ? .infinity : 125, minHeight: 30)
