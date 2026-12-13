@@ -12,7 +12,7 @@ import { openWebSource } from "../sources-sheet";
 import { Button } from "@/components/ui/button";
 
 const samples = [
-  { name: "Widget", icon: PanelsTopLeft, shot: "compose", title: "A checklist from Notes", context: "Select a packing list in Notes and press ⌃⌥W. Edit the list, choose Copy for Widget, then click Import list on Origami Checklist.", action: "Copy for Widget" },
+  { name: "Widget", icon: PanelsTopLeft, shot: "compose", title: "A checklist from Notes", context: "Select a packing list in Notes and press ⌃⌥W. Edit the list, preview the layout and publish to a slot. Add that slot in Edit Widgets → Origami.", action: "Desktop widget…" },
   { name: "Phones", icon: Smartphone, shot: "phones", title: "Which phone fits my budget?", context: "Apple India and Samsung India specs, plus two Amazon.in offers.", action: "Compare phones" },
   { name: "Colleges", icon: GraduationCap, shot: "colleges", title: "Which branch would I choose?", context: "IIT Madras, NIT Trichy, BITS Pilani and JoSAA tabs.", action: "Compare colleges" },
   { name: "Jaipur", icon: MapPin, shot: "trip", title: "Three days in Jaipur", context: "Tourism pages, a bazaar guide and train tickets.", action: "Plan each day" },
@@ -339,7 +339,7 @@ export function Playground() {
         </div>
         <div className="relative mx-auto aspect-[1.28] w-full max-w-[640px] overflow-hidden rounded-[28px] bg-muted">
           <Image src="/art/study.webp" priority fill alt="" className="object-cover" sizes="(max-width: 800px) 95vw, 600px" />
-          <Image src="/guide/suggest.webp" priority unoptimized width={1120} height={730} alt="The Mac notch suggests a study plan from selected text in Notes and a related interview guide in Preview"
+          <Image src="/guide/suggest.webp" priority unoptimized width={1120} height={810} alt="The Mac notch suggests a study plan from selected text in Notes and a related interview guide in Preview"
             className="absolute top-0 left-1/2 h-auto w-[85%] -translate-x-1/2 drop-shadow-xl" />
         </div>
       </section>
@@ -382,7 +382,7 @@ export function Playground() {
           {[
             { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the schedule in a Mac workspace. For a quick look, choose Preview in notch from the clock menu." },
             { shot: "review", title: "Compare two things at once", text: "See rent and walking time together. Pick other columns, change the order or open Table to edit your shortlist before exporting." },
-            { shot: "snapshot", title: "Give each decision its own widget", text: "Choose Widget → Use on Mac. Link a rent comparison, keep your progress or count down to a trip. Add the matching slot in Edit Widgets → Origami." },
+            { shot: "snapshot", title: "Give each decision its own widget", text: "Choose Desktop widget in the toolbar. Link a rent comparison, keep your progress or count down to a trip. Add the matching slot in Edit Widgets → Origami." },
             { shot: "focus", title: "Start a focus session", text: "Add Origami Focus from Edit Widgets. Set a subject and duration, then start or stop your timer on the desktop." },
           ].map(({ shot, title, text }) => (
             <article key={shot}>

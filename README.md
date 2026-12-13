@@ -13,7 +13,7 @@ For a checklist, study deck or table, select text and press ⌃⌥W. This path w
 
 ## Install the Mac preview
 
-The preview is unnotarized. It requires macOS 14.4 or later. Choose `arm64` for Apple silicon or `x86_64` for Intel if that build is available. The preview connects to [origami.ahmedfahim.dev](https://origami.ahmedfahim.dev/) for sign-in, generation, saved apps and sharing. You can install it without Node, pnpm or API keys. Point and local cards work offline.
+The preview is unnotarized. It requires macOS 14.4 or later. Choose `arm64` for Apple silicon or `x86_64` for Intel if that build is available. The preview connects to [origami.ahmedfahim.dev](https://origami.ahmedfahim.dev/) for sign-in, generation, saved apps and sharing. You can install it without Node, pnpm or API keys. Collect and local cards work offline.
 
 1. Get the ZIP and the matching `.zip.sha256` from a trusted project distribution. Keep both in Downloads. For the Apple silicon preview, check the archive in Terminal.
 
@@ -37,12 +37,12 @@ These views use sample inputs. College scores are personal preferences. Enter cu
 | <img width="440" src="apps/web/public/guide/colleges.webp" alt="IIT Madras, NIT Trichy, BITS Pilani and JoSAA pages selected in Safari"> | <img width="440" src="apps/web/public/guide/handoff.webp" alt="Workspace showing preferences for three branches as the college comparison builds"> |
 | Compare open pages | Reopen a saved tool |
 | <img width="440" src="apps/web/public/guide/phones.webp" alt="Apple India and Samsung India specifications with Amazon.in offers"> | <img width="440" src="apps/web/public/guide/plan.webp" alt="Two-week coding interview plan with daily progress in the notch"> |
-| Clarify a vague selection | Find text on screen |
-| <img width="440" src="apps/web/public/guide/clarify.webp" alt="Origami asks what the selected phrase the dates refers to"> | <img width="440" src="apps/web/public/guide/point.webp" alt="Point finds graphs in Notes and Preview"> |
+| Clarify a vague selection | Collect from visible windows |
+| <img width="440" src="apps/web/public/guide/clarify.webp" alt="Origami asks what the selected phrase the dates refers to"> | <img width="440" src="apps/web/public/guide/collect.webp" alt="Collect compares fares and gathers reminders and links in Mail, Preview and Notes"> |
 
 <p align="center"><img width="880" src="apps/web/public/guide/workspace.webp" alt="The Mac workspace editor showing how branch, budget and location weights change the scores for NIT Trichy, IIT Madras and BITS Pilani"></p>
 
-In College finder, drag Budget fit to see the rankings change. Use the edit field to ask for a change such as “Add a hostel cost column”. In the Mac toolbar, open Sources to check a value or Widgets and Export to take the shortlist with you.
+In College finder, drag Budget fit to see the rankings change. Use the edit field to ask for a change such as “Add a hostel cost column”. In the Mac toolbar, open Sources to check a value or Desktop Widget to publish the shortlist.
 
 Try the [interactive examples](https://origami.ahmedfahim.dev/#examples) without signing in. Compare an iPhone 16 with a Galaxy S25, rank three engineering offers, rearrange a day in Jaipur, practise Kannada or check off a packing list.
 
@@ -74,12 +74,13 @@ The full tool is a separate generated React view checked against the component c
 
 These are previews of the native views with sample data. macOS provides the background and controls placement.
 
-1. Launch the bundled Origami.app once. Right-click the desktop, choose [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) and search for Origami. Add Checklist, Focus or the slot you published to. Running the Swift executable alone skips the extension.
-2. For a checklist, select lines in Notes and press ⌃⌥W. Choose Copy for Widget. From a saved web app on Mac, choose Widget, select the names or use Edit as list, choose Copy for Widget and confirm in the Mac app.
-3. Click Import list on the empty widget or the import arrow on an existing list. Widgets with a blank List follow the most recent import. To keep a different list, right-click the widget → Edit Widget → List and enter `Packing :: Tickets | Adapter | Keys`. Identical lists share progress.
-4. For Focus, use Edit Widget to set the subject and a duration from 1 to 120 minutes. Start and stop it on the desktop. The timer has no alarm.
-5. For a custom layout, choose Widget → Use on Mac in a saved app, or press ⌃⌥W → Use in apps… for a local table. Open Widget, choose a layout and preview the sizes. Origami suggests the first empty slot. Confirm the content and slot with Publish.
-6. Right-click the desktop → Edit Widgets → Origami. Add the matching slot at your preferred size. Each of the six slots supports small, medium, large and extra large. Publish again to update every copy of that slot on the next macOS refresh.
+1. In a saved app, click the folded checklist in the Mac toolbar or choose More → Desktop widget. For a local list, select lines in Notes, press ⌃⌥W and choose Desktop widget.
+2. Preview the layout and size. Choose a numbered slot and confirm Publish. Linked follows the saved app while Origami runs. Snapshot keeps a fixed copy. You can replace an existing slot without removing it from the desktop.
+3. The first time you use a slot, right-click the desktop → [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) → Origami. Add the matching slot at the size you want. Each of six slots supports small, medium, large and extra large. Launch the bundled app once for macOS to discover the extension.
+
+For a study plan, choose Progress and check the counts in the preview. Leave Follow plan progress on. If Slot 1 shows an older snapshot, select Slot 1 and confirm Replace. A linked plan uses its overall task counter, which can differ from the number of sources. Plans without an identifiable counter can still publish a snapshot of the checklist in Review.
+
+Origami Focus and Origami Checklist are separate interactive widgets. Edit Focus to set the subject and duration, then start or stop it on the desktop. It has no alarm. For an independent checklist, choose ⌃⌥W → More → Copy unfinished tasks for Origami Checklist and use Import list on the widget. Identical imported lists share progress.
 
 <p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Native sample previews of a Bengaluru rent comparison, an Indiranagar rent and metro card, a study progress ring and a Jaipur trip countdown"></p>
 
@@ -87,7 +88,7 @@ These are previews of the native views with sample data. macOS provides the back
 | --- | --- | --- |
 | Spotlight | One or two reviewed values, such as rent and metro time | Link a saved row or publish a snapshot |
 | Compare | Bars for the first six reviewed options with comparable values in one unit | Link the displayed options or publish a snapshot |
-| Progress | A ring based on tasks checked in Review | Snapshot. Use Checklist for interactive tasks |
+| Progress | A ring showing completed tasks and the total | Link an eligible private plan or publish a snapshot |
 | List | Up to six unfinished tasks, shortlisted names or study topics | Snapshot |
 | Countdown | Days until an event you choose, with a week strip at larger sizes | The saved date stays fixed. The day count advances locally |
 
@@ -95,19 +96,19 @@ Small and medium charts show fewer rows. Check the confirmation before publishin
 
 Clear disconnects the slot and reveals any earlier manual import. For a manual copy in Spotlight, choose More → Copy Snapshot, then Import on an unused widget. For any layout, choose More → Save Widget.json to review and export a static snapshot. The file includes the full visual, even when the small preview shows fewer rows. The [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple) displays the primary metric. There is no automatic transfer to a watch.
 
-<p align="center"><img width="540" src="apps/web/public/guide/compose.webp" alt="Offline editor with separate Open floating card and Copy for Widget actions"></p>
+<p align="center"><img width="540" src="apps/web/public/guide/compose.webp" alt="Offline editor with Desktop widget as the main action"></p>
 
 ### Live updates
 
-A linked snapshot checks its saved app about every two minutes while Origami runs under your account. The row ID, title and labels must still match. If you rename a row or remove a field, review the values again. macOS controls when the widget redraws.
+A linked widget checks for saved changes on workspace updates and about every two minutes while Origami runs under your account. The row ID, title and labels must still match. If you rename a row or remove a field, review the values again. macOS controls when the widget redraws.
 
 To refresh the underlying data, open Updates, select the public pages or exact app windows you want to follow and choose Save and refresh. Origami checks roughly every 15 minutes while running and signed in. Reading pages and extracting changes can use your allowance. Screenshots, selections and imported files are one-time inputs. Sharing pauses updates. Use the menu bar to check status, refresh now or stop and unlink.
 
 A visible workspace or browser tab checks for a new revision every minute. Identical revisions return no app body. For automatic source checks, Origami keeps hashes for up to 32 apps for 24 hours, separated by account, app and saved data. Unchanged documents skip model extraction. The render server reuses up to 24 successful checked programs for ten minutes per process, keyed by the exact code and data.
 
-### Floating cards
+### Floating windows
 
-Choose Open floating card for a resizable window with more room for answers or detailed comparisons. Pin a card above other windows, or use Show Floating Cards in the menu bar. Closing a card removes its local snapshot. Progress is independent of the original app and WidgetKit.
+Choose More → Open floating window for a separate copy you can resize. The pin keeps this window above other windows. Show Floating Windows in the menu bar brings them back. Closing one removes its local copy. Its checkmarks are independent of the saved plan and WidgetKit.
 
 | Checklist | Study cards | Comparison |
 | --- | --- | --- |
@@ -118,9 +119,9 @@ Choose Open floating card for a resizable window with more room for answers or d
 
 | Press | Action |
 | --- | --- |
-| ⌃⌥Space | Open Make. Pick a suggestion, type a goal or let Origami infer one. Review shows the selected sources. |
+| ⌃⌥Space | Open Create. Pick a suggestion, type a goal or let Origami infer one. Review shows the selected sources. |
 | ⌃⌥W | Prepare a checklist, study deck or table and use it with Mac apps, even when signed out. |
-| ⌃⌥F | Point offers local actions across up to four visible apps. Compare prices from Mail and Preview, review dates as a checklist, or collect links. Each review keeps its sources and opens without a model call. Search for a phrase or filter the results by amounts, dates or links. Click a result to bring it forward, copy its value or collect lines with + and choose Make list. The ellipsis offers relevant actions for links, addresses, dates, amounts and errors, plus Copy line with source. Highlighting depends on the app exposing text positions. |
+| ⌃⌥C | Open Collect. Compare prices from Mail and Preview, review dates, copy links or create a widget from selected text. Refresh reads the visible windows again. No model call or sign-in is needed. |
 | ⌃⌥X | Drag over a region. Repeat for more captures. In a reopened app, confirm Add to extend its data. |
 | Hold ⌃⌥ | Speak a request or edit. Releasing the keys sends the recording for transcription and submits the request. |
 
@@ -176,8 +177,8 @@ Choose Share in the workspace toolbar. Check the source titles and quotes, then 
 
 An address starting with `127.0.0.1` only opens on this Mac. Creating a link still enables sharing in the hosted database. For links you can send to other people, use a publicly reachable Origami site. If the workspace connects to a local server, set `NEXT_PUBLIC_SHARE_ORIGIN` in `apps/web/.env` to the trusted HTTPS origin of your own Origami site backed by the same Supabase project. Restart the dev server or rebuild the web app after changing it.
 
-- Opening Make reads selected text, accessible window content and browser tab titles and URLs locally. Suggestions use the selection and related titles. Deselect anything private. Up to 12 sources, including four captures, can be submitted. Sign-in may expose private text in windows. Browser links are fetched as public pages.
-- OCR runs on your Mac. Captures with at least 60 UTF-16 units of recognised text send text only. Shorter captures send the crop. Point skips tab enumeration. A widget created with ⌃⌥W needs no model call.
+- Opening Create reads selected text, accessible window content and browser tab titles and URLs locally. Suggestions use the selection and related titles. Deselect anything private. Up to 12 sources, including four captures, can be submitted. Sign-in may expose private text in windows. Browser links are fetched as public pages.
+- OCR runs on your Mac. Captures with at least 60 UTF-16 units of recognised text send text only. Shorter captures send the crop. Collect processes visible windows and the front selection locally without enumerating browser tabs. A widget created with ⌃⌥W needs no model call.
 - The Mac passes a selection in memory to the signed-in workspace once. Only the matching account can claim it. No selected text or images go in the workspace URL. A widget sent from an external browser uses a one-time ticket that expires after five minutes. Sarvam Token Factory chooses a tool or asks for context and extracts facts. Claude interprets pictures and writes the interactive app. Each submitted build, including a model follow-up, counts against the build allowance.
 - Check cited passages for important decisions. Source photos can contact the original image host. The bundled [paper illustrations](apps/web/public/art) are decorative.
 - Supabase stores accounts and apps. A share link exposes values, source details, quotations and future updates. Personal control settings remain private. Stop sharing before adding sensitive material.
@@ -186,7 +187,7 @@ An address starting with `127.0.0.1` only opens on this Mac. Creating a link sti
 
 ## Use a result on your Mac
 
-Start with ⌃⌥W → Use in apps…, Widgets and Export in the Mac toolbar → Use on Mac, a quick preview in the notch → Use → Use in apps and widgets…, or Widget → Use on Mac in the browser. On a floating card choose Use…. These routes open the same local [OpenUIApple](https://github.com/ahmedfahim21/OpenUIApple) review. Closing it leaves the original untouched.
+Choose More → Review and export in the workspace or ⌃⌥W editor. The notch preview offers Use → Review and export. These routes open the same local [OpenUIApple](https://github.com/ahmedfahim21/OpenUIApple) review. Closing it leaves the original untouched.
 
 <p align="center"><img width="760" src="apps/web/public/guide/review.webp" alt="Native shortlist review for three Bengaluru flats with side-by-side rent and metro charts, PDF sharing and CSV export"></p>
 
