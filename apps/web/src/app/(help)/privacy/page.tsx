@@ -16,6 +16,6 @@ export default function Privacy() {
     <h1>Privacy policy</h1>
     <p className="mt-4 text-lg">Your saved apps start private. You choose which sources to submit and when to share a result.</p>
     {sections.map(([title, body]) => <section className="mt-9" key={title}><h2>{title}</h2><p className="mt-2">{body}</p></section>)}
-    <p className="mt-10 border-t pt-6"><Link href="/docs">Mac guide</Link> · <a href="https://github.com/ahmedfahim21/Origami#privacy-and-sharing">Technical privacy notes</a></p>
+    <p className="mt-10 border-t pt-6"><Link href="/docs">Mac guide</Link> · <a href="https://github.com/ahmedfahim21/Origami/blob/main/GUIDE.md#privacy-and-sharing">Technical privacy notes</a></p>
   </article>;
 }
