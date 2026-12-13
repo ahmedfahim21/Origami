@@ -90,13 +90,15 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
           <h2 className={styles.heading + " text-center"}>From the notch <em>to your desktop</em>.</h2>
           <div className="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-2">
             {[
-              { shot: "suggest", title: "Start with a selection", text: "Highlight interview topics in Notes and press ⌃⌥Space. Origami can spot a related PDF in Preview. You choose which sources to send.", alt: "The notch suggests a study plan and one related source", tone: "bg-lavender" },
-              { shot: "workspace", title: "Change your mind", text: "Move the budget slider to rerank colleges. Ask for a hostel cost column and check each figure against its original excerpt.", alt: "Three college options ranked by branch, budget and location in the workspace", tone: "bg-blueberry" },
-              { shot: "review", title: "Take your shortlist with you", text: "Compare rent with the walk to the metro. Pick your favourite flats and send just those rows to Numbers or share a PDF.", alt: "Rent and walking time charts for Bengaluru flats", tone: "bg-mint" },
-              { shot: "snapshot", title: "Keep the useful part in sight", text: "Link a widget to your study plan to follow saved progress. For a number you want to remember as it was, save a snapshot.", alt: "Desktop widget layouts for rent, study progress and a timer", tone: "bg-strawberry" },
-            ].map(({ shot, title, text, alt, tone }) => (
+              { shot: "suggest", title: "Start with a selection", text: "Highlight interview topics in Notes and press ⌃⌥Space. Origami can spot a related PDF in Preview. You choose which sources to send.", alt: "The notch suggests a study plan and one related source", art: "study" },
+              { shot: "workspace", title: "Change your mind", text: "Move the budget slider to rerank colleges. Ask for a hostel cost column and check each figure against its original excerpt.", alt: "Three college options ranked by branch, budget and location in the workspace", art: "campus" },
+              { shot: "review", title: "Take your shortlist with you", text: "Compare rent with the walk to the metro. Pick your favourite flats and send just those rows to Numbers or share a PDF.", alt: "Rent and walking time charts for Bengaluru flats", art: "housing" },
+              { shot: "snapshot", title: "Keep the useful part in sight", text: "Link a widget to your study plan to follow saved progress. For a number you want to remember as it was, save a snapshot.", alt: "Desktop widget layouts for rent, study progress and a timer", art: "bengaluru" },
+            ].map(({ shot, title, text, alt, art }) => (
               <article key={shot}>
-                <div className={"relative grid aspect-[1.52] place-items-center overflow-hidden rounded-3xl bg-linear-to-br from-white/45 to-transparent " + tone}>
+                <div className="relative grid aspect-[1.52] place-items-center overflow-hidden rounded-3xl bg-muted">
+                  <Image fill sizes="(max-width:640px) 100vw, (max-width:1124px) 50vw, 518px"
+                    src={"/art/" + art + ".webp"} alt="" className="object-cover" />
                   <Image width={900} height={620} unoptimized src={"/guide/" + shot + ".webp"} alt={alt}
                     className={"relative h-auto max-h-full object-contain drop-shadow-xl " + (shot === "suggest" ? "w-[76%] self-start" : "w-[89%] rounded-xl")} />
                 </div>
