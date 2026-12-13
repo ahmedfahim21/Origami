@@ -44,6 +44,7 @@
     "@tailwindcss/oxide": "4.3.5",
     "@tailwindcss/postcss": "^4.3.5",
     "@uidotdev/usehooks": "^2.4.1",
+    "@vercel/analytics": "^2.0.1",
     "border-beam": "^1.4.1",
     "class-variance-authority": "0.7.1",
     "clsx": "^2.1.1",

@@ -1,7 +1,8 @@
+import { publicMetadata } from "@/lib/public-metadata";
 import Link from "next/link";
 import { Ideas } from "./ideas";
 
-export const metadata = { title: "Mac guide" };
+export const metadata = publicMetadata("/docs");
 
 const steps = [
   ["Space", "Create a tool", "Select text or open a few tabs. Check the sources in the notch and deselect anything private. Choose a suggestion or describe your goal. Press Return and answer any follow-up. In the workspace, check a value against its source, then ask for a change."],
@@ -13,7 +14,7 @@ const steps = [
 export default function Guide() {
   return <>
     <h1>Your first tool on Mac</h1>
-    <p className="mt-4 max-w-2xl">The Mac preview needs macOS 14.4 or later. <a href="https://github.com/ahmedfahim21/Origami#install-the-mac-preview">Follow the installation guide</a>, then choose Check Permissions from the menu bar. Enable Accessibility for selections and Screen Recording for captures.</p>
+    <p className="mt-4 max-w-2xl">The Mac preview needs macOS 14.4 or later. <a href="https://github.com/ahmedfahim21/Origami/blob/main/GUIDE.md#install-the-mac-preview">Follow the installation guide</a>, then choose Check Permissions from the menu bar. Enable Accessibility for selections and Screen Recording for captures.</p>
     <section className="mt-12">
       <h2>Try a prompt</h2>
       <p>Copy one, open the matching sources and press Control + Option + Space.</p>

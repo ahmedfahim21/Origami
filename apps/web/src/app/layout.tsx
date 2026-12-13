@@ -3,13 +3,14 @@ import "./globals.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
+import { WebAnalytics } from "@/components/origami/analytics";
 import { ThemeProvider } from "@/components/origami/theme";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 export const metadata: Metadata = {
   title: { default: "Origami for Mac", template: "%s · Origami" },
-  description: "Select text, windows and screenshots in the Mac notch. Make a desktop widget or build an interactive tool in a Mac workspace.",
+  applicationName: "Origami",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -20,6 +21,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <TooltipProvider delayDuration={250}>{children}</TooltipProvider>
           <Toaster position="bottom-right" />
         </ThemeProvider>
+        <WebAnalytics />
       </body>
     </html>
   );
