@@ -46,7 +46,23 @@ describe("writeApp", () => {
     expect(failure.at(-1)).toEqual({ type: "error", message: "Origami couldn't write a working app: Restore the previous useSaved controls and keys: weights" });
   });
 
-  it("uses the fast writer only for compact comparisons with verified prices", () => {
+  it("uses the fast writer for grounded study schedules and keeps repairs on the full writer", () => {
+    const study: AppData = {
+      ...data, idea: { ...data.idea, kind: "plan", title: "Interview prep study schedule tracker" },
+      items: Array.from({ length: 25 }, (_, i) => ({ ...structuredClone(data.items[0]!), id: "i" + i })),
+    };
+    const fast = { model: "claude-haiku-5-5", effort: "low", maxTokens: 16000 };
+    const full = { model: "claude-opus-5-5", effort: "medium", maxTokens: 32000 };
+    expect(draftProfile(study, false)).toEqual(fast);
+    expect(draftProfile(study, true)).toEqual(full);
+    study.idea.title = "Daily schedule";
+    expect(draftProfile(study, false)).toEqual(full);
+    expect(draftProfile(study, false, "study plan")).toEqual(fast);
+    study.items[0]!.facts.price!.confirmed = false;
+    expect(draftProfile(study, false, "study plan")).toEqual(full);
+  });
+
+  it("uses the fast comparison writer only for compact comparisons with verified prices", () => {
     const compact = structuredClone(data);
     compact.items.push({ ...structuredClone(compact.items[0]!), id: "i2", name: "Phone B" });
     const standard = { model: "claude-opus-5-5", effort: "medium", maxTokens: 32000 };

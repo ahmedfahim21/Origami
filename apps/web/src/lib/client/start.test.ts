@@ -1,7 +1,7 @@
 import type { AppData, Idea, MakeEvent, TabDoc } from "@origami/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildFromSources, linksIn, MAX_LINKS, type StartProgress, startApp } from "./start";
+import { buildFromSources, linksIn, MAX_LINKS, type StartProgress, type BuildRetry, startApp } from "./start";
 
 const idea = { kind: "decide", title: "Which laptop", pitch: "Pick one", item: "laptop", fields: [] } as unknown as Idea;
 const data = { idea, tabs: [], items: [] } as unknown as AppData;
@@ -204,4 +204,42 @@ describe("startApp", () => {
     });
     await expect(startApp("https://a.test/", "", () => {}, new AbortController().signal)).rejects.toThrow("Nothing to build from.");
   });
+});
+
+it("retries a stalled Mac writer without fetching sources or uploading the picture twice", async () => {
+  const retry: BuildRetry = {};
+  const capture = doc("t1", "origami-window://app/Notes/Selected");
+  const input = { goal: "Plan", docs: [], toRead: [], pictures: [{ tabId: "t1", app: "Notes", png: "abc" }] };
+  const seen: StartProgress[] = [];
+  serve({
+    make: () => ndjson([{ type: "pictures", docs: [capture] }, { type: "idea", idea },
+      { type: "found", tabId: "t1", count: 2 }, { type: "data", data }]),
+    compose: () => ndjson([{ type: "done", program: "ok", repaired: false }]),
+    apps: () => Response.json({ ...app, program: null, data: null }, { status: 201 }),
+    "apps/:id": () => Response.json(app),
+  });
+  const run = () => buildFromSources(input, "student", p => seen.push(p), new AbortController().signal, undefined, retry);
+  await expect(run()).rejects.toThrow("stopped");
+  expect(retry.ready).toEqual({ data, docs: [capture], sources: [{ id: "t1", label: "Capture from Notes", state: "done", note: "2 found" }] });
+  seen.length = 0;
+  expect(await run()).toEqual(app);
+  expect([0,1,2,3].map(path)).toEqual(["/api/make", "/api/compose", "/api/apps", "/api/apps/" + app.id]);
+  expect(body(1)).toEqual({ data, goal: "Plan", about: "student" });
+  expect(body(2)).toEqual({ idea, docs: [capture] });
+  expect(seen[0]).toEqual({ preview: data, title: idea.title, stage: "Writing the app", sources: retry.ready!.sources, lines: 0 });
+});
+
+it("aborts a silent build and releases the idle timer", async () => {
+  vi.useFakeTimers();
+  try {
+    fetcher.mockImplementation((_path, init) => new Promise((_resolve, reject) => {
+      init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason));
+    }));
+    const run = buildFromSources({ docs: [doc("t1", "https://example.com")], goal: "Plan", pictures: [], toRead: [] },
+      "", vi.fn(), new AbortController().signal);
+    const check = expect(run).rejects.toThrow("No build updates");
+    await vi.advanceTimersByTimeAsync(120_001);
+    await check;
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
 });

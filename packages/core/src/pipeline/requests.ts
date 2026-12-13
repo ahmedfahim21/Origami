@@ -66,7 +66,7 @@ export const appDataSchema = z.object({
 const about = text(500).optional();
 
 
-export const composeRequest = z.object({ data: appDataSchema, about });
+export const composeRequest = z.object({ data: appDataSchema, about, goal: text(500).optional() });
 
 /** A picture someone boxed on screen whose text the Mac couldn't read: PNG as base64, at most about 4 MB. */
 export const pictureSchema = z.object({ tabId: text(10), app: text(200), png: z.base64().max(5_600_000) });

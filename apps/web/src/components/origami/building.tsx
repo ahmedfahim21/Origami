@@ -2,7 +2,8 @@
 
 import type { AppData } from "@origami/core";
 import { flavorOf, Ori } from "@origami/core/kit";
-import { Check, Square, X } from "lucide-react";
+import { memo, useEffect, useState } from "react";
+import { Check, LoaderCircle, Square, X } from "lucide-react";
 
 import { artFor } from "@/lib/art";
 import { LiveWorkspace } from "./workspace";
@@ -16,10 +17,23 @@ export interface BuildingSource {
   names?: string[];
 }
 
-/**
- * While an app is being made: Ori folds it in the app's flavour, each source ticks off as it's
- * read, and the writing shows real progress (lines written), never a fake bar.
- */
+const Results = memo(LiveWorkspace);
+
+function WritingStatus({ lines = 0, repairing }: { lines?: number; repairing: boolean }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <span className="inline-flex flex-wrap items-center gap-2 tabular-nums">
+    <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden />
+    {repairing ? "Checking controls" : lines ? "Building controls" : "Preparing the layout"}
+    {lines > 0 && !repairing && <span>· {lines} {lines === 1 ? "line" : "lines"} written</span>}
+    <span aria-hidden>· {seconds}s</span>
+  </span>;
+}
+
 export function Building({
   title,
   stage,
@@ -40,14 +54,16 @@ export function Building({
   const data = preview ?? partial;
   const art = data ? artFor(data.idea) : null;
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-10 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200">
-      <div className="flex items-center gap-4" role="status">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200">
+      <div className="flex items-center gap-4">
         {art ? <img src={art} alt="" className="h-20 w-28 shrink-0 rounded-2xl object-cover motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200" />
           : <Ori flavor={flavorOf(title)} mood="folding" className="h-20 w-28 shrink-0 p-3" />}
         <div className="min-w-0">
           <h2 className="line-clamp-2 wrap-anywhere text-2xl tracking-tight">{title}</h2>
           <p className="text-sm text-muted-foreground">
-            {stage}
+            {preview && stage !== "Saving"
+              ? <WritingStatus lines={lines} repairing={stage.includes("fixing")} />
+              : <span role="status">{stage}</span>}
           </p>
         </div>
       </div>
@@ -62,7 +78,11 @@ export function Building({
         })}
       </ol>
       {sources.length > 0 && (
-        <ul className="space-y-2 text-sm">
+        <details key={preview ? "complete" : "reading"} open={!preview} className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground">{sources.filter(s => s.state === "done").length} of {sources.length} sources used
+            {sources.some(s => s.state === "failed") && " · Check skipped sources"}
+          </summary>
+          <ul className="mt-3 space-y-2">
           {sources.map((s) => (
             <li key={s.id} className="flex items-center gap-2.5">
               <span className="sr-only">{s.state} </span>
@@ -82,10 +102,11 @@ export function Building({
               {s.note && <span className="truncate text-xs text-muted-foreground">{s.note}</span>}
             </li>
           ))}
-        </ul>
+          </ul>
+        </details>
       )}
-      {data && <LiveWorkspace data={data} />}
-      {preview && !!lines && stage !== "Saving" && <p className="text-xs text-muted-foreground tabular-nums">{preview.idea.kind === "plan" ? "Laying out your plan" : preview.idea.kind === "learn" ? "Putting your study tools together" : "Building your comparison"} <span className="sr-only">{lines} lines written</span></p>}
+      {preview && stage !== "Saving" && <p className="text-sm text-muted-foreground">Select rows to copy or check a source while the app builds.</p>}
+      {data && <Results data={data} />}
       {onStop && (
         <div>
           <Button variant="outline" size="sm" onClick={onStop}>

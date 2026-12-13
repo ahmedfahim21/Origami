@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { DEMO_DATA } from "@/lib/demo";
 import { comparisonScale } from "@origami/core";
 import { resolveEvidence } from "./evidence";
+import { Building } from "./building";
 import { exportRows, LiveWorkspace, workspaceProgram } from "./workspace";
 
 it("renders the OpenUI comparison in best-first order with only verified fields", () => {
@@ -58,4 +59,17 @@ it("resolves the verified line from the contributing source and rejects altered 
   expect(resolveEvidence(data, { ...source, quote: "different" })).toBeUndefined();
   expect(resolveEvidence(data, { ...source, url: data.tabs[0].url })).toBeUndefined();
   expect(renderToStaticMarkup(<LiveWorkspace data={data} />)).toContain('aria-label="Show source for 3/5"');
+});
+
+it("shows real writing progress and one clickable title for duplicate study inputs", () => {
+  const data = structuredClone(DEMO_DATA);
+  data.idea.kind = "plan";
+  delete data.idea.surface;
+  const row = data.items[0]!;
+  row.name = "Design a queue";
+  row.facts.interest.text = row.facts.budget.text = row.name;
+  const html = renderToStaticMarkup(<Building title="Study" stage="Writing the app" sources={[]} preview={data} lines={62} />);
+  expect(html).toContain("62 lines written");
+  expect(html).toContain('aria-label="Show source for Design a queue"');
+  expect(html.match(/>Design a queue</g)).toHaveLength(1);
 });

@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { CLAUDE_MODEL, FAST_MODEL } from "../claude/client";
+import { taskProfile } from "../pipeline/context";
 import { comparisonScale } from "../facts/comparison";
 import { explain } from "../explain";
 import type { AppData } from "../types";
@@ -27,9 +28,13 @@ export type StreamText = (turn: Turn, signal?: AbortSignal) => AsyncIterable<str
 
 export const WRITE_MODEL = CLAUDE_MODEL;
 
-// Compact, well-grounded comparisons can take a faster first pass. Edits and
-// repairs keep the full writer's context and output budget.
-export function draftProfile({ idea, items }: AppData, revising: boolean) {
+// Study schedules can use the existing WeekStrip and pace controls directly.
+// Edits and repairs keep the full writer's context and output budget.
+export function draftProfile(data: AppData, revising: boolean, goal = "") {
+  const { idea, items } = data;
+  if (!revising && taskProfile(data, goal).name === "Study schedule" && items.length &&
+      items.every(row => Object.values(row.facts).some(f => f.confirmed)))
+    return { model: FAST_MODEL, effort: "low", maxTokens: 16000 } as const;
   const comparable = idea.fields.some(f =>
     f.kind === "number" && /^(price|cost|amount|offerPrice|listedPrice)$/i.test(f.key) &&
     comparisonScale(items, f.key)?.values.size === items.length);
@@ -38,9 +43,9 @@ export function draftProfile({ idea, items }: AppData, revising: boolean) {
   return { model: WRITE_MODEL, effort: "medium", maxTokens: 32000 } as const;
 }
 
-function claudeWriter(data: AppData, editing: boolean): StreamText {
+function claudeWriter(data: AppData, editing: boolean, goal?: string): StreamText {
   return async function* (turn, signal) {
-    const profile = draftProfile(data, editing || turn.messages.length > 1);
+    const profile = draftProfile(data, editing || turn.messages.length > 1, goal);
     if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new Error("ANTHROPIC_API_KEY is not set. Add it to apps/web/.env.");
     const startedAt = Date.now();
     const stream = new Anthropic({ maxRetries: 2 }).messages.stream(
@@ -112,7 +117,7 @@ function checkDraft(code: string, allowed: Allowed, data: AppData, previous?: st
 }
 
 export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerator<WriteEvent> {
-  const stream = opts.stream ?? claudeWriter(data, !!opts.change);
+  const stream = opts.stream ?? claudeWriter(data, !!opts.change, opts.goal);
   const system = writeSystem(opts.catalog);
   const first = opts.change ? changeUser(data, opts.change.code, opts.change.request, opts.about) : writeUser(data, opts.about, opts.goal);
   try {

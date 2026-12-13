@@ -8,13 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { json } from "@/lib/client/api";
 import { Clarification } from "@/lib/client/build";
-import { buildFromSources, type MacBuild, type StartProgress } from "@/lib/client/start";
+import { buildFromSources, type MacBuild, type StartProgress, type BuildRetry } from "@/lib/client/start";
 import { notifyWorkspace, workspaceInput } from "@/lib/client/workspace";
 import { announce } from "@/lib/client/useApi";
 
 export default function WorkspaceBuild() {
   const router = useRouter();
   const input = useRef<MacBuild | null>(null);
+  const retry = useRef<BuildRetry>({});
   const owner = useRef<string | null>(null);
   const stop = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<StartProgress | null>(null);
@@ -34,7 +35,11 @@ export default function WorkspaceBuild() {
     try {
       const me = await json<{ id: string; about: string | null }>("me", { signal });
       signal.throwIfAborted();
-      if (owner.current && owner.current !== me.id) throw new Error("Account changed. Choose your sources again on your Mac.");
+      if (owner.current && owner.current !== me.id) {
+        retry.current = {};
+        input.current = null;
+        throw new Error("Account changed. Choose your sources again on your Mac.");
+      }
       owner.current = me.id;
       if (!input.current) {
         input.current = await workspaceInput(me.id);
@@ -45,7 +50,7 @@ export default function WorkspaceBuild() {
         request.goal = [request.goal, reply.trim()].filter(Boolean).join("\n");
         request.question = prompt;
       }
-      const app = await buildFromSources(request, me.about ?? "", setProgress, signal);
+      const app = await buildFromSources(request, me.about ?? "", p => { if (!signal.aborted) setProgress(p); }, signal, undefined, retry.current);
       signal.throwIfAborted();
       announce();
       notifyWorkspace({ type: "saved", id: app.id });
@@ -74,7 +79,7 @@ export default function WorkspaceBuild() {
 
   const remaining = 500 - (input.current?.goal.length || 0) - (input.current?.goal ? 1 : 0);
   return (
-    <main className="mx-auto w-full max-w-3xl px-5 pt-[9vh]">
+    <main className="mx-auto w-full max-w-3xl px-5 py-4">
       {problem || question ? (
         <section className="space-y-5">
           <h1 className="text-2xl tracking-tight">{question?.question || problem}</h1>
@@ -90,12 +95,12 @@ export default function WorkspaceBuild() {
             </>
           )}
           {problem && (progress?.preview || progress?.partial) && <LiveWorkspace data={(progress.preview ?? progress.partial)!} />}
-          {problem && <Button onClick={() => run()}>Try again</Button>}
+          {problem && <Button onClick={() => run()}>{retry.current.ready ? "Retry with these results" : "Try again"}</Button>}
           <p className="text-sm text-muted-foreground">Press ⌃⌥Space to choose different sources on your Mac.</p>
         </section>
       ) : <Building sources={progress?.sources ?? []} lines={progress?.lines} preview={progress?.preview} partial={progress?.partial}
         title={progress?.title || "From your Mac"} stage={progress?.stage || "Opening your selection"}
-        onStop={() => { stop.current?.abort(); setProblem("Build stopped."); }} />}
+        onStop={progress?.stage === "Saving" ? undefined : () => { stop.current?.abort(); setProblem("Build stopped."); }} />}
     </main>
   );
 }

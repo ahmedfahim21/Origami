@@ -16,7 +16,7 @@ export function taskProfile(data: AppData, goal = "") {
       (coordinates ? "Use Map with confirmed coordinate pairs only." : "Offer an ordered route list. Do not invent coordinates.") };
   }
   if (/\b(?:study|interview|revision|exam|syllabus|practice|prep|learning)\b/i.test(task + " " + pitch)) {
-    return { name: "Study schedule", widget: "Focus", guidance: "Use WeekStrip for full weeks, editable pace and topic completion. Use the exact requested duration. Never show filler days or a liquid gauge." };
+    return { name: "Study schedule", widget: "Focus", guidance: "Use WeekStrip for full weeks, editable pace and topic completion. Use the exact requested duration. Never show filler days or a liquid gauge. Aim for a compact implementation under 150 lines. Distribute the live items programmatically by day and render the selected day once. Do not write separate markup or data arrays per topic or per day." };
   }
   if (/\b(?:expense\w*|invoices?|bills?|receipts?|split|reimburse\w*)\b/i.test(task)) {
     return { name: "Ledger", widget: "Snapshot", guidance: "Total verified amounts by currency, distinguish payer from beneficiary and flag duplicate references before summing." };
