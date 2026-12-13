@@ -249,3 +249,14 @@ it("keeps a planner’s independent measures separate from source and schedule c
   expect(planProgress({ current: 1, total: 10, unit: "notes" })).toBeNull();
   expect(planProgress({ current: 1, total: 10, unit: "daysPercent" })).toBeNull();
 });
+
+it("tracks the percentage and problem fraction in a saved NeetCode planner without reading its inputs", () => {
+  const read = (innerText: string) => displayedProgress({ innerText, querySelectorAll: () => [] } as unknown as HTMLElement);
+  const inputs = "13 items · 3 sources\nEasy0/28 Medium0/101 Hard0/21 0/150Solved";
+  expect(read("0%\n0 / 150 problems\n" + inputs)).toEqual({ current: 0, total: 150, unit: "problems" });
+  expect(read("8 %\n12 / 150 problems\n" + inputs)).toEqual({ current: 12, total: 150, unit: "problems" });
+  expect(read("1% 1 of 150 problems")).toEqual({ current: 1, total: 150, unit: "problems" });
+  expect(read("80% 12 / 150 problems")).toBeNull();
+  expect(read("8% 12 / 150 problems 50% 1 / 2 problems")).toBeNull();
+  expect(read("Try 5 / 10 problems today\n" + inputs)).toBeNull();
+});

@@ -59,6 +59,16 @@ export function displayedProgress(root: HTMLElement): PlanProgress | null {
     if (value) choices.push(value);
   };
   read("problems", /\bproblems (?:done|solved|completed)\s*:?\s*(\d+)\s*(?:of|\/)\s*(\d+)\b(?![.,]\d)/gi);
+  // Some study plans put the percentage directly above “12 / 150 problems”.
+  // Require both values to agree so a daily target or source excerpt can't win.
+  if (!choices.length && !/\bproblems (?:done|solved|completed)\b/i.test(text)) {
+    const totals = [...text.matchAll(/(?<![\d.,+\-])(\d{1,3})\s*%\s*(\d+)\s*(?:of|\/)\s*(\d+)\s+problems\b/gi)];
+    if (totals.length === 1) {
+      const [, percent, current, total] = totals[0]!;
+      const value = counter({ current: Number(current), total: Number(total), unit: "problems" });
+      if (value && Math.round(value.current * 100 / value.total) === Number(percent)) choices.push(value);
+    }
+  }
   read("topics", /\btopics (?:mastered|done|completed)\s*:?\s*(\d+)\s*(?:of|\/)\s*(\d+)\b(?![.,]\d)/gi);
   read("days", /\bdays (?:done|completed)\s*:?\s*(\d+)\s*(?:of|\/)\s*(\d+)\b(?![.,]\d)/gi);
   if (!choices.some(c => c.unit === "days")) read("daysPercent", /\bdays (?:done|completed)\s*:?\s*(\d+)\s*%/gi);
