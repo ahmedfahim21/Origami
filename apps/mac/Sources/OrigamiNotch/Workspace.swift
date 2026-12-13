@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import SwiftUI
 
 enum WorkspaceDestination {
     case library, saved(UUID), build([String: Any])
@@ -24,6 +25,35 @@ enum WorkspaceDestination {
 
     static func allows(_ url: URL) -> Bool {
         trusted(url) && (["/app", "/app/settings", "/app/from-mac"].contains(url.path) || appID(url) != nil)
+    }
+}
+
+/// WebKit may report a non-main source for the app's first load from an empty view.
+/// Grant only the requested top-level GET once. This never grants access to the bridge.
+struct WorkspaceNavigation {
+    enum Decision { case allow, signIn, browser, reject }
+    private(set) var pending: URL?
+
+    mutating func begin(_ url: URL) { pending = url }
+    mutating func finish() { pending = nil }
+
+    mutating func decide(_ url: URL, method: String?, mainSource: Bool, mainTarget: Bool?,
+                         type: WKNavigationType) -> Decision {
+        if mainTarget == false { return .allow }
+        if mainTarget == true, url == pending, type == .other, method == "GET", WorkspaceDestination.allows(url) {
+            pending = nil
+            return .allow
+        }
+        guard mainSource else { return .reject }
+        if mainTarget == true, WorkspaceDestination.trusted(url) {
+            if WorkspaceDestination.allows(url) || (url.path == "/auth/signout" && method == "POST") {
+                return .allow
+            }
+            if ["/login", "/", ""].contains(url.path) { return .signIn }
+        }
+        guard ["https", "http"].contains(url.scheme),
+              !WorkspaceDestination.trusted(url) || url.path != "/app/from-mac" else { return .reject }
+        return .browser
     }
 }
 
@@ -129,10 +159,12 @@ struct WorkspaceInput {
     private var closing = false
     private var failed = false
     private var timeout: Task<Void, Never>?
-    private let loading = NSStackView()
-    private let spinner = NSProgressIndicator()
-    private let status = NSTextField(wrappingLabelWithString: "Opening workspace…")
-    private let retry = NSButton(title: "Try Again", target: nil, action: nil)
+    private var policy = WorkspaceNavigation()
+    private var opening: WKNavigation?
+    private lazy var loading = NSHostingView(rootView: openingView())
+    private let split = NSSplitViewController()
+    private var sidebar: NSHostingController<WorkspaceSidebar>?
+    private var sidebarItem: NSSplitViewItem?
     private var items: [String: NSToolbarItem] = [:]
     var title: String { window?.title ?? "Workspace" }
     var appID: UUID? { WorkspaceDestination.appID(web.url ?? target) }
@@ -157,30 +189,41 @@ struct WorkspaceInput {
         let bar = NSToolbar(identifier: "OrigamiWorkspace")
         bar.delegate = self
         bar.displayMode = .iconOnly
-        window.toolbar = bar
         let view = NSView()
-        window.contentView = view
+        let content = NSViewController()
+        content.view = view
+        if input.hasSelection, let sources = manager.notch?.model.included, !sources.isEmpty {
+            let panel = NSHostingController(rootView: WorkspaceSidebar(sources: sources.map(WorkspaceSource.init), handedOff: false))
+            panel.sizingOptions = []
+            let side = NSSplitViewItem(sidebarWithViewController: panel)
+            side.minimumThickness = 192
+            side.maximumThickness = 310
+            side.preferredThicknessFraction = 0.22
+            side.canCollapse = true
+            split.addSplitViewItem(side)
+            sidebar = panel
+            sidebarItem = side
+        }
+        let center = NSSplitViewItem(viewController: content)
+        center.minimumThickness = 420
+        split.addSplitViewItem(center)
+        let size = window.contentLayoutRect.size
+        window.contentViewController = split
+        window.toolbar = bar
+        window.setContentSize(size)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "origamiWorkspace")
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
-        loading.orientation = .vertical
-        loading.spacing = 14
-        spinner.style = .spinning
-        spinner.controlSize = .regular
-        status.alignment = .center
-        status.maximumNumberOfLines = 4
-        retry.target = self
-        retry.action = #selector(loadPage)
-        [spinner, status, retry].forEach { loading.addArrangedSubview($0) }
+        loading.sizingOptions = []
         loading.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(loading)
         NSLayoutConstraint.activate([
             web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.topAnchor.constraint(equalTo: view.topAnchor),
             web.trailingAnchor.constraint(equalTo: view.trailingAnchor), web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            loading.centerXAnchor.constraint(equalTo: view.centerXAnchor), loading.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            status.widthAnchor.constraint(lessThanOrEqualToConstant: 390)
+            loading.leadingAnchor.constraint(equalTo: view.leadingAnchor), loading.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            loading.topAnchor.constraint(equalTo: view.topAnchor), loading.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         loadPage()
     }
@@ -193,7 +236,13 @@ struct WorkspaceInput {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    @objc private func loadPage() {
+    private func openingView(error: String? = nil) -> WorkspaceOpening {
+        WorkspaceOpening(selection: input.hasSelection,
+                         needsSelection: target.path == "/app/from-mac" && !input.hasSelection,
+                         error: error) { [weak self] in self?.loadPage() }
+    }
+
+    private func loadPage() {
         if target.path == "/app/from-mac" && !input.hasSelection {
             manager?.capture()
             closeImmediately()
@@ -204,47 +253,72 @@ struct WorkspaceInput {
         busy = target.path == "/app/from-mac"
         loading.isHidden = false
         web.isHidden = true
-        status.stringValue = busy ? "Opening your selection…" : "Opening workspace…"
-        retry.isHidden = true
-        spinner.isHidden = false
-        spinner.startAnimation(nil)
+        loading.rootView = openingView()
         updateToolbar()
         timeout?.cancel()
         timeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(30)) }
             catch { return }
-            self?.problem("The workspace didn’t respond. Check the Origami server and try again.")
+            guard let self, self.opening != nil else { return }
+            self.problem("Opening the workspace took too long. Check your connection and try again.")
         }
-        web.load(URLRequest(url: target))
+        policy.begin(target)
+        opening = web.load(URLRequest(url: target))
+        if opening == nil { problem("The workspace couldn’t start loading.") }
+    }
+
+    private func finishOpening() {
+        timeout?.cancel()
+        opening = nil
+        policy.finish()
     }
 
     private func problem(_ reason: String) {
-        timeout?.cancel()
+        guard !failed else { return }
         failed = true
+        finishOpening()
+        web.stopLoading()
         busy = false
         built = false
         log("Origami workspace: " + reason)
         web.isHidden = true
         loading.isHidden = false
-        spinner.stopAnimation(nil)
-        spinner.isHidden = true
-        status.stringValue = reason
-        retry.title = target.path == "/app/from-mac" && !input.hasSelection ? "Choose Sources Again" : "Try Again"
-        retry.isHidden = false
+        loading.rootView = openingView(error: reason)
         updateToolbar()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        timeout?.cancel()
-        guard !failed else { return }
-        spinner.stopAnimation(nil)
+        guard !failed, opening == nil || opening === navigation else { return }
+        revealWorkspace()
+    }
+
+    private func revealWorkspace() {
+        guard !loading.isHidden else { return }
+        finishOpening()
         loading.isHidden = true
         web.isHidden = false
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            web.alphaValue = 0
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.16
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                web.animator().alphaValue = 1
+            }
+        } else {
+            web.alphaValue = 1
+        }
         window?.makeFirstResponder(web)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { problem(error.localizedDescription) }
+        guard !failed, opening == nil || opening === navigation else { return }
+        let failure = error as NSError
+        if failure.domain == NSURLErrorDomain, failure.code == NSURLErrorCancelled {
+            if opening != nil { problem("The workspace stopped loading before it opened.") }
+            return
+        }
+        log("Origami workspace: navigation failed domain=\(failure.domain) code=\(failure.code)")
+        problem(error.localizedDescription)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -268,26 +342,32 @@ struct WorkspaceInput {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
-        if action.targetFrame?.isMainFrame == false { return decisionHandler(.allow) }
-        if action.targetFrame != nil, action.sourceFrame.isMainFrame, WorkspaceDestination.trusted(url) {
-            if WorkspaceDestination.allows(url) || (url.path == "/auth/signout" && action.request.httpMethod == "POST") {
-                return decisionHandler(.allow)
-            }
-            if url.path == "/login" || url.path == "/" || url.path.isEmpty {
-                decisionHandler(.cancel)
-                manager?.notch?.workspaceSignedOut()
-                return
-            }
+        let mainTarget = action.targetFrame?.isMainFrame
+        let mainSource = action.sourceFrame.isMainFrame
+        let requested = mainTarget == true && url == policy.pending
+        let decision = policy.decide(url, method: action.request.httpMethod, mainSource: mainSource,
+                                     mainTarget: mainTarget, type: action.navigationType)
+        if requested || decision == .reject {
+            log("Origami workspace: navigation=\(decision) requested=\(requested) mainSource=\(mainSource) mainTarget=\(mainTarget == true)")
         }
-        if action.sourceFrame.isMainFrame, ["https","http"].contains(url.scheme), !WorkspaceDestination.trusted(url) || url.path != "/app/from-mac" {
+        switch decision {
+        case .allow: decisionHandler(.allow)
+        case .signIn:
+            finishOpening()
+            decisionHandler(.cancel)
+            manager?.notch?.workspaceSignedOut()
+        case .browser:
+            decisionHandler(.cancel)
             NSWorkspace.shared.open(url)
+        case .reject:
+            decisionHandler(.cancel)
+            if requested { problem("Origami couldn’t verify the workspace address.") }
         }
-        decisionHandler(.cancel)
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
-        guard message.frameInfo.isMainFrame, let frame = message.frameInfo.request.url,
+        guard !failed, message.frameInfo.isMainFrame, let frame = message.frameInfo.request.url,
               WorkspaceDestination.trusted(frame), let url = web.url, WorkspaceDestination.allows(url),
               let manager, manager.owner == input.owner, let notch = manager.notch, notch.model.account == .signedIn,
               let body = message.body as? [String: Any], let type = body["type"] as? String else {
@@ -297,7 +377,12 @@ struct WorkspaceInput {
             switch type {
             case "build":
                 guard let owner = body["owner"] as? String else { throw CocoaError(.fileReadNoPermission) }
-                return replyHandler(try input.take(owner: owner, url: url), nil)
+                let selection = try input.take(owner: owner, url: url)
+                if let sidebar {
+                    sidebar.rootView = WorkspaceSidebar(sources: sidebar.rootView.sources, handedOff: true)
+                }
+                revealWorkspace()
+                return replyHandler(selection, nil)
             case "saved":
                 guard let raw = body["id"] as? String, let id = UUID(uuidString: raw) else { throw CocoaError(.coderReadCorrupt) }
                 target = WorkspaceDestination.saved(id).url
@@ -308,7 +393,15 @@ struct WorkspaceInput {
                 built = body["built"] as? Bool == true && appID != nil
                 canWidget = body["widget"] as? Bool == true
                 if let title = body["title"] as? String { window?.title = String(title.prefix(100)) }
-                if url.path != "/app/from-mac" { target = url }
+                if url.path != "/app/from-mac" {
+                    target = url
+                    // The saved workspace brings its own app navigator.
+                    if let sidebarItem {
+                        split.removeSplitViewItem(sidebarItem)
+                        self.sidebarItem = nil
+                        sidebar = nil
+                    }
+                }
                 updateToolbar()
             case "capture": manager.capture()
             case "card":
@@ -332,20 +425,27 @@ struct WorkspaceInput {
     }
 
     private static let tools = [
-        ("library", "New Workspace", "plus.square.on.square"), ("capture", "Choose Mac Sources", "viewfinder"),
+        ("library", "Open Library", "books.vertical"), ("capture", "New from Mac", "plus"),
         ("file", "Import File", "doc.badge.plus"),
         ("sources", "Sources", "doc.text.magnifyingglass"), ("widget", "Widgets and Export", "square.grid.2x2"),
         ("share", "Share", "square.and.arrow.up"), ("pin", "Keep on Top", "pin"), ("browser", "Open in Browser", "safari")
     ]
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .space] +
+            Self.tools.map { NSToolbarItem.Identifier($0.0) }
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        var all = Self.tools.map { NSToolbarItem.Identifier($0.0) }
-        all.insert(.flexibleSpace, at: 3)
-        return all
+        var ids: [NSToolbarItem.Identifier] = sidebar == nil ? [] : [.toggleSidebar, .sidebarTrackingSeparator]
+        ids += [.flexibleSpace, .init("library"), .init("capture"), .init("file"), .space]
+        if built {
+            ids.append(.init("sources"))
+            if canWidget { ids.append(.init("widget")) }
+            ids += [.init("share"), .init("browser"), .space]
+        }
+        ids.append(.init("pin"))
+        return ids
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -358,7 +458,7 @@ struct WorkspaceInput {
         item.action = #selector(performTool(_:))
         if id.rawValue == "file", let image = item.image {
             let button = WorkspaceFileButton(image: image, target: self, action: #selector(importFile))
-            button.bezelStyle = .texturedRounded
+            button.bezelStyle = .toolbar
             button.registerForDraggedTypes([.fileURL])
             button.toolTip = "Choose a file or drop one here to review it in the notch"
             button.dropped = { [weak self] url in self?.manager?.notch?.importFromWorkspace(url) }
@@ -366,11 +466,23 @@ struct WorkspaceInput {
         }
         item.autovalidates = false
         items[id.rawValue] = item
-        updateToolbar()
         return item
     }
 
     private func updateToolbar() {
+        if let toolbar = window?.toolbar {
+            let desired = toolbarDefaultItemIdentifiers(toolbar)
+            // Apply removals back to front before inserting the newly available tools.
+            for change in desired.difference(from: toolbar.items.map(\.itemIdentifier)) {
+                switch change {
+                case .remove(let i, let identifier, _):
+                    items.removeValue(forKey: identifier.rawValue)
+                    toolbar.removeItem(at: i)
+                case .insert(let i, let identifier, _):
+                    toolbar.insertItem(withItemIdentifier: identifier, at: i)
+                }
+            }
+        }
         for name in ["sources","share","widget","browser"] {
             items[name]?.isEnabled = built && !busy && (name != "widget" || canWidget)
         }
@@ -438,7 +550,7 @@ struct WorkspaceInput {
     func closeImmediately() { window?.close() }
 
     func windowWillClose(_ notification: Notification) {
-        timeout?.cancel()
+        finishOpening()
         web.configuration.userContentController.removeScriptMessageHandler(forName: "origamiWorkspace", contentWorld: .page)
         web.stopLoading()
         web.navigationDelegate = nil

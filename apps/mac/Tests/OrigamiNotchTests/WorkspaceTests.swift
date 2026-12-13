@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import WebKit
 @testable import OrigamiNotch
 
 struct WorkspaceTests {
@@ -40,6 +41,46 @@ struct WorkspaceTests {
         for raw in ["https://outside.example/app", "file:///app", "javascript:alert(1)", "origami-widget://add/\(id)"] {
             #expect(!WorkspaceDestination.allows(try #require(URL(string: raw))))
         }
+    }
+
+    @Test(arguments: [WorkspaceDestination.library.url, WorkspaceDestination.saved(UUID()).url,
+                      WorkspaceDestination.build([:]).url])
+    func nativeLoadWithoutAMainSourceIsExactAndSingleUse(target: URL) {
+        var policy = WorkspaceNavigation()
+        func decide(_ url: URL, _ method: String = "GET", target: Bool? = true,
+                    type: WKNavigationType = .other, source: Bool = false) -> WorkspaceNavigation.Decision {
+            policy.decide(url, method: method, mainSource: source, mainTarget: target, type: type)
+        }
+        #expect(decide(target) == .reject)
+        policy.begin(target)
+        #expect(decide(target, "POST") == .reject)
+        #expect(decide(target, target: nil) == .reject)
+        #expect(decide(target, type: .linkActivated) == .reject)
+        #expect(decide(target.appending(queryItems: [.init(name: "unexpected", value: "1")])) == .reject)
+        #expect(decide(Config.origin.appendingPathComponent("app/settings")) == .reject)
+        #expect(decide(target, target: false) == .allow)
+        #expect(policy.pending == target)
+        #expect(decide(target) == .allow)
+        #expect(policy.pending == nil)
+        #expect(decide(target) == .reject)
+        policy.begin(target)
+        #expect(decide(target, source: true) == .allow)
+        #expect(policy.pending == nil)
+        policy.begin(target)
+        policy.finish()
+        #expect(decide(target) == .reject)
+    }
+
+    @Test func mainFrameRedirectsStayScoped() throws {
+        let outside = try #require(URL(string: "https://elsewhere.example/app/from-mac"))
+        var policy = WorkspaceNavigation()
+        policy.begin(outside)
+        #expect(policy.decide(outside, method: "GET", mainSource: false, mainTarget: true, type: .other) == .reject)
+        #expect(policy.decide(outside, method: "GET", mainSource: true, mainTarget: true, type: .linkActivated) == .browser)
+        let login = Config.origin.appendingPathComponent("login")
+        #expect(policy.decide(login, method: "GET", mainSource: true, mainTarget: true, type: .other) == .signIn)
+        #expect(policy.decide(login, method: "GET", mainSource: false, mainTarget: true, type: .other) == .reject)
+        #expect(policy.decide(WorkspaceDestination.build([:]).url, method: "GET", mainSource: true, mainTarget: nil, type: .other) == .reject)
     }
 
     @Test func onlyOneAuthenticatedWindowCanClaimTheSelection() throws {
