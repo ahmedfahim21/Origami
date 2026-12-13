@@ -20,9 +20,9 @@ struct ComparisonSeries: Equatable {
         return (number, String(match.1 ?? "") + String(match.3 ?? ""))
     }
 
-    static func make(_ card: DesktopCard) -> [Self] {
+    static func make(_ card: DesktopCard, including indices: Set<Int>? = nil, limit: Int = .max) -> [Self] {
         guard card.kind == .decide, card.rows.count >= 2 else { return [] }
-        let rows = card.rows.map(\.widgetValues)
+        let rows = card.rows.enumerated().map { i, row in indices?.contains(i) == false ? [] : row.widgetValues }
         var seen = Set<String>()
         return rows.flatMap { $0.map(\.label) }.filter { seen.insert($0).inserted }.compactMap { label in
             if label.lowercased().contains(#/\b(id|pin|pincode|postcode|zip|phone|year|latitude|longitude|serial|model|sku)\b/#) { return nil }
@@ -33,6 +33,7 @@ struct ComparisonSeries: Equatable {
                 guard let (n, suffix) = parse(cell.value), unit == nil || unit == suffix else { return nil }
                 unit = suffix
                 points.append(Point(id: i, name: card.rows[i].name, display: cell.value, value: n))
+                if points.count == limit { break }
             }
             guard points.count >= 2, let high = points.map(\.value).max(), high > 0, let unit else { return nil }
             let maximum = unit == "%" ? 100 : unit.hasPrefix("/") ? Double(unit.dropFirst()) ?? 0 : high

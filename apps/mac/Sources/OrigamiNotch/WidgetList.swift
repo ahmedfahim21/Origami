@@ -141,6 +141,7 @@ struct PaperBanner: View {
 
 struct SnapshotBackground: View {
     let entry: AnswerEntry?
+    var dense = false
     var body: some View {
         let asset = PaperArt.asset([entry?.title, entry?.primary.label, entry?.secondary?.label].compactMap { $0 }.joined(separator: " "))
         Color(red: 0.1, green: 0.12, blue: 0.18).overlay {
@@ -149,19 +150,29 @@ struct SnapshotBackground: View {
                     .overlay(LinearGradient(colors: [.black.opacity(0.56), .clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
                     .overlay(LinearGradient(colors: [.black.opacity(0.54), .clear], startPoint: .leading, endPoint: .trailing))
             }
-        }.clipped().accessibilityHidden(true)
+        }.overlay(.black.opacity(dense ? 0.36 : 0)).clipped().accessibilityHidden(true)
     }
 }
 
 /// The extension is granted read-only access to this directory, never to the
 /// host's saved apps, source bindings or web session.
 enum SnapshotFiles {
+    static let slots = 1...6
+
+    static func midnights(after now: Date, calendar: Calendar = .current) -> [Date] {
+        let today = calendar.startOfDay(for: now)
+        return (1...7).compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: today).map { calendar.startOfDay(for: $0) }
+        }
+    }
+
     static func kind(_ slot: Int) -> String { "OrigamiSnapshot\(slot)" }
 
     // Mode travels atomically with the approved values. The extension never reads row IDs.
     struct Publication: Codable {
         let entry: AnswerEntry
         let linked: Bool
+        var visual: AnswerVisual? = nil
     }
 
     static func folder() throws -> URL {
@@ -171,7 +182,7 @@ enum SnapshotFiles {
     }
 
     static func file(_ slot: Int, in folder: URL) throws -> URL {
-        guard (1...4).contains(slot) else { throw MetricTransfer.Invalid() }
+        guard slots.contains(slot) else { throw MetricTransfer.Invalid() }
         return folder.appending(path: "slot-\(slot).json")
     }
 
@@ -186,6 +197,7 @@ enum SnapshotFiles {
             do {
                 let value = try JSONDecoder().decode(Publication.self, from: data)
                 _ = try MetricTransfer.encode(value.entry)
+                try value.visual?.validate()
                 return value
             } catch DecodingError.keyNotFound(let key, _) where key.stringValue == "entry" {
                 // A slot saved before the mode was recorded holds just the approved AnswerEntry.
@@ -194,11 +206,12 @@ enum SnapshotFiles {
         } catch CocoaError.fileReadNoSuchFile { return nil }
     }
 
-    static func publish(_ entry: AnswerEntry?, slot: Int, in folder: URL, linked: Bool = false) throws {
+    static func publish(_ entry: AnswerEntry?, slot: Int, in folder: URL, linked: Bool = false, visual: AnswerVisual? = nil) throws {
         let file = try file(slot, in: folder)
         if let entry {
             _ = try MetricTransfer.encode(entry)
-            let data = try JSONEncoder().encode(Publication(entry: entry, linked: linked))
+            try visual?.validate()
+            let data = try JSONEncoder().encode(Publication(entry: entry, linked: linked, visual: visual))
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try data.write(to: file, options: .atomic)
         } else if FileManager.default.fileExists(atPath: file.path) {

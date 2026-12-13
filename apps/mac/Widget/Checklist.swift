@@ -276,6 +276,8 @@ struct FocusWidget: Widget {
         OrigamiWidget()
         FocusWidget()
         SnapshotWidgets().body
+        SnapshotWidget<Slot5>()
+        SnapshotWidget<Slot6>()
     }
 }
 
@@ -319,22 +321,24 @@ struct UpdateSnapshot: AppIntent {
 }
 
 struct SnapshotItem: TimelineEntry {
-    let date = Date()
+    var date = Date()
     let slot: Int
     let value: AnswerEntry?
     let failed: Bool
     var published = false
     var linked = false
+    var visual: AnswerVisual?
 
     static func key(_ slot: Int) -> String { "origami.snapshot.\(slot)" }
 
     static func load(_ slot: Int) -> Self {
         do {
             if let publication = try SnapshotFiles.publication(slot, in: SnapshotFiles.folder()) {
-                return Self(slot: slot, value: publication.entry, failed: false, published: true, linked: publication.linked)
+                return Self(slot: slot, value: publication.entry, failed: false, published: true, linked: publication.linked, visual: publication.visual)
             }
         } catch {
             NSLog("Origami: cannot read published widget %@", error.localizedDescription)
+            return Self(slot: slot, value: nil, failed: true, published: true)
         }
         let key = key(slot)
         let defaults = UserDefaults.standard
@@ -354,7 +358,18 @@ struct SnapshotProvider: TimelineProvider {
         completion(.load(slot))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotItem>) -> Void) {
-        completion(Timeline(entries: [.load(slot)], policy: .after(Date().addingTimeInterval(1800))))
+        let item = SnapshotItem.load(slot)
+        if case .countdown = item.visual {
+            // Prepare future dates now so the count can change offline, without waking the app.
+            let entries = SnapshotFiles.midnights(after: item.date).map { date in
+                var next = item
+                next.date = date
+                return next
+            }
+            completion(Timeline(entries: [item] + entries, policy: .atEnd))
+        } else {
+            completion(Timeline(entries: [item], policy: .after(item.date.addingTimeInterval(1800))))
+        }
     }
 }
 
@@ -363,43 +378,57 @@ enum Slot1: SnapshotSlot { static let number = 1 }
 enum Slot2: SnapshotSlot { static let number = 2 }
 enum Slot3: SnapshotSlot { static let number = 3 }
 enum Slot4: SnapshotSlot { static let number = 4 }
+enum Slot5: SnapshotSlot { static let number = 5 }
+enum Slot6: SnapshotSlot { static let number = 6 }
 
 struct SnapshotWidget<Slot: SnapshotSlot>: Widget {
     private var slot: Int { Slot.number }
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: SnapshotFiles.kind(slot), provider: SnapshotProvider(slot: slot)) { item in
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    if item.failed {
-                        Text("Copy again").lineLimit(1)
-                    } else {
-                        Text("Slot \(item.slot)")
-                        if item.value != nil { Text(item.linked ? "Linked" : "Snapshot").foregroundStyle(.secondary) }
-                    }
-                    Spacer(minLength: 2)
-                    if item.published {
-                        Image(systemName: item.linked ? "link" : "camera").accessibilityHidden(true)
-                    } else if item.value != nil {
-                        Button(intent: UpdateSnapshot(item.slot, clear: true)) { Image(systemName: "xmark.circle") }
-                            .accessibilityLabel("Clear snapshot")
-                    }
-                    if !item.published {
-                        Button(intent: UpdateSnapshot(item.slot)) { Image(systemName: "square.and.arrow.down") }
-                            .accessibilityLabel("Import copied snapshot")
-                    }
-                }.font(.caption).buttonStyle(.plain)
-                if let value = item.value {
-                    AnswerWidgetView(value)
-                } else {
-                    Text("Publish to slot \(item.slot) in Origami.").font(.caption).foregroundStyle(.secondary)
-                    Button(intent: UpdateSnapshot(item.slot)) { Text("Import") }.font(.caption)
-                }
-            }
-            .foregroundStyle(.white)
-            .containerBackground(for: .widget) { SnapshotBackground(entry: item.value) }
+            SlotWidgetView(item: item)
+                .containerBackground(for: .widget) { SnapshotBackground(entry: item.value, dense: item.visual != nil) }
         }
         .configurationDisplayName("Origami · Slot \(slot)")
-        .description("Publish a snapshot or link a saved row to this slot in Origami.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .description("Choose a layout in Origami and publish to this slot. Add it at any size.")
+        .supportedFamilies(SlotSize.allCases.map(\.family))
+    }
+}
+
+private struct SlotWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let item: SnapshotItem
+
+    var body: some View {
+        Group {
+            if item.published && item.failed {
+                Label("Can’t read slot \(item.slot). Publish again in Origami.", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+            } else if item.published, let value = item.value {
+                WidgetFace(entry: value, visual: item.visual, slot: item.slot, linked: item.linked,
+                           size: SlotSize.allCases.first { $0.family == family } ?? .small, now: item.date)
+                    .privacySensitive()
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(item.failed ? "Copy again" : "Slot \(item.slot)").lineLimit(1)
+                        Spacer()
+                        if item.value != nil {
+                            Button(intent: UpdateSnapshot(item.slot, clear: true)) { Image(systemName: "xmark.circle") }
+                                .accessibilityLabel("Clear snapshot")
+                            Button(intent: UpdateSnapshot(item.slot)) { Image(systemName: "square.and.arrow.down") }
+                                .accessibilityLabel("Import copied snapshot")
+                        }
+                    }.font(.caption).buttonStyle(.plain)
+                    if let value = item.value {
+                        AnswerWidgetView(value)
+                    } else {
+                        Spacer(minLength: 0)
+                        Text("Publish to slot \(item.slot) in Origami.").font(.callout)
+                        Button(intent: UpdateSnapshot(item.slot)) { Label("Import", systemImage: "square.and.arrow.down") }
+                            .font(.caption).help("Import a copied metric")
+                    }
+                }
+            }
+        }.foregroundStyle(.white).environment(\.colorScheme, .dark)
     }
 }
