@@ -183,11 +183,15 @@ enum SnapshotFiles {
         let url = try file(slot, in: folder)
         do {
             let data = try Data(contentsOf: url)
-            let value = try JSONDecoder().decode(Publication.self, from: data)
-            _ = try MetricTransfer.encode(value.entry)
-            return value
-        }
-        catch CocoaError.fileReadNoSuchFile { return nil }
+            do {
+                let value = try JSONDecoder().decode(Publication.self, from: data)
+                _ = try MetricTransfer.encode(value.entry)
+                return value
+            } catch DecodingError.keyNotFound(let key, _) where key.stringValue == "entry" {
+                // A slot saved before the mode was recorded holds just the approved AnswerEntry.
+                return Publication(entry: try MetricTransfer.decode(data), linked: false)
+            }
+        } catch CocoaError.fileReadNoSuchFile { return nil }
     }
 
     static func publish(_ entry: AnswerEntry?, slot: Int, in folder: URL, linked: Bool = false) throws {

@@ -185,8 +185,9 @@ struct WidgetLink: Codable, Equatable {
                 for (slot, link) in old.widgets.sorted(by: { $0.key < $1.key }) where link.appId == id && link == settings.widgets[slot] {
                     do {
                         let updated = try link.resolve(card)
-                        let previous = try SnapshotFiles.read(slot, in: SnapshotFiles.folder())
-                        if previous?.title != updated.title || previous?.primary != updated.primary || previous?.secondary != updated.secondary {
+                        let publication = try SnapshotFiles.publication(slot, in: SnapshotFiles.folder())
+                        let previous = publication?.entry
+                        if publication?.linked != true || previous?.title != updated.title || previous?.primary != updated.primary || previous?.secondary != updated.secondary {
                             try publish(updated, slot: slot, link: link)
                         }
                     } catch {
