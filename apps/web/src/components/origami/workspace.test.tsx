@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { DEMO_DATA } from "@/lib/demo";
 import { comparisonScale } from "@origami/core";
+import { resolveEvidence } from "./evidence";
 import { exportRows, LiveWorkspace, workspaceProgram } from "./workspace";
 
 it("renders the OpenUI comparison in best-first order with only verified fields", () => {
@@ -46,4 +47,15 @@ it("keeps zero-based comparisons honest for Indian grouping, missing and mixed u
   expect(comparisonScale(rows, "budget")).toEqual({ maximum: 35000, values: new Map([[rows[0].id,0],[rows[2].id,35000]]) });
   rows[0].facts.budget.confirmed = false;
   expect(comparisonScale(rows, "budget")).toBeNull();
+});
+
+it("resolves the verified line from the contributing source and rejects altered iframe claims", () => {
+  const data = structuredClone(DEMO_DATA);
+  const row = data.items[0];
+  row.facts.interest = { ...row.facts.interest, blockIds: ["t1.2"], quote: "Preference 3/5" };
+  const source = { url: data.tabs[1].url, value: "3/5", quote: "Preference 3/5" };
+  expect(resolveEvidence(data, source)).toEqual({ ...source, confirmed: true, title: data.tabs[1].title });
+  expect(resolveEvidence(data, { ...source, quote: "different" })).toBeUndefined();
+  expect(resolveEvidence(data, { ...source, url: data.tabs[0].url })).toBeUndefined();
+  expect(renderToStaticMarkup(<LiveWorkspace data={data} />)).toContain('aria-label="Show source for 3/5"');
 });

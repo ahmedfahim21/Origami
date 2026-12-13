@@ -74,15 +74,26 @@ The full tool is a separate generated React view checked against the component c
 
 These are previews of the native views with sample data. macOS provides the background and controls placement.
 
-1. Launch the bundled Origami.app once. Right-click the desktop, choose [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) and search for Origami. Add Checklist, Focus or Snapshot. Running the Swift executable alone skips the extension.
+1. Launch the bundled Origami.app once. Right-click the desktop, choose [Edit Widgets](https://support.apple.com/en-gb/guide/mac-help/mchl52be5da5/mac) and search for Origami. Add Checklist, Focus or the slot you published to. Running the Swift executable alone skips the extension.
 2. For a checklist, select lines in Notes and press ⌃⌥W. Choose Copy for Widget. From a saved web app on Mac, choose Widget, select the names or use Edit as list, choose Copy for Widget and confirm in the Mac app.
 3. Click Import list on the empty widget or the import arrow on an existing list. Widgets with a blank List follow the most recent import. To keep a different list, right-click the widget → Edit Widget → List and enter `Packing :: Tickets | Adapter | Keys`. Identical lists share progress.
 4. For Focus, use Edit Widget to set the subject and a duration from 1 to 120 minutes. Start and stop it on the desktop. The timer has no alarm.
-5. For Snapshot, choose Widget → Use on Mac in a saved app, or press ⌃⌥W → Use in apps… for a local table. In Widget, choose a row, one or two values and a slot. Choose Link widget to follow a saved row or Publish for a fixed local snapshot or summary. Right-click the desktop widget → Edit Widget and match the slot. The small size shows the first value. Medium shows both. Repeat with different slots for up to four snapshots.
+5. For a custom layout, choose Widget → Use on Mac in a saved app, or press ⌃⌥W → Use in apps… for a local table. Open Widget, choose a layout and preview the sizes. Origami suggests the first empty slot. Confirm the content and slot with Publish.
+6. Right-click the desktop → Edit Widgets → Origami. Add the matching slot at your preferred size. Each of the six slots supports small, medium, large and extra large. Publish again to update every copy of that slot on the next macOS refresh.
 
-<p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Small and medium desktop widget previews for Indiranagar, with monthly rent and walking time to the metro"></p>
+<p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Native sample previews of a Bengaluru rent comparison, an Indiranagar rent and metro card, a study progress ring and a Jaipur trip countdown"></p>
 
-Clear disconnects the slot and reveals any earlier manual import. For a manual copy, choose More → Copy Snapshot, then Import on an unused widget. More → Save Widget.json exports the same values for the [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple). There is no automatic transfer to a watch.
+| Layout | What appears on the desktop | Updates |
+| --- | --- | --- |
+| Spotlight | One or two reviewed values, such as rent and metro time | Link a saved row or publish a snapshot |
+| Compare | Bars for the first six reviewed options with comparable values in one unit | Link the displayed options or publish a snapshot |
+| Progress | A ring based on tasks checked in Review | Snapshot. Use Checklist for interactive tasks |
+| List | Up to six unfinished tasks, shortlisted names or study topics | Snapshot |
+| Countdown | Days until an event you choose, with a week strip at larger sizes | The saved date stays fixed. The day count advances locally |
+
+Small and medium charts show fewer rows. Check the confirmation before publishing because other sizes can show more. The reusable views and validation live in [OpenUIAppleWidgets](https://github.com/ahmedfahim21/OpenUIApple/tree/c09be2bb93b92fc8bd0729405919a7a69cd0bfc4/Sources/OpenUIAppleWidgets). Origami manages access, selection, storage and refresh.
+
+Clear disconnects the slot and reveals any earlier manual import. For a manual copy in Spotlight, choose More → Copy Snapshot, then Import on an unused widget. For any layout, choose More → Save Widget.json to review and export a static snapshot. The file includes the full visual, even when the small preview shows fewer rows. The [OpenUIApple watchOS sample](https://github.com/ahmedfahim21/OpenUIApple) displays the primary metric. There is no automatic transfer to a watch.
 
 <p align="center"><img width="540" src="apps/web/public/guide/compose.webp" alt="Offline editor with separate Open floating card and Copy for Widget actions"></p>
 

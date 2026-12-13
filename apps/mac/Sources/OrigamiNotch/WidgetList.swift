@@ -58,6 +58,7 @@ enum MetricTransfer {
     }
 
     static func encode(_ entry: AnswerEntry) throws -> Data {
+        try entry.visual?.validate()
         let data = try JSONEncoder().encode(entry)
         guard data.count <= 8192, valid(entry) else { throw Invalid() }
         return data
@@ -149,13 +150,56 @@ struct SnapshotBackground: View {
                     .overlay(LinearGradient(colors: [.black.opacity(0.56), .clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
                     .overlay(LinearGradient(colors: [.black.opacity(0.54), .clear], startPoint: .leading, endPoint: .trailing))
             }
-        }.clipped().accessibilityHidden(true)
+        }.overlay(.black.opacity(entry?.visual != nil ? 0.36 : 0)).clipped().accessibilityHidden(true)
     }
 }
 
 /// The extension is granted read-only access to this directory, never to the
 /// host's saved apps, source bindings or web session.
 enum SnapshotFiles {
+    static let slots = 1...6
+
+    static func midnights(after now: Date, calendar: Calendar = .current) -> [Date] {
+        let today = calendar.startOfDay(for: now)
+        return (1...7).compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: today).map { calendar.startOfDay(for: $0) }
+        }
+    }
+
+    static func kind(_ slot: Int) -> String { "OrigamiSnapshot\(slot)" }
+
+    // Mode travels atomically with the approved values. The extension never reads row IDs.
+    struct Publication: Codable {
+        let entry: AnswerEntry
+        let linked: Bool
+
+        init(entry: AnswerEntry, linked: Bool) {
+            self.entry = entry
+            self.linked = linked
+        }
+
+        private enum DraftKey: CodingKey { case visual }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            guard fields.contains(.entry) else {
+                self.init(entry: try AnswerEntry(from: decoder), linked: false)
+                return
+            }
+            let value = try fields.decode(AnswerEntry.self, forKey: .entry)
+            let linked = try fields.decode(Bool.self, forKey: .linked)
+            // Preserve slots published by the preview that stored the drawing beside the entry.
+            let draft = try decoder.container(keyedBy: DraftKey.self)
+            if value.visual == nil, let visual = try draft.decodeIfPresent(AnswerVisual.self, forKey: .visual) {
+                try visual.validate()
+                self.init(entry: AnswerEntry(date: value.date, title: value.title, primary: value.primary,
+                                             secondary: value.secondary, visual: visual), linked: linked)
+            } else {
+                self.init(entry: value, linked: linked)
+            }
+        }
+    }
+
     static func folder() throws -> URL {
         guard let path = getpwuid(getuid())?.pointee.pw_dir else { throw CocoaError(.fileNoSuchFile) }
         return URL(fileURLWithPath: String(cString: path), isDirectory: true)
@@ -163,20 +207,29 @@ enum SnapshotFiles {
     }
 
     static func file(_ slot: Int, in folder: URL) throws -> URL {
-        guard (1...4).contains(slot) else { throw MetricTransfer.Invalid() }
+        guard slots.contains(slot) else { throw MetricTransfer.Invalid() }
         return folder.appending(path: "slot-\(slot).json")
     }
 
     static func read(_ slot: Int, in folder: URL) throws -> AnswerEntry? {
-        let url = try file(slot, in: folder)
-        do { return try MetricTransfer.decode(Data(contentsOf: url)) }
-        catch CocoaError.fileReadNoSuchFile { return nil }
+        try publication(slot, in: folder)?.entry
     }
 
-    static func publish(_ entry: AnswerEntry?, slot: Int, in folder: URL) throws {
+    static func publication(_ slot: Int, in folder: URL) throws -> Publication? {
+        let url = try file(slot, in: folder)
+        do {
+            let data = try Data(contentsOf: url)
+            let value = try JSONDecoder().decode(Publication.self, from: data)
+            _ = try MetricTransfer.encode(value.entry)
+            return value
+        } catch CocoaError.fileReadNoSuchFile { return nil }
+    }
+
+    static func publish(_ entry: AnswerEntry?, slot: Int, in folder: URL, linked: Bool = false) throws {
         let file = try file(slot, in: folder)
         if let entry {
-            let data = try MetricTransfer.encode(entry)
+            _ = try MetricTransfer.encode(entry)
+            let data = try JSONEncoder().encode(Publication(entry: entry, linked: linked))
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try data.write(to: file, options: .atomic)
         } else if FileManager.default.fileExists(atPath: file.path) {

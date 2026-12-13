@@ -32,6 +32,20 @@ beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
 
 describe("writeApp", () => {
+  it("repairs dropped decision controls and rejects a second destructive rewrite", async () => {
+    const code = GOOD.replace("useApp, Fact", "useApp, Fact, useSaved")
+      .replace("const { items }", 'const [weights] = useSaved("weights", {}); const [pin] = useSaved("pin", null); const { items }');
+    const options = { allowed: { origami: { names: new Set(["useApp", "Fact", "useSaved"]) } },
+      catalog: "", change: { code, request: "add a map" } };
+    const repaired = code.replace('"pin"', "'pin'");
+    const result = await run(writeApp(data, { ...options, stream: scripted(GOOD, repaired).stream }));
+    expect(result[1]).toEqual({ type: "repairing", problems: ["Restore the previous useSaved controls and keys: weights, pin"] });
+    expect(result.at(-1)).toEqual({ type: "done", program: repaired, repaired: true });
+    const bad = code.replace('"weights"', '"weight"');
+    const failure = await run(writeApp(data, { ...options, stream: scripted(GOOD, bad).stream }));
+    expect(failure.at(-1)).toEqual({ type: "error", message: "Origami couldn't write a working app: Restore the previous useSaved controls and keys: weights" });
+  });
+
   it("uses the fast writer only for compact comparisons with verified prices", () => {
     const compact = structuredClone(data);
     compact.items.push({ ...structuredClone(compact.items[0]!), id: "i2", name: "Phone B" });

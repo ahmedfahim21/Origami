@@ -189,7 +189,7 @@ export type MacMessage =
   /** The app has started to appear: time to show the page. */
   | { type: "showing" }
   | { type: "built"; appId: string; title: string; suggestions: string[] }
-  | { type: "changed" }
+  | { type: "changed"; added?: string }
   | { type: "failed"; message: string }
   /** What was said while holding ⌃⌥, as text, or why it couldn't be heard. */
   | { type: "heard"; text: string }

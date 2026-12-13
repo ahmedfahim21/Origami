@@ -3,6 +3,29 @@ import Testing
 @testable import OrigamiNotch
 
 struct WorkspaceTests {
+    @MainActor @Test func reviewedSourcesMatchTheWorkspacePayload() throws {
+        let model = NotchModel()
+        model.account = .signedIn
+        model.callPage = { _, _ in }
+        var context = ScreenReader.Context(selection: .init(app: "Notes", bundle: nil, text: "private note"))
+        context.windows.append(.init(app: "Preview", bundle: nil, title: "Offers.pdf (page 3 of 8)", lines: ["Page 8 of 8", "₹30,000"], front: true))
+        model.screenRead(context)
+        model.toggle("w0")
+        #expect(model.included.map(\.sendLabel) == ["Notes selection", "Preview · p. 3"])
+        model.toggle("sel")
+        var payload: [String: Any]?
+        model.presentWorkspace = { destination in
+            if case .build(let ask) = destination { payload = ask }
+            return true
+        }
+        model.goal = "Compare offers"
+        model.make()
+        let ask = try #require(payload)
+        let expected: [String: Any] = ["id": "w0", "kind": "window", "app": "Preview",
+            "title": "Offers.pdf (page 3 of 8)", "lines": ["Page 8 of 8", "₹30,000"]]
+        #expect(NSDictionary(dictionary: ask).isEqual(to: ["goal": "Compare offers", "question": "", "sources": [expected]]))
+    }
+
     @Test func onlyAppRoutesAtTheConfiguredOriginStayInTheWorkspace() throws {
         let id = UUID()
         let saved = WorkspaceDestination.saved(id).url

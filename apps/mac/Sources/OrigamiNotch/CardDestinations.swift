@@ -166,11 +166,75 @@ extension CardDocument {
         return suggestion
     }
 
-    var widgetAdvice: String {
-        switch card.kind {
-        case .learn: return "Try Focus for timed practice"
-        case .plan: return "Try Checklist for interactive tasks"
-        case .decide: return "Small shows one value · Medium shows two"
+    var widgetSeries: [ComparisonSeries] {
+        ComparisonSeries.make(card, including: Set(reviewedIndices), limit: AnswerVisual.limit)
+    }
+
+    var widgetNames: [String] {
+        let done = card.kind == .plan ? selected : []
+        return reviewedIndices.filter { !done.contains($0) }.map { card.rows[$0].name }
+    }
+
+    func chartLink(_ series: ComparisonSeries) -> WidgetLink? {
+        guard let live = card.live, Set(live.itemIds).count == live.itemIds.count else { return nil }
+        let points = series.points.prefix(AnswerVisual.limit)
+        guard let start = points.first, points.allSatisfy({ live.itemIds.indices.contains($0.id) }) else { return nil }
+        return WidgetLink(appId: live.appId, rowId: live.itemIds[start.id], title: card.title, primary: series.label, secondary: nil,
+            chartRows: points.map { .init(id: live.itemIds[$0.id], name: $0.name) })
+    }
+}
+
+extension ComparisonSeries {
+    func summary(title: String) -> AnswerEntry {
+        let bars = points.prefix(AnswerVisual.limit).map {
+            AnswerVisual.Bar(name: $0.name, display: $0.display, fraction: $0.value / maximum)
+        }
+        return AnswerEntry(date: .now, title: title,
+                           primary: .init(label: label, value: "\(bars.count) options"),
+                           visual: .comparison(label: label, bars: bars))
+    }
+}
+
+enum SlotLayout: String, CaseIterable {
+    case spotlight = "Spotlight", comparison = "Compare", progress = "Progress", list = "List", countdown = "Countdown"
+}
+
+extension CardDocument {
+    var slotLayouts: [SlotLayout] {
+        var available: [SlotLayout] = [.spotlight]
+        if !widgetSeries.isEmpty { available.insert(.comparison, at: 0) }
+        if card.kind == .plan { available.insert(.progress, at: 0) }
+        if !widgetNames.isEmpty {
+            available.insert(.list, at: card.kind == .learn ? 0 : available.count)
+        }
+        available.append(.countdown)
+        return available
+    }
+
+    func slotContent(_ layout: SlotLayout, series: ComparisonSeries?, event: Int?, day: Date) throws -> AnswerEntry {
+        guard !reviewedIndices.isEmpty else { throw DocumentError(message: "Choose a row in Review first.") }
+        switch layout {
+        case .comparison:
+            guard let series else { throw DocumentError(message: "Choose a comparable metric.") }
+            return series.summary(title: card.title)
+        case .progress:
+            guard card.kind == .plan else { throw DocumentError(message: "Choose a checklist to show progress.") }
+            let summary = try snapshot(row: nil).entry(primary: "Completed", secondary: "Remaining")
+            return AnswerEntry(date: summary.date, title: summary.title, primary: summary.primary,
+                               secondary: summary.secondary, visual: .progress(current: selected.count, total: reviewedIndices.count))
+        case .list:
+            let names = widgetNames
+            guard !names.isEmpty else { throw DocumentError(message: "No items left to show.") }
+            let value = AnswerEntry.Metric(label: card.kind == .plan ? "Remaining" : "Items", value: String(names.count))
+            return AnswerEntry(date: .now, title: card.title, primary: value,
+                               visual: .list(names: Array(names.prefix(AnswerVisual.limit)), total: names.count))
+        case .countdown:
+            if let event, !reviewedIndices.contains(event) { throw DocumentError(message: "Choose a date for a reviewed item.") }
+            let title = event.map { card.rows[$0].name } ?? card.title
+            let value = AnswerEntry.Metric(label: "Date", value: day.formatted(date: .abbreviated, time: .omitted))
+            return AnswerEntry(date: .now, title: title, primary: value, visual: .countdown(day: day))
+        case .spotlight:
+            throw DocumentError(message: "Choose a value to feature.")
         }
     }
 }

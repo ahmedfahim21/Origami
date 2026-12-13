@@ -78,11 +78,26 @@ export interface WriteOptions {
   stream?: StreamText;
 }
 
+// Compare literal storage keys, never private saved values. Computed keys
+// cannot be checked statically and are still covered by the edit instructions.
+function savedKeys(code: string) {
+  const keys = new Set<string>();
+  for (const match of cleanCode(code).matchAll(/\buseSaved\s*(?:<[^;()]*?>\s*)?\(\s*(["'`])([^"'`\r\n]+)\1\s*,/g)) {
+    if (!match[2]!.includes("${")) keys.add(match[2]!);
+  }
+  return keys;
+}
+
 /** Catch a mistyped field before the user gets a beautifully empty view.
  * Keep old saved code loadable. Only new and revised output enters repair. */
-function checkDraft(code: string, allowed: Allowed, data: AppData) {
+function checkDraft(code: string, allowed: Allowed, data: AppData, previous?: string) {
   const checked = checkAppCode(code, allowed, data);
   if (!checked.ok) return checked;
+  if (previous) {
+    const next = savedKeys(code);
+    const missing = [...savedKeys(previous)].filter(key => !next.has(key));
+    if (missing.length) return { ok: false, errors: ["Restore the previous useSaved controls and keys: " + missing.join(", ")] };
+  }
   const keys = new Set(data.idea.fields.map(f => f.key));
   const unknown = new Set<string>();
   for (const match of code.matchAll(/<(?:Fact|CompareBars)\b[^<>]*?\sfield\s*=\s*\{?\s*["']([\w-]+)["']/g)) {
@@ -106,7 +121,7 @@ export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerat
       code += text;
       yield { type: "delta", text };
     }
-    let checked = checkDraft(code, opts.allowed, data);
+    let checked = checkDraft(code, opts.allowed, data, opts.change?.code);
     if (checked.ok) return yield { type: "done", program: cleanCode(code), repaired: false };
 
     console.warn("write app: repairing", JSON.stringify(checked.errors));
@@ -122,7 +137,7 @@ export async function* writeApp(data: AppData, opts: WriteOptions): AsyncGenerat
       code += text;
       yield { type: "delta", text };
     }
-    checked = checkDraft(code, opts.allowed, data);
+    checked = checkDraft(code, opts.allowed, data, opts.change?.code);
     if (checked.ok) return yield { type: "done", program: cleanCode(code), repaired: true };
     console.error("write app: still failing after repair", JSON.stringify(checked.errors));
     yield { type: "error", message: `Origami couldn't write a working app: ${checked.errors[0]}` };

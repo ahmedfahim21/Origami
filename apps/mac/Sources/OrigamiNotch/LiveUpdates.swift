@@ -36,6 +36,28 @@ struct WidgetLink: Codable, Equatable {
     let title: String
     let primary: String
     let secondary: String?
+    struct ChartRow: Codable, Equatable {
+        let id: String
+        let name: String
+    }
+    var chartRows: [ChartRow]? = nil
+
+    /// Re-read only the options and metric approved at publish time, in their original order.
+    @MainActor func refreshed(_ card: DesktopCard) throws -> AnswerEntry {
+        guard let chartRows else { return try resolve(card) }
+        let changed = CardDocument.DocumentError(message: "The comparison changed. Review the chart again.")
+        guard let live = card.live, live.appId == appId, card.kind == .decide,
+              Set(live.itemIds).count == live.itemIds.count else { throw changed }
+        let rows = try chartRows.map { ref in
+            guard let i = live.itemIds.firstIndex(of: ref.id), card.rows.indices.contains(i),
+                  card.rows[i].name == ref.name else { throw changed }
+            return card.rows[i]
+        }
+        let approved = DesktopCard(title: title, kind: .decide, rows: rows)
+        guard let series = ComparisonSeries.make(approved).first(where: { $0.label == primary }),
+              series.points.count == rows.count else { throw changed }
+        return series.summary(title: title)
+    }
 
     @MainActor func resolve(_ card: DesktopCard) throws -> AnswerEntry {
         guard let live = card.live, live.appId == appId,
@@ -93,7 +115,7 @@ struct WidgetLink: Codable, Equatable {
             if let slots = UserDefaults.standard.array(forKey: "accountSnapshotSlots") as? [Int], !slots.isEmpty {
                 for slot in slots { try SnapshotFiles.publish(nil, slot: slot, in: folder) }
                 UserDefaults.standard.removeObject(forKey: "accountSnapshotSlots")
-                WidgetCenter.shared.reloadTimelines(ofKind: "OrigamiSnapshot")
+                for slot in slots { WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot)) }
             }
             guard let next else { return }
             if let data = UserDefaults.standard.data(forKey: "updates." + next) {
@@ -141,10 +163,10 @@ struct WidgetLink: Codable, Equatable {
         if let link { revisions[link.appId] = nil }
         next.widgets[slot] = link
         if link != nil && (owner == nil || problem != nil) { throw URLError(.userAuthenticationRequired) }
-        try SnapshotFiles.publish(entry, slot: slot, in: SnapshotFiles.folder())
+        try SnapshotFiles.publish(entry, slot: slot, in: SnapshotFiles.folder(), linked: link != nil)
         if owner != nil { try save(next) }
         UserDefaults.standard.set(Array(next.widgets.keys), forKey: "accountSnapshotSlots")
-        WidgetCenter.shared.reloadTimelines(ofKind: "OrigamiSnapshot")
+        WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot))
     }
 
     private func tick() {
@@ -184,9 +206,10 @@ struct WidgetLink: Codable, Equatable {
                 var issues = warnings
                 for (slot, link) in old.widgets.sorted(by: { $0.key < $1.key }) where link.appId == id && link == settings.widgets[slot] {
                     do {
-                        let updated = try link.resolve(card)
-                        let previous = try SnapshotFiles.read(slot, in: SnapshotFiles.folder())
-                        if previous?.title != updated.title || previous?.primary != updated.primary || previous?.secondary != updated.secondary {
+                        let updated = try link.refreshed(card)
+                        let publication = try SnapshotFiles.publication(slot, in: SnapshotFiles.folder())
+                        let previous = publication?.entry
+                        if publication?.linked != true || previous?.visual != updated.visual || previous?.title != updated.title || previous?.primary != updated.primary || previous?.secondary != updated.secondary {
                             try publish(updated, slot: slot, link: link)
                         }
                     } catch {

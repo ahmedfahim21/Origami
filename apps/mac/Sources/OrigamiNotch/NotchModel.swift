@@ -48,6 +48,21 @@ final class NotchModel: ObservableObject {
             }
         }
 
+        var sendLabel: String {
+            switch kind {
+            case .selection: return "\(app) selection"
+            case .shot(let shot): return "\(app) · \(shot.needsPicture ? "image + text" : "screen text")"
+            case .file: return title
+            case .window(let title, _):
+                // Page markers come from Preview's window title, never the document body.
+                if app == "Preview", let page = title.lowercased().firstMatch(of: #/\bpage\s+([1-9][0-9]*)\s+of\s+[1-9][0-9]*\b/#) {
+                    return "\(app) · p. \(page.1)"
+                }
+                return progressTitle
+            case .tab(let url, _): return "\(URL(string: url)?.host ?? app) · \(title)"
+            }
+        }
+
         var progressTitle: String {
             if case .tab = kind { return title }
             return title == app ? title : "\(app) · \(title)"
@@ -775,7 +790,7 @@ final class NotchModel: ObservableObject {
             phase = .showing
         case "changed":
             canUndo = true
-            feedback = "Changes saved"
+            feedback = (body["added"] as? String).map { "Added: " + $0 } ?? "Changes saved"
             stage = nil
             changing = false
             change = ""

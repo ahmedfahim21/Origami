@@ -4,6 +4,8 @@ import type { AppData } from "@origami/core";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 
+import { EvidenceDialog, resolveEvidence, type Evidence } from "./evidence";
+import { decisionKey } from "@/lib/client/decision";
 import { json } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
 import type { FromSandbox, ToSandbox } from "@/sandbox/runner";
@@ -18,6 +20,9 @@ interface Props {
   /** The app's code: a React file written by the model. */
   code: string;
   data: AppData;
+  example?: "colleges";
+  /** External saves only. A local slider change already lives inside the frame. */
+  controlRevision?: number;
   saved: Record<string, unknown>;
   save: (key: string, value: unknown) => void;
   openSource: (source: SourceClick) => void;
@@ -36,7 +41,7 @@ type Render = Prepared & { code: string; data: AppData };
  * sandboxed frame at an opaque origin: it can't read cookies, storage or this page, and its
  * policy blocks the network. Everything it does comes back here as a message.
  */
-export function SandboxApp({ code, data, saved, save, openSource, onError, theme, className }: Props) {
+export function SandboxApp({ code, data, example, controlRevision, saved, save, openSource, onError, theme, className }: Props) {
   const { resolvedTheme } = useTheme();
   const shownTheme = theme ?? (resolvedTheme === "dark" ? "dark" : "light");
   const frame = useRef<HTMLIFrameElement>(null);
@@ -47,6 +52,7 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
   const [height, setHeight] = useState(480);
 
   // Keep the latest callbacks without re-running effects when the page re-renders.
+  const [evidence, setEvidence] = useState<Evidence>();
   const handlers = useRef({ save, openSource, onError });
   handlers.current = { save, openSource, onError };
   // Saved state is sent once per render of the app; later saves come from the app itself.
@@ -56,7 +62,10 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
   useEffect(() => {
     const controller = new AbortController();
     setProblem(null);
-    json<Prepared>("sandbox", { body: { code, data }, signal: controller.signal })
+    const request = example
+      ? json<Prepared>("sandbox/" + example, { signal: controller.signal })
+      : json<Prepared>("sandbox", { body: { code, data }, signal: controller.signal });
+    request
       .then(result => {
         if (!controller.signal.aborted) setPrepared({ ...result, code, data });
       })
@@ -71,7 +80,7 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
         handlers.current.onError?.(message);
       });
     return () => controller.abort();
-  }, [code, data]);
+  }, [code, data, example]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -88,10 +97,14 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
           if (m.px > 0) setHeight(Math.max(120, m.px));
           break;
         case "save":
-          handlers.current.save(m.key, m.value);
+          if (typeof m.key === "string" && m.key !== decisionKey) handlers.current.save(m.key, m.value);
           break;
         case "source":
-          handlers.current.openSource({ url: m.url, quote: m.quote, value: m.value });
+          if (m.value != null || m.quote != null) {
+            setEvidence(resolveEvidence(data, m));
+          } else if (data.tabs.some(tab => tab.url === m.url)) {
+            handlers.current.openSource({ url: m.url, quote: null, value: null });
+          }
           break;
         case "error":
           console.error("sandbox: the app reported a problem:", m.message);
@@ -101,14 +114,16 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, []);
+  }, [data]);
 
   useEffect(() => {
     if (!ready || !prepared || prepared.data !== data || prepared.code !== code || !frame.current?.contentWindow) return;
-    const message: ToSandbox = { type: "render", js: prepared.js, css: prepared.css, data, saved: latestSaved.current, theme: shownTheme };
+    const saved = { ...latestSaved.current };
+    delete saved[decisionKey];
+    const message: ToSandbox = { type: "render", js: prepared.js, css: prepared.css, data, saved, theme: shownTheme };
     // The frame's origin is opaque, so there is no origin to name; the frame is ours and holds nothing.
     frame.current.contentWindow.postMessage(message, "*");
-  }, [ready, prepared, data, code, shownTheme]);
+  }, [ready, prepared, data, code, shownTheme, controlRevision]);
 
   if (problem) {
     return (
@@ -126,6 +141,7 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
       </div>}
       {rendered && (prepared?.code !== code || prepared.data !== data) &&
         <div role="status" className="absolute right-3 top-2 z-10 rounded-full border bg-background px-3 py-1 text-xs shadow-sm">Updating…</div>}
+      <EvidenceDialog evidence={evidence} close={() => setEvidence(undefined)} open={openSource} />
       <iframe
         ref={frame}
         inert={!rendered}

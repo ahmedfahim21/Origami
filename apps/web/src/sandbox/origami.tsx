@@ -201,7 +201,7 @@ export function AppVisual({ className }: { className?: string }) {
 /** A value as its page words it; clicking it shows the page at that line. */
 export function Fact({ item, field, className }: { item: SandboxItem; field: string; className?: string }) {
   const fact = item.facts[field];
-  if (!fact) return <span className={cn("text-muted-foreground", className)}>Not listed</span>;
+  if (!fact) return <span className={cn("text-muted-foreground", className)}>Unknown</span>;
   return (
     <button
       type="button"

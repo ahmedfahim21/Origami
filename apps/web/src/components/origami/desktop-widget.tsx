@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { json } from "@/lib/client/api";
 import { workspace } from "@/lib/client/workspace";
+import { initialWidgetItems, readDecision } from "@/lib/client/decision";
 import { linkedCard, widgetCard, type MacDestination, type WidgetRequest } from "@/lib/notch";
 import type { ApiApp } from "@/lib/rows";
 
@@ -29,16 +30,17 @@ export function DesktopWidget({ app, disabled }: { app: ApiApp; disabled: boolea
       <PanelsTopLeft /> <span className="hidden sm:inline">Widget</span>
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
-      {open && <WidgetSetup key={app.id} id={app.id} name={app.title} data={data} close={() => setOpen(false)} />}
+      {open && <WidgetSetup key={app.id} id={app.id} name={app.title} data={data} initialItems={initialWidgetItems(data, readDecision(app.state))} close={() => setOpen(false)} />}
     </Dialog>
   </>;
 }
 
-function WidgetSetup({ id, name, data, close }: {
+function WidgetSetup({ id, name, data, initialItems, close }: {
+  initialItems: string[];
   id: string; name: string; data: NonNullable<ApiApp["data"]>; close: () => void;
 }) {
   const [title, setTitle] = useState(name.slice(0, 100));
-  const [items, setItems] = useState(() => data.items.map(item => item.id));
+  const [items, setItems] = useState(initialItems);
   const [custom, setCustom] = useState(false);
   const [text, setText] = useState<string | null>(null);
   const [state, setState] = useState<Delivery>("idle");
@@ -159,7 +161,7 @@ function WidgetSetup({ id, name, data, close }: {
           <p className="text-xs leading-relaxed text-muted-foreground">
             {recommendation === "Checklist" ? "Copy for Widget sends the selected tasks to your desktop checklist." :
              recommendation === "Focus" ? "In Edit Widgets choose Origami Focus for a study timer. Use on Mac opens your study material." :
-             "Use on Mac → Widget to link a price, deadline or another value. It follows changes to the saved row."}
+             "Choose Use on Mac → Widget. Feature one result or select multiple items to compare a shared metric. Pick a layout, preview the size and publish to a slot."}
           </p>
         </div>
       </div>

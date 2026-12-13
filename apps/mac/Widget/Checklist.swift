@@ -275,14 +275,19 @@ struct FocusWidget: Widget {
     var body: some Widget {
         OrigamiWidget()
         FocusWidget()
-        SnapshotWidget()
+        SnapshotWidgets().body
+        SnapshotWidget<Slot5>()
+        SnapshotWidget<Slot6>()
     }
 }
 
-struct SnapshotConfiguration: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Origami Snapshot"
-    static var description = IntentDescription("Choose a different slot for each independent snapshot.")
-    @Parameter(title: "Slot", default: 1, inclusiveRange: (1, 4)) var slot: Int
+struct SnapshotWidgets: WidgetBundle {
+    var body: some Widget {
+        SnapshotWidget<Slot1>()
+        SnapshotWidget<Slot2>()
+        SnapshotWidget<Slot3>()
+        SnapshotWidget<Slot4>()
+    }
 }
 
 struct UpdateSnapshot: AppIntent {
@@ -305,32 +310,34 @@ struct UpdateSnapshot: AppIntent {
                 defaults.set(try MetricTransfer.encode(entry), forKey: key)
             } catch {
                 defaults.set(true, forKey: key + ".failed")
-                WidgetCenter.shared.reloadTimelines(ofKind: SnapshotWidget.kind)
+                WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot))
                 throw MetricTransfer.Invalid()
             }
         }
         defaults.removeObject(forKey: key + ".failed")
-        WidgetCenter.shared.reloadTimelines(ofKind: SnapshotWidget.kind)
+        WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot))
         return .result()
     }
 }
 
 struct SnapshotItem: TimelineEntry {
-    let date = Date()
+    var date = Date()
     let slot: Int
     let value: AnswerEntry?
     let failed: Bool
     var published = false
+    var linked = false
 
     static func key(_ slot: Int) -> String { "origami.snapshot.\(slot)" }
 
     static func load(_ slot: Int) -> Self {
         do {
-            if let value = try SnapshotFiles.read(slot, in: SnapshotFiles.folder()) {
-                return Self(slot: slot, value: value, failed: false, published: true)
+            if let publication = try SnapshotFiles.publication(slot, in: SnapshotFiles.folder()) {
+                return Self(slot: slot, value: publication.entry, failed: false, published: true, linked: publication.linked)
             }
         } catch {
             NSLog("Origami: cannot read published widget %@", error.localizedDescription)
+            return Self(slot: slot, value: nil, failed: true, published: true)
         }
         let key = key(slot)
         let defaults = UserDefaults.standard
@@ -341,54 +348,86 @@ struct SnapshotItem: TimelineEntry {
     }
 }
 
-struct SnapshotProvider: AppIntentTimelineProvider {
+struct SnapshotProvider: TimelineProvider {
+    let slot: Int
     func placeholder(in context: Context) -> SnapshotItem {
-        SnapshotItem(slot: 1, value: AnswerEntry(date: .now, title: "Indiranagar",
-            primary: .init(label: "Rent", value: "₹32,000"), secondary: .init(label: "Metro", value: "6 min")), failed: false)
+        SnapshotItem(slot: slot, value: nil, failed: false)
     }
-    func snapshot(for configuration: SnapshotConfiguration, in context: Context) async -> SnapshotItem {
-        context.isPreview ? placeholder(in: context) : .load(configuration.slot)
+    func getSnapshot(in context: Context, completion: @escaping (SnapshotItem) -> Void) {
+        completion(.load(slot))
     }
-    func timeline(for configuration: SnapshotConfiguration, in context: Context) async -> Timeline<SnapshotItem> {
-        Timeline(entries: [.load(configuration.slot)], policy: .after(Date().addingTimeInterval(1800)))
+    func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotItem>) -> Void) {
+        let item = SnapshotItem.load(slot)
+        if case .countdown = item.value?.visual {
+            // Prepare future dates now so the count can change offline, without waking the app.
+            let entries = SnapshotFiles.midnights(after: item.date).map { date in
+                var next = item
+                next.date = date
+                return next
+            }
+            completion(Timeline(entries: [item] + entries, policy: .atEnd))
+        } else {
+            completion(Timeline(entries: [item], policy: .after(item.date.addingTimeInterval(1800))))
+        }
     }
 }
 
-struct SnapshotWidget: Widget {
-    static let kind = "OrigamiSnapshot"
+protocol SnapshotSlot { static var number: Int { get } }
+enum Slot1: SnapshotSlot { static let number = 1 }
+enum Slot2: SnapshotSlot { static let number = 2 }
+enum Slot3: SnapshotSlot { static let number = 3 }
+enum Slot4: SnapshotSlot { static let number = 4 }
+enum Slot5: SnapshotSlot { static let number = 5 }
+enum Slot6: SnapshotSlot { static let number = 6 }
+
+struct SnapshotWidget<Slot: SnapshotSlot>: Widget {
+    private var slot: Int { Slot.number }
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: Self.kind, intent: SnapshotConfiguration.self, provider: SnapshotProvider()) { item in
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    if item.failed {
-                        Text("Copy again").lineLimit(1)
-                    } else if let value = item.value {
-                        Text(value.date, style: .time).foregroundStyle(.secondary)
-                    } else { Text("Snapshot") }
-                    Spacer(minLength: 2)
-                    if item.published {
-                        Image(systemName: "link").accessibilityLabel("Managed in Origami")
-                    } else if item.value != nil {
-                        Button(intent: UpdateSnapshot(item.slot, clear: true)) { Image(systemName: "xmark.circle") }
-                            .accessibilityLabel("Clear snapshot")
+        StaticConfiguration(kind: SnapshotFiles.kind(slot), provider: SnapshotProvider(slot: slot)) { item in
+            SlotWidgetView(item: item)
+                .containerBackground(for: .widget) { SnapshotBackground(entry: item.value) }
+        }
+        .configurationDisplayName("Origami · Slot \(slot)")
+        .description("Choose a layout in Origami and publish to this slot. Add it at any size.")
+        .supportedFamilies(SlotSize.allCases.map(\.family))
+    }
+}
+
+private struct SlotWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let item: SnapshotItem
+
+    var body: some View {
+        Group {
+            if item.published && item.failed {
+                Label("Can’t read slot \(item.slot). Publish again in Origami.", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+            } else if item.published, let value = item.value {
+                WidgetFace(entry: value, slot: item.slot, linked: item.linked,
+                           size: SlotSize.allCases.first { $0.family == family } ?? .small, now: item.date)
+                    .privacySensitive()
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(item.failed ? "Copy again" : "Slot \(item.slot)").lineLimit(1)
+                        Spacer()
+                        if item.value != nil {
+                            Button(intent: UpdateSnapshot(item.slot, clear: true)) { Image(systemName: "xmark.circle") }
+                                .accessibilityLabel("Clear snapshot")
+                            Button(intent: UpdateSnapshot(item.slot)) { Image(systemName: "square.and.arrow.down") }
+                                .accessibilityLabel("Import copied snapshot")
+                        }
+                    }.font(.caption).buttonStyle(.plain)
+                    if let value = item.value {
+                        AnswerWidgetView(value)
+                    } else {
+                        Spacer(minLength: 0)
+                        Text("Publish to slot \(item.slot) in Origami.").font(.callout)
+                        Button(intent: UpdateSnapshot(item.slot)) { Label("Import", systemImage: "square.and.arrow.down") }
+                            .font(.caption).help("Import a copied metric")
                     }
-                    if !item.published {
-                        Button(intent: UpdateSnapshot(item.slot)) { Image(systemName: "square.and.arrow.down") }
-                            .accessibilityLabel("Import copied snapshot")
-                    }
-                }.font(.caption).buttonStyle(.plain)
-                if let value = item.value {
-                    AnswerWidgetView(value)
-                } else {
-                    Text("Publish to slot \(item.slot) in Origami.").font(.caption).foregroundStyle(.secondary)
-                    Button(intent: UpdateSnapshot(item.slot)) { Text("Import") }.font(.caption)
                 }
             }
-            .foregroundStyle(.white)
-            .containerBackground(for: .widget) { SnapshotBackground(entry: item.value) }
-        }
-        .configurationDisplayName("Origami Snapshot")
-        .description("Publish a value or link a saved row from Origami. Match the slot in Edit Widget.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        }.foregroundStyle(.white).environment(\.colorScheme, .dark)
     }
 }

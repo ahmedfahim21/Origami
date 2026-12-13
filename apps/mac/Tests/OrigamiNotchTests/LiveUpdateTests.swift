@@ -37,10 +37,20 @@ import Testing
         let one = AnswerEntry(date: .now, title: "Flat", primary: .init(label: "Rent", value: "₹21,000"))
         let two = AnswerEntry(date: .now, title: "Gym", primary: .init(label: "Sets", value: "3"))
         #expect(try SnapshotFiles.read(1, in: folder) == nil)
-        try SnapshotFiles.publish(one, slot: 1, in: folder)
-        try SnapshotFiles.publish(two, slot: 2, in: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let oldSlot = try SnapshotFiles.file(1, in: folder)
+        try MetricTransfer.encode(one).write(to: oldSlot)
         #expect(try SnapshotFiles.read(1, in: folder) == one)
-        #expect(throws: MetricTransfer.Invalid.self) { try SnapshotFiles.publish(one, slot: 5, in: folder) }
+        #expect(try SnapshotFiles.publication(1, in: folder)?.linked == false)
+        try Data("{}".utf8).write(to: oldSlot)
+        #expect(throws: DecodingError.self) { try SnapshotFiles.read(1, in: folder) }
+        try SnapshotFiles.publish(one, slot: 1, in: folder)
+        try SnapshotFiles.publish(two, slot: 2, in: folder, linked: true)
+        #expect(Set(SnapshotFiles.slots.map(SnapshotFiles.kind)).count == 6)
+        #expect(try SnapshotFiles.publication(1, in: folder)?.linked == false)
+        #expect(try SnapshotFiles.publication(2, in: folder)?.linked == true)
+        #expect(try SnapshotFiles.read(1, in: folder) == one)
+        #expect(throws: MetricTransfer.Invalid.self) { try SnapshotFiles.publish(one, slot: 7, in: folder) }
         #expect(throws: MetricTransfer.Invalid.self) {
             try SnapshotFiles.publish(.init(date: .now, title: "", primary: one.primary), slot: 1, in: folder)
         }
