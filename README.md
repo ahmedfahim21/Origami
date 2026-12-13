@@ -1,9 +1,13 @@
-<p align="center"><img src="apps/web/public/guide/origami.png" width="80" alt=""></p>
-<h1 align="center">Origami for Mac</h1>
-<p align="center">Turn the tabs, notes and files you already have open into little apps you can keep.</p>
+<p align="center"><a href="https://origami.ahmedfahim.dev/"><img src="apps/web/public/origami-for-mac.png" width="720" alt="Origami for Mac. Turn what’s open into a little app. An AI app builder in your Mac’s notch."></a></p>
 <p align="center"><a href="https://origami.ahmedfahim.dev/#examples">Try five examples</a> · <a href="#install-the-mac-preview">Get the Mac preview</a> · <a href="GUIDE.md">Read the guide</a></p>
 
-Choosing between IIT Madras, NIT Trichy and BITS Pilani? Open the course pages, press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Space</kbd> and pick “Compare colleges” in the notch. Review what you’ll send, then adjust the weights for budget, location and branch interest to see which choice fits you.
+| Choose the pages in the notch | Keep a result on your desktop |
+| --- | --- |
+| <img width="360" src="apps/web/public/guide/colleges.webp" alt="The notch suggests Compare colleges for four selected pages"> | <img width="490" src="apps/web/public/guide/snapshot.webp" alt="Example desktop widgets for rent, commute, study progress and a focus timer"> |
+
+## From course pages to a college shortlist
+
+Open the course pages for IIT Madras, NIT Trichy and BITS Pilani. Press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Space</kbd> and pick “Compare colleges” in the notch. Check which tabs you’re sending. Then adjust the sliders to see how budget, location and branch preference change your ranking.
 
 <p align="center"><a href="https://origami.ahmedfahim.dev/?example=colleges#examples"><img width="840" src="apps/web/public/guide/workspace.webp" alt="College finder in the Mac workspace. With these sample preferences, NIT Trichy leads the shortlist."></a></p>
 
@@ -17,4 +21,4 @@ The preview requires macOS 14.4 or later and isn’t notarized. [Get the archive
 
 For web development, use Node 22+ and pnpm. [Configure the web environment](GUIDE.md#develop-the-web-app-locally), then run `pnpm install` and `pnpm dev`. Run `pnpm test` for the web and core suites.
 
-[Mac shortcuts](GUIDE.md#shortcuts) · [Desktop widgets](GUIDE.md#desktop-widgets) · [Privacy and sharing](GUIDE.md#privacy-and-sharing) · [Build and test](GUIDE.md#test-it)
+[Screenshot gallery](GUIDE.md#screenshots) · [Mac shortcuts](GUIDE.md#shortcuts) · [Desktop widgets](GUIDE.md#desktop-widgets) · [Privacy and sharing](GUIDE.md#privacy-and-sharing) · [Build and test](GUIDE.md#test-it)

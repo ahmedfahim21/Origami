@@ -1,7 +1,8 @@
+import { publicMetadata } from "@/lib/public-metadata";
 import Link from "next/link";
 import { Ideas } from "./ideas";
 
-export const metadata = { title: "Mac guide" };
+export const metadata = publicMetadata("/docs");
 
 const steps = [
   ["Space", "Create a tool", "Select text or open a few tabs. Check the sources in the notch and deselect anything private. Choose a suggestion or describe your goal. Press Return and answer any follow-up. In the workspace, check a value against its source, then ask for a change."],

@@ -1,6 +1,7 @@
+import { publicMetadata } from "@/lib/public-metadata";
 import Link from "next/link";
 
-export const metadata = { title: "Privacy policy" };
+export const metadata = publicMetadata("/privacy");
 
 const sections = [
   ["What your Mac reads", "Opening Create can read selected text, accessible window contents, browser tab titles and URLs on your Mac. Suggest from Open Titles periodically matches titles locally when enabled. Turn it off in the menu bar or revoke permissions in System Settings → Privacy & Security. Collect reads the front selection and visible windows locally. It skips browser tab enumeration and works offline."],
