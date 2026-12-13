@@ -1,3 +1,4 @@
+import { planProgress, planProgressKey } from "./planProgress";
 import { type AppData, type FoundItem, addTab, nextTabId, readText, tabOfFact, type TabDoc, windowOf, windowUrl } from "@origami/core";
 
 /**
@@ -134,7 +135,7 @@ export function desktopCard(title: string, data: AppData) {
   };
 }
 
-export function linkedCard(appId: string, title: string, data: AppData, request?: WidgetRequest) {
+export function linkedCard(appId: string, title: string, data: AppData, request?: WidgetRequest, state?: Record<string, unknown>) {
   const card = request ? widgetCard(request, data) : desktopCard(title, data);
   if (request?.tasks) return card;
   const itemIds = data.items.filter(i => !request?.items || request.items.includes(i.id)).map(i => i.id);
@@ -144,7 +145,8 @@ export function linkedCard(appId: string, title: string, data: AppData, request?
       /^(Selected text$|Selection in |Picture from )/.test(win.title))) return [];
     return [{ id: tab.id, title: win?.title ?? tab.title, app: win?.app ?? "", url: tab.url }];
   });
-  return { ...card, live: { appId, itemIds, sources } };
+  const progress = data.idea.kind === "plan" && itemIds.length === data.items.length && planProgress(state?.[planProgressKey]);
+  return { ...card, live: { appId, itemIds, sources, ...(progress ? { progress } : {}) } };
 }
 
 export type SyncRequest = {
@@ -154,7 +156,7 @@ export type SyncRequest = {
   sources: { id: string; url: string; lines?: string[] }[];
 };
 
-export type MacDestination = "review" | "checklist" | "floating";
+export type MacDestination = "widget" | "review" | "checklist" | "floating";
 export type WidgetRequest = { destination?: MacDestination; appId: string; title: string } & (
   | { items: string[]; tasks?: never }
   | { tasks: string[]; items?: never }

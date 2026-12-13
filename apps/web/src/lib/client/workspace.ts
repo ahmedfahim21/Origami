@@ -10,6 +10,7 @@ type Message =
   | { type: "state"; title: string; busy: boolean; built: boolean; widget?: boolean }
   | { type: "saved"; id: string }
   | { type: "capture" }
+  | { type: "controlsSaved"; id: string }
   | { type: "card"; destination: MacDestination; card: ReturnType<typeof linkedCard> }
   | { type: "focus"; app: string; title: string; quote: string | null; value: string | null };
 

@@ -1,6 +1,7 @@
 import { type AppData, windowUrl } from "@origami/core";
 import { describe, expect, it, vi } from "vitest";
 
+import { displayedProgress, planProgress } from "./planProgress";
 import { macCallback } from "./macConnect";
 import { appendScreen, clipForm, desktopCard, partsOf, widgetCard, type ScreenSource, sourceMessage } from "./notch";
 
@@ -213,4 +214,17 @@ it("keeps units and file references on a merged comparison without exposing file
     ] }],
   });
   expect(data).toEqual(before);
+});
+
+it("uses whole-plan progress, never the day index, sources or an ambiguous counter", () => {
+  const read = (innerText: string, counters: Record<string, string>[] = []) => displayedProgress({
+    innerText, querySelectorAll: () => counters.map(values => ({ getAttribute: (name: string) => values[name] })),
+  } as unknown as HTMLElement);
+  expect(read("Day 5 of 63\n25 planning inputs\n7% done\n8 of 117 suggested tasks")).toEqual({ current: 8, total: 117 });
+  expect(read("Day 5 of 63\n25 planning inputs")).toBeNull();
+  expect(read("1 of 3 tasks\n5 of 6 tasks")).toBeNull();
+  expect(read("1 of 3 tasks", [{ "data-plan-completed": "9", "data-plan-total": "117" }])).toEqual({ current: 9, total: 117 });
+  for (const current of [1.2, -1, 118, NaN, "1"]) expect(planProgress({ current, total: 117 })).toBeNull();
+  expect(planProgress({ current: 0, total: 0 })).toBeNull();
+  expect(planProgress({ current: 0, total: 17, private: true })).toEqual({ current: 0, total: 17 });
 });

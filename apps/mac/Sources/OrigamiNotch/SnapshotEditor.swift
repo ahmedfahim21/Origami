@@ -32,6 +32,7 @@ struct SnapshotEditor: View {
     private var link: WidgetLink? { follow ? availableLink : nil }
     private var mode: String { link == nil ? "Snapshot" : "Linked" }
     private var availableLink: WidgetLink? {
+        if layout == .progress { return document.progressLink }
         if layout == .comparison, series.indices.contains(chart) { return document.chartLink(series[chart]) }
         guard layout == .spotlight, let live = document.card.live, let row, live.itemIds.indices.contains(row), let entry else { return nil }
         return WidgetLink(appId: live.appId, rowId: live.itemIds[row], title: entry.title, primary: primary, secondary: secondary)
@@ -42,7 +43,8 @@ struct SnapshotEditor: View {
         self.document = document
         layouts = document.slotLayouts
         series = document.widgetSeries
-        _layout = State(initialValue: layouts.first ?? .spotlight)
+        let needsTaskCounts = document.card.kind == .plan && document.card.live != nil && document.progressLink == nil
+        _layout = State(initialValue: needsTaskCounts && layouts.contains(.list) ? .list : layouts.first ?? .spotlight)
         _day = State(initialValue: document.card.proposedDate ?? .now)
         _row = State(initialValue: document.suggestedMetricRow)
     }
@@ -91,7 +93,7 @@ struct SnapshotEditor: View {
                 }
             } else if let errorText { Text(errorText).foregroundStyle(.red) }
             if availableLink != nil {
-                Toggle(layout == .comparison ? "Follow these options" : "Follow saved row", isOn: $follow).toggleStyle(.switch).controlSize(.small)
+                Toggle(layout == .progress ? "Follow plan progress" : layout == .comparison ? "Follow these options" : "Follow saved row", isOn: $follow).toggleStyle(.switch).controlSize(.small)
                     .onChange(of: follow) { published = nil; checkID = nil }
             }
             HStack {
@@ -134,7 +136,7 @@ struct SnapshotEditor: View {
                     } message: {
                         Text(disclosure + "\nThe file includes every value listed here, even if the preview shows fewer.")
                     }
-                Button("Publish…") { confirming = true }.buttonStyle(.borderedProminent)
+                Button("Publish to Slot \(slot)…") { confirming = true }.buttonStyle(.borderedProminent)
                     .confirmationDialog("\(entry?.title ?? "") · \(layout.rawValue) · Slot \(slot) · \(mode)", isPresented: $confirming, titleVisibility: .visible) {
                         Button(occupant == nil ? "Publish" : "Replace", role: occupant == nil ? nil : .destructive) { publish() }
                         Button("Cancel", role: .cancel) {}
@@ -164,7 +166,8 @@ struct SnapshotEditor: View {
                 current[number] = try SnapshotFiles.read(number, in: folder)?.title ?? updates.settings.widgets[number]?.title
             }
             occupied = current
-            slot = SnapshotFiles.slots.first { current[$0] == nil } ?? slot
+            slot = SnapshotFiles.slots.first { updates.settings.widgets[$0] == availableLink && availableLink != nil }
+                ?? SnapshotFiles.slots.first { current[$0] == nil } ?? slot
             readFailure = nil
         } catch {
             readFailure = "Couldn’t check widget slots. \(error.localizedDescription)"
@@ -226,7 +229,9 @@ struct SnapshotEditor: View {
                 }
             }
         case .progress:
-            Text("Progress uses the checkmarks in Review. Use Origami Checklist to tick tasks on the desktop.")
+            Text(document.progressLink == nil
+                 ? "Counts checked rows in Review. This snapshot stays fixed."
+                 : "Counts completed tasks across the whole plan. Change a checkmark in the app to update a linked widget.")
                 .font(.callout).foregroundStyle(.secondary)
         case .list:
             Text(document.card.kind == .plan ? "The next six unfinished items in plan order." : "The first six reviewed names in their original order.")

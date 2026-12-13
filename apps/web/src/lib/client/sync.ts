@@ -40,5 +40,5 @@ export async function syncApp(request: SyncRequest) {
     if (app.data && !app.shareId) await cache.commit(app.data);
   }
   if (!app.data || app.shareId) throw new Error("This app is no longer private.");
-  return { app, warnings, card: linkedCard(app.id, app.title, app.data) };
+  return { app, warnings, card: linkedCard(app.id, app.title, app.data, undefined, app.state) };
 }

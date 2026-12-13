@@ -211,6 +211,12 @@ extension CardDocument {
         return available
     }
 
+    var progressLink: WidgetLink? {
+        guard card.kind == .plan, let live = card.live, live.progress != nil else { return nil }
+        return WidgetLink(appId: live.appId, rowId: "", title: card.title, primary: "Completed",
+                          secondary: "Remaining", followsPlan: true)
+    }
+
     func slotContent(_ layout: SlotLayout, series: ComparisonSeries?, event: Int?, day: Date) throws -> AnswerEntry {
         guard !reviewedIndices.isEmpty else { throw DocumentError(message: "Choose a row in Review first.") }
         switch layout {
@@ -219,6 +225,7 @@ extension CardDocument {
             return series.summary(title: card.title)
         case .progress:
             guard card.kind == .plan else { throw DocumentError(message: "Choose a checklist to show progress.") }
+            if let progress = card.live?.progress { return try progress.entry(title: card.title) }
             let summary = try snapshot(row: nil).entry(primary: "Completed", secondary: "Remaining")
             return AnswerEntry(date: summary.date, title: summary.title, primary: summary.primary,
                                secondary: summary.secondary, visual: .progress(current: selected.count, total: reviewedIndices.count))

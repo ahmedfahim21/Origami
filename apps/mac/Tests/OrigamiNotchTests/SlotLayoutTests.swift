@@ -6,6 +6,31 @@ import OpenUIApple
 @testable import OrigamiNotch
 
 @MainActor struct SlotLayoutTests {
+    @Test func linkedPlanUsesTaskCountsIndependentOfReviewedSourceRows() throws {
+        var card = try DesktopCard.checklist((1...25).map { "Topic \($0)" }.joined(separator: "\n"), title: "Study")
+        card.live = .init(appId: "study", itemIds: (1...25).map(String.init), sources: [],
+                          progress: .init(current: 8, total: 117))
+        let doc = try CardDocument(card, done: [])
+        let link = try #require(doc.progressLink)
+        let entry = try doc.slotContent(.progress, series: nil, event: nil, day: .now)
+        #expect(entry.visual == .progress(current: 8, total: 117))
+        #expect(entry.primary == .init(label: "Completed", value: "8 of 117"))
+        #expect(entry.secondary == .init(label: "Remaining", value: "109"))
+        #expect(entry.title == "Study" && doc.selected.isEmpty)
+        card.live?.progress = .init(current: 9, total: 117)
+        let next = try link.refreshed(card)
+        #expect(next.visual == .progress(current: 9, total: 117))
+        #expect(next.primary == .init(label: "Completed", value: "9 of 117"))
+        #expect(next.secondary == .init(label: "Remaining", value: "108"))
+        #expect(next.title == entry.title && entry.visual == .progress(current: 8, total: 117))
+        card.live?.progress = .init(current: 118, total: 117)
+        #expect(throws: CardDocument.DocumentError.self) { try link.refreshed(card) }
+        card.live?.progress = nil
+        #expect(throws: CardDocument.DocumentError.self) { try link.refreshed(card) }
+        card.live = .init(appId: "other", itemIds: [], sources: [], progress: .init(current: 2, total: 5))
+        #expect(throws: CardDocument.DocumentError.self) { try link.refreshed(card) }
+    }
+
     @Test func chartsAreBoundToReviewedRowsEvenAfterReorder() throws {
         var card = try WidgetDraft(text: "Phone|Price|Source\niPhone 16|₹60,000|private.pdf\nGalaxy S25|₹45,000|offer.pdf\nExcluded|$300|secret").card()
         card.live = .init(appId: "phones", itemIds: ["i","g","x"], sources: [])

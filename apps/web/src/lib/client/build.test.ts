@@ -177,6 +177,18 @@ describe("live sources", () => {
   const request = { id: app.id, owner: "owner", sources: [source] };
   const fresh = { ...item, facts: { time: { ...fact, text: "8 am", quote: source.lines[0]! } } };
   function respond(...bodies: unknown[]) { for (const body of bodies) fetcher.mockResolvedValueOnce(Response.json(body)); }
+  it("sends linked widgets the saved task count without exposing unrelated controls or rereading sources", async () => {
+    const progress = { current: 8, total: 117 };
+    const plan = { ...app, state: { "origami:planProgress": progress, privateNotes: "ignore" },
+      data: { ...data, idea: { ...data.idea, kind: "plan" } } };
+    respond({ id: "owner" }, plan);
+    expect(await syncApp({ ...request, sources: [] })).toEqual({ app: plan, warnings: [], card: {
+      kind: "plan", title, rows: [{ name: title, details: [] }],
+      live: { appId: app.id, itemIds: ["i1"], sources: [{ ...tab, app: "Notes" }], progress },
+    } });
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/me", "/api/apps/app"]);
+  });
+
   it("polls only the widget revision and never skips a scheduled source check", async () => {
     respond({ id: "owner" });
     fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }));

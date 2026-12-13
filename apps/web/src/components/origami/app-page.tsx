@@ -31,6 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, call, json } from "@/lib/client/api";
 import { type BuildProgress, addSource, buildApp, changeApp, refreshApp } from "@/lib/client/build";
 import { shareTarget } from "@/lib/client/share";
+import { linkedCard } from "@/lib/notch";
 import { workspace, notifyWorkspace } from "@/lib/client/workspace";
 import { announce } from "@/lib/client/useApi";
 import type { ApiApp } from "@/lib/rows";
@@ -146,6 +147,7 @@ export function AppPage({ id }: { id: string }) {
         latest.current = { ...latest.current, ...change, updatedAt: next.updatedAt,
           ...(next.data && !change.data && JSON.stringify(latest.current.data) !== JSON.stringify(next.data) ? { data: next.data, readAt: next.readAt } : {}) };
         setApp(latest.current);
+        if (change.state && !next.shareId) notifyWorkspace({ type: "controlsSaved", id });
       }
       return next;
     },
@@ -327,6 +329,22 @@ export function AppPage({ id }: { id: string }) {
     }
   }
 
+  async function openOnMac(destination: "widget" | "review" | "floating") {
+    const host = workspace();
+    if (!host || busy) return;
+    setBusy("Opening on Mac");
+    try {
+      await flush();
+      const current = latest.current;
+      if (!current?.data || current.id !== id) throw new Error("Open the app again.");
+      const card = linkedCard(id, current.title, current.data, undefined, current.shareId ? undefined : current.state);
+      if (await host.postMessage({ type: "card", destination, card }) !== true)
+        throw new Error("Origami couldn’t open this destination.");
+    } catch (err) {
+      toast.error(message(err));
+    } finally { setBusy(null); }
+  }
+
   async function remove() {
     await call(`apps/${id}`, { method: "DELETE" });
     announce();
@@ -363,7 +381,9 @@ export function AppPage({ id }: { id: string }) {
               </Button>
             )}
             <div className={desktop ? "hidden" : "flex items-center gap-1"}>
-              <DesktopWidget app={app} disabled={!!busy} />
+              {desktop
+                ? <button data-workspace-action="widget" disabled={!!busy} onClick={() => openOnMac("widget")}>Desktop widget</button>
+                : <DesktopWidget app={app} disabled={!!busy} />}
               <SourcesSheet readAt={app.readAt} data={app.data!} openSource={openWebSource} />
               <Button variant="outline" size="sm" data-workspace-action="share" onClick={() => setSharing(true)}>
                 <Share2 /> {app.shareId ? "Shared" : "Share"}
@@ -376,6 +396,11 @@ export function AppPage({ id }: { id: string }) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {desktop && !!app.data?.items.length && <>
+                  <DropdownMenuItem disabled={!!busy} onSelect={() => openOnMac("widget")}>Desktop widget…</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!!busy} onSelect={() => openOnMac("floating")}>Open floating window</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!!busy} onSelect={() => openOnMac("review")}>Review and export…</DropdownMenuItem>
+                </>}
                 <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
                   <Trash2 /> Delete app
                 </DropdownMenuItem>

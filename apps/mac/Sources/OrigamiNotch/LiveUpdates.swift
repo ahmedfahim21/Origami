@@ -28,6 +28,22 @@ struct LiveContext: Codable, Equatable {
     let appId: String
     let itemIds: [String]
     let sources: [Source]
+    var progress: Progress? = nil
+
+    struct Progress: Codable, Equatable {
+        let current: Int
+        let total: Int
+
+        func entry(title: String) throws -> AnswerEntry {
+            guard (1...1_000_000).contains(total), (0...total).contains(current) else {
+                throw CardDocument.DocumentError(message: "The plan reported an invalid task count.")
+            }
+            return AnswerEntry(date: .now, title: title,
+                               primary: .init(label: "Completed", value: "\(current) of \(total)"),
+                               secondary: .init(label: "Remaining", value: String(total - current)),
+                               visual: .progress(current: current, total: total))
+        }
+    }
 }
 
 struct WidgetLink: Codable, Equatable {
@@ -41,9 +57,16 @@ struct WidgetLink: Codable, Equatable {
         let name: String
     }
     var chartRows: [ChartRow]? = nil
+    var followsPlan: Bool? = nil
 
     /// Re-read only the options and metric approved at publish time, in their original order.
     @MainActor func refreshed(_ card: DesktopCard) throws -> AnswerEntry {
+        if followsPlan == true {
+            guard card.kind == .plan, card.live?.appId == appId, let progress = card.live?.progress else {
+                throw CardDocument.DocumentError(message: "Open this plan to update its task count.")
+            }
+            return try progress.entry(title: title)
+        }
         guard let chartRows else { return try resolve(card) }
         let changed = CardDocument.DocumentError(message: "The comparison changed. Review the chart again.")
         guard let live = card.live, live.appId == appId, card.kind == .decide,
@@ -104,6 +127,7 @@ struct WidgetLink: Codable, Equatable {
         timer?.invalidate()
         session = UUID()
         working.removeAll()
+        pending.removeAll()
         lastRead.removeAll()
         revisions.removeAll()
         status.removeAll()
@@ -179,14 +203,26 @@ struct WidgetLink: Codable, Equatable {
         Date.now.timeIntervalSince(lastRead[id] ?? .distantPast) >= 15 * 60
     }
 
-    func refresh(_ id: String, force: Bool = false) {
+    func controlsSaved(_ id: String) {
+        guard settings.widgets.values.contains(where: { $0.appId == id }) else { return }
+        if working.contains(id) { pending.insert(id) }
+        else { refresh(id, controlsOnly: true) }
+    }
+
+    private var pending = Set<String>()
+    func refresh(_ id: String, force: Bool = false, controlsOnly: Bool = false) {
         guard let owner, let run, settings.apps.contains(id), working.insert(id).inserted else { return }
         let generation = session
         let old = settings
-        let sources = (force || due(id)) ? settings.watches[id, default: []] : []
+        let sources = !controlsOnly && (force || due(id)) ? settings.watches[id, default: []] : []
         if !sources.isEmpty { lastRead[id] = .now }
         Task {
-            defer { if generation == session { working.remove(id) } }
+            defer {
+                if generation == session {
+                    working.remove(id)
+                    if pending.remove(id) != nil { controlsSaved(id) }
+                }
+            }
             do {
                 let lines = await reader.approvedLines(sources)
                 guard generation == session, old.watches[id] == settings.watches[id] else { return }
