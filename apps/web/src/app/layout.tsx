@@ -3,6 +3,7 @@ import "./globals.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
+import { WebAnalytics } from "@/components/origami/analytics";
 import { ThemeProvider } from "@/components/origami/theme";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -20,6 +21,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <TooltipProvider delayDuration={250}>{children}</TooltipProvider>
           <Toaster position="bottom-right" />
         </ThemeProvider>
+        <WebAnalytics />
       </body>
     </html>
   );
