@@ -43,6 +43,15 @@ struct WorkspaceTests {
         #expect(NSDictionary(dictionary: ask).isEqual(to: ["goal": "Compare offers", "question": "", "sources": [expected]]))
     }
 
+    @MainActor @Test func buildToolbarCannotMutateAnOpenLibrary() {
+        let library = WorkspaceWindow.makeToolbar()
+        let build = WorkspaceWindow.makeToolbar()
+        #expect(library.identifier != build.identifier)
+        build.insertItem(withItemIdentifier: .flexibleSpace, at: 0)
+        #expect(build.items.map(\.itemIdentifier) == [.flexibleSpace])
+        #expect(library.items.isEmpty)
+    }
+
     @Test func reopeningOnlyReusesHealthyLibraryWindows() throws {
         let library = WorkspaceDestination.library.url
         #expect(WorkspaceDestination.reusableLibrary(library, failed: false, closing: false))

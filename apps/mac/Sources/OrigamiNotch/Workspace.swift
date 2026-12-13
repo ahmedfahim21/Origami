@@ -201,7 +201,7 @@ struct WorkspaceInput {
         window.minSize = NSSize(width: 620, height: 480)
         window.title = target.path == "/app/from-mac" ? "Making your app" : "Origami"
         window.toolbarStyle = .unified
-        let bar = NSToolbar(identifier: "OrigamiWorkspace")
+        let bar = Self.makeToolbar()
         bar.delegate = self
         bar.displayMode = .iconOnly
         let view = NSView()
@@ -455,6 +455,12 @@ struct WorkspaceInput {
         ("sources", "Sources", "doc.text.magnifyingglass"), ("widget", "Desktop Widget", "widget.small"),
         ("share", "Share", "square.and.arrow.up"), ("pin", "Keep on Top", "pin"), ("browser", "Open in Browser", "safari")
     ]
+
+    // AppKit mirrors insertions across toolbars with the same identifier.
+    // Library and build windows have different sidebar and action indices.
+    static func makeToolbar() -> NSToolbar {
+        NSToolbar(identifier: NSToolbar.Identifier("OrigamiWorkspace-" + UUID().uuidString))
+    }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, .space] +
