@@ -288,7 +288,7 @@ function WidgetExample() {
   const [gallery, setGallery] = useState(false);
   return <>
     <div className="mb-3 flex justify-center gap-2" role="group" aria-label="Widget example">
-      <Button size="sm" variant={gallery ? "ghost" : "secondary"} aria-pressed={!gallery} onClick={() => setGallery(false)}>Try checklist</Button>
+      <Button size="sm" variant={gallery ? "ghost" : "secondary"} aria-pressed={!gallery} onClick={() => setGallery(false)}>Checklist</Button>
       <Button size="sm" variant={gallery ? "secondary" : "ghost"} aria-pressed={gallery} onClick={() => setGallery(true)}>Desktop layouts</Button>
     </div>
     {gallery ? <figure className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">

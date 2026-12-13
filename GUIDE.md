@@ -47,7 +47,7 @@ In College finder, drag Budget fit to see the rankings change. Use the edit fiel
 
 Press ⌘K in a Mac workspace to find a saved tool or field. For example, search for `college budget` and choose Budget fit. Origami opens the matching column with its source links. Missing values appear as Unknown. Search uses the latest 200 app summaries and leaves the other workspaces closed.
 
-Try the [interactive examples](https://origami.ahmedfahim.dev/#examples) without signing in. Compare an iPhone 16 with a Galaxy S25, rank three engineering offers, rearrange a day in Jaipur, practise Kannada or check off a packing list.
+Explore the [interactive examples](https://origami.ahmedfahim.dev/#examples) without signing in. Compare an iPhone 16 with a Galaxy S25, rank three engineering offers, rearrange a day in Jaipur, practise Kannada or check off a packing list.
 
 ## Import a file
 

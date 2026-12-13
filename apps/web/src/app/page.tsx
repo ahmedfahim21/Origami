@@ -38,7 +38,7 @@ const questions = [
   ["Can I change an app later?", "Your apps are saved in your library. Ask for a new layout, add a page or refresh the original sources to check for changes."],
   [
     "What’s free?",
-    "Try the examples here without signing in. A free account includes 15 app builds, 20 searches, 200 page reads and 40 changes per rolling 24 hours. Interacting with an existing app doesn't spend your allowance.",
+    "Explore the examples here without signing in. A free account includes 15 app builds, 20 searches, 200 page reads and 40 changes per rolling 24 hours. Interacting with an existing app doesn't spend your allowance.",
   ],
   [
     "Who can see my apps?",
@@ -87,7 +87,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
           <PaperScene />
         </section>
         <MacFilm />
-        <h2 className={styles.heading + " mt-20 mb-6 text-center"}>Try it <em>yourself</em>.</h2>
+        <h2 className={styles.heading + " mt-20 mb-6 text-center"}>What could <em>you make</em>?</h2>
         <Playground example={typeof example === "string" ? example : undefined} />
         <section className="mx-auto max-w-[1060px] pt-24 pb-8">
           <h2 className={styles.heading + " text-center"}>From the notch <em>to your desktop</em>.</h2>

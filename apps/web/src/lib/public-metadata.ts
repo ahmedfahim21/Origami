@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 const pages = {
   "/": {
     title: "Origami for Mac — An AI app builder in your notch",
-    description: "Turn selected tabs, notes and PDFs into interactive apps and desktop widgets. Try a Jaipur itinerary, a college finder or a Kannada quiz without signing in.",
+    description: "Turn selected tabs, notes and PDFs into interactive apps and desktop widgets. Explore a Jaipur itinerary, a college finder or a Kannada quiz without signing in.",
   },
   "/docs": {
     title: "Mac guide · Origami",

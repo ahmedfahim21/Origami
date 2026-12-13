@@ -1,5 +1,5 @@
 <p align="center"><a href="https://origami.ahmedfahim.dev/"><img src="apps/web/public/origami-for-mac.png" width="720" alt="Origami for Mac. Turn what’s open into a little app. An AI app builder in your Mac’s notch."></a></p>
-<p align="center"><a href="https://origami.ahmedfahim.dev/#examples">Try five examples</a> · <a href="#install-the-mac-preview">Get the Mac preview</a> · <a href="GUIDE.md">Read the guide</a></p>
+<p align="center"><a href="https://origami.ahmedfahim.dev/#examples">Explore five examples</a> · <a href="#install-the-mac-preview">Get the Mac preview</a> · <a href="GUIDE.md">Read the guide</a></p>
 
 | Choose the pages in the notch | Keep a result on your desktop |
 | --- | --- |
