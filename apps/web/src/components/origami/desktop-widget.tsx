@@ -161,7 +161,7 @@ function WidgetSetup({ id, name, data, initialItems, close }: {
           <p className="text-xs leading-relaxed text-muted-foreground">
             {recommendation === "Checklist" ? "Copy for Widget sends the selected tasks to your desktop checklist." :
              recommendation === "Focus" ? "In Edit Widgets choose Origami Focus for a study timer. Use on Mac opens your study material." :
-             "Use on Mac → Widget to link a price, deadline or another value. It follows changes to the saved row."}
+             "Choose Use on Mac → Widget. Feature one result or select multiple items to compare a shared metric. Pick a layout, preview the size and publish to a slot."}
           </p>
         </div>
       </div>

@@ -284,7 +284,19 @@ function Phones() {
 const packing = ["Download train tickets", "Charge the power bank", "Pack walking shoes", "Check in at the hotel"];
 function WidgetExample() {
   const [checked, setChecked] = useState([0]);
-  return <div className="relative grid min-h-96 place-items-center overflow-hidden rounded-2xl p-4">
+  const [gallery, setGallery] = useState(false);
+  return <>
+    <div className="mb-3 flex justify-center gap-2" role="group" aria-label="Widget example">
+      <Button size="sm" variant={gallery ? "ghost" : "secondary"} aria-pressed={!gallery} onClick={() => setGallery(false)}>Try checklist</Button>
+      <Button size="sm" variant={gallery ? "secondary" : "ghost"} aria-pressed={gallery} onClick={() => setGallery(true)}>Desktop layouts</Button>
+    </div>
+    {gallery ? <figure className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
+      <Image src="/guide/snapshot.webp" width={1492} height={772} unoptimized className="mx-auto w-full max-w-[840px] rounded-2xl"
+        alt="Native previews showing a Bengaluru rent comparison, rent and metro values, interview progress and a trip countdown" />
+      <figcaption className="mx-auto max-w-xl px-3 py-4 text-center text-sm text-muted-foreground">
+        Six slots, each available in four sizes. Link prices to saved results or keep a snapshot. Sample data shown.
+      </figcaption>
+    </figure> : <div className="relative grid min-h-96 place-items-center overflow-hidden rounded-2xl p-4">
     <Image fill src="/art/jaipur.webp" sizes="(max-width: 1100px) 98vw, 1030px" alt="" className="object-cover" />
     <section className="relative w-full max-w-[356px] rounded-[20px] bg-neutral-900 p-5 text-white shadow-xl">
       <div className="flex items-center justify-between gap-3">
@@ -303,7 +315,8 @@ function WidgetExample() {
       </div>
       <button className="mt-2 text-sm text-blue-300 hover:underline disabled:text-neutral-500" disabled={!checked.length} onClick={() => setChecked([])}>Reset checklist</button>
     </section>
-  </div>;
+  </div>}
+  </>;
 }
 
 export function Playground() {
@@ -369,7 +382,7 @@ export function Playground() {
           {[
             { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the schedule in a Mac workspace. For a quick look, choose Preview in notch from the clock menu." },
             { shot: "review", title: "Compare two things at once", text: "See rent and walking time together. Pick other columns, change the order or open Table to edit your shortlist before exporting." },
-            { shot: "snapshot", title: "Keep the numbers you care about", text: "Choose Widget → Use on Mac. Publish a saved row, then add the same numbered slot in Edit Widgets → Origami." },
+            { shot: "snapshot", title: "Give each decision its own widget", text: "Choose Widget → Use on Mac. Link a rent comparison, keep your progress or count down to a trip. Add the matching slot in Edit Widgets → Origami." },
             { shot: "focus", title: "Start a focus session", text: "Add Origami Focus from Edit Widgets. Set a subject and duration, then start or stop your timer on the desktop." },
           ].map(({ shot, title, text }) => (
             <article key={shot}>

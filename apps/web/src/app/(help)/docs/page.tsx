@@ -7,7 +7,7 @@ const steps = [
   ["Space", "Make a tool", "Select text or open a few tabs. Check the sources in the notch and deselect anything private. Choose a suggestion or describe your goal. Press Return and answer any follow-up. In the workspace, check a value against its source, then ask for a change."],
   ["X", "Capture an area", "Drag over a table or a paragraph. Origami reads text on your Mac. If there’s too little text, the image itself can go to the model. Review the crop before submitting."],
   ["F", "Point to a value", "Search visible windows for a name or number. Choose a result to highlight it on your Mac. Point works offline."],
-  ["W", "Keep a widget", "Select lines of text for an offline checklist. For a saved app, choose Widget → Use on Mac → Widget. Publish a snapshot or link a row. Right-click the desktop, choose Edit Widgets and add Origami with the matching slot."],
+  ["W", "Keep a widget", "Select lines of text for an offline checklist. For a saved app, choose Widget → Use on Mac → Widget. Choose a layout, preview the size and publish to one of six slots. Right-click the desktop → Edit Widgets → Origami and add the matching slot at the size you want. Spotlight and Compare can follow saved results."],
 ];
 
 export default function Guide() {
