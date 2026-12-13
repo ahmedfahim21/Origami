@@ -1,10 +1,11 @@
 "use client";
 
-import { buildAppData, type FoundItem, type Idea, type AppData, type FoundPages, siteOf } from "@origami/core";
+import { buildAppData, type FoundItem, type Idea, type AppData, type FoundPages, type TabDoc, siteOf } from "@origami/core";
 
 import type { MakeParts } from "@/lib/notch";
 import type { ApiApp } from "@/lib/rows";
 
+import { studyStream, type StudyDraft } from "./study";
 import { json } from "./api";
 import { makeApp, readPages, saveMade } from "./build";
 
@@ -55,6 +56,7 @@ export interface StartProgress {
   sources: StartSource[];
   partial?: AppData;
   preview?: AppData;
+  study?: StudyDraft;
   /** Lines of the app written so far. */
   lines: number;
 }
@@ -89,10 +91,18 @@ export async function startApp(text: string, about: string, onProgress: (p: Star
 
 export type MacBuild = Omit<MakeParts, "keys"> & { goal: string; question?: string };
 
+/** Scoped to a single Mac window and owner. Never persisted or shared. */
+export interface BuildRetry {
+  study?: StudyDraft;
+  pendingSave?: { made: Awaited<ReturnType<typeof makeApp>>; state?: Record<string, unknown>; id?: string };
+  ready?: { data: AppData; docs: TabDoc[]; sources: StartSource[] };
+}
+
 /** Screen and web requests share the same streaming generation and saving path. */
 export async function buildFromSources(
-  input: MacBuild, about: string, onProgress: (p: StartProgress) => void, signal: AbortSignal, webProgress?: StartProgress,
+  input: MacBuild, about: string, onProgress: (p: StartProgress) => void, signal: AbortSignal, webProgress?: StartProgress, retry?: BuildRetry,
 ): Promise<ApiApp> {
+  const ready = retry?.ready;
   const { toRead, pictures, goal, question } = input;
   const progress: StartProgress = webProgress ?? {
     title: goal || null, stage: "Reading your selection", lines: 0,
@@ -104,21 +114,44 @@ export async function buildFromSources(
   };
   const report = () => onProgress({ ...progress, sources: progress.sources.map((s) => ({ ...s })) });
   const source = (id: string) => progress.sources.find((s) => s.id === id);
+  if (ready) {
+    progress.sources = ready.sources;
+    progress.preview = ready.data;
+    progress.title = ready.data.idea.title;
+    progress.stage = "Writing the app";
+    if (retry?.study) {
+      progress.study = retry.study;
+      progress.stage = "Resuming";
+    }
+    if (retry?.pendingSave) {
+      progress.stage = "Saving";
+      report();
+      const pending = retry.pendingSave;
+      return saveMade(pending.made, signal, pending.state, pending);
+    }
+  }
   if (!webProgress) report();
-  const read = toRead.length ? await readPages(toRead, signal) : [];
+  const read = !ready && toRead.length ? await readPages(toRead, signal) : [];
   for (const r of read) {
     if (r.doc?.blocks.length) continue;
     Object.assign(source(r.id)!, { state: "failed", note: r.error ?? "Nothing readable on this page" });
   }
-  const docs = [...input.docs, ...read.flatMap((r) => (r.doc?.blocks.length ? [r.doc] : []))];
+  const docs = ready?.docs ?? [...input.docs, ...read.flatMap((r) => (r.doc?.blocks.length ? [r.doc] : []))];
   report();
-  if (!docs.length && !pictures.length)
+  if (!ready && !docs.length && !pictures.length)
     throw new Error("None of those pages could be read. Pages behind a sign-in can't be read from here; the Mac app can read them on your screen.");
 
-  progress.stage = "Choosing what to make";
-  report();
+  if (!ready) {
+    progress.stage = "Choosing what to make";
+    report();
+  }
   const rows = new Map<string, FoundItem[]>();
   let selected: Idea | undefined;
+  const schedule = studyStream(draft => {
+    progress.study = draft;
+    if (retry) retry.study = draft;
+    report();
+  }, retry?.study);
   const made = await makeApp(
     { docs, pictures, goal: goal || undefined, about: about || undefined, interactive: true, question },
     {
@@ -134,12 +167,19 @@ export async function buildFromSources(
         const ordered = [...docs].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
         progress.partial = buildAppData(selected, ordered, ordered.flatMap(doc => rows.get(doc.id) || []));
       },
+      study: event => {
+        progress.stage = "Planning your days";
+        schedule.receive(event);
+      },
       repairing: () => { progress.stage = "Checking and fixing controls"; report(); },
       found: (tabId, count, error, names) => {
         const s = source(tabId);
         if (s && names) s.names = names;
         if (s) Object.assign(s, error || count === 0 ? { state: "failed", note: error ?? "Nothing for this app" } : { state: "done", note: `${count} found` });
         report();
+      },
+      checkpoint: (data, docs) => {
+        if (retry) retry.ready = { data, docs, sources: progress.sources.map(s => ({ ...s })) };
       },
       data: (data) => {
         delete progress.partial;
@@ -154,9 +194,12 @@ export async function buildFromSources(
         report();
       },
     },
-    signal,
+    signal, ready?.data, retry?.study,
   );
+  signal.throwIfAborted();
+  const state = schedule.finish();
   progress.stage = "Saving";
   report();
-  return saveMade(made, signal);
+  if (retry) retry.pendingSave = { made, state };
+  return saveMade(made, signal, state, retry?.pendingSave);
 }

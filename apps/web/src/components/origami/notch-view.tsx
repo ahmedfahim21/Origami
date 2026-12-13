@@ -125,7 +125,7 @@ export function NotchView() {
           taken = true;
           const app = await json<ApiApp>("apps/" + request.appId);
           if (!app.data || !app.program) throw new Error("This app is still being built.");
-          toMac({ type: "widget", ticket, destination: request.destination, card: linkedCard(app.id, app.title, app.data, request) });
+          toMac({ type: "widget", ticket, destination: request.destination, card: linkedCard(app.id, app.title, app.data, request, app.shareId ? undefined : app.state) });
         } catch (err) {
           console.error("Creating the desktop widget failed", err);
           toMac({ type: "widgetFailed", ticket, message: message(err) });
@@ -230,9 +230,10 @@ export function NotchView() {
 
   const cardId = shown?.id;
   const cardData = shown?.data;
+  const cardState = shown?.state;
   useEffect(() => {
-    if (cardId && cardData) toMac({ type: "card", appId: cardId, card: linkedCard(cardId, cardData.idea.title, cardData) });
-  }, [cardId, cardData]);
+    if (cardId && cardData) toMac({ type: "card", appId: cardId, card: linkedCard(cardId, cardData.idea.title, cardData, undefined, cardState) });
+  }, [cardId, cardData, cardState]);
 
   const openSource = useCallback((source: SourceClick) => {
     toMac(sourceMessage(source, sourceLink));

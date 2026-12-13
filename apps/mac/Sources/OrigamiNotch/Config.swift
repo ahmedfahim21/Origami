@@ -18,13 +18,13 @@ enum Config {
     static func connectionHint(for site: URL) -> String {
         switch site.host {
         case "127.0.0.1", "localhost", "[::1]": "Start the local server with pnpm dev, then try again."
-        default: "Check your internet connection and try again. Point and local cards work offline."
+        default: "Check your internet connection and try again. Collect and local cards work offline."
         }
     }
 
     /// Opens the panel: Control-Option-Space.
     static let widgetLabel = "⌃⌥W"
-    static let pointLabel = "⌃⌥F"
+    static let collectLabel = "⌃⌥C"
     static let shortcutLabel = "⌃⌥Space"
     /// Drag over anything on screen to use it: Control-Option-X.
     static let selectShortcutLabel = "⌃⌥X"

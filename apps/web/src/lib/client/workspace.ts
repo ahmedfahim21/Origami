@@ -10,6 +10,7 @@ type Message =
   | { type: "state"; title: string; busy: boolean; built: boolean; widget?: boolean }
   | { type: "saved"; id: string }
   | { type: "capture" }
+  | { type: "controlsSaved"; id: string }
   | { type: "card"; destination: MacDestination; card: ReturnType<typeof linkedCard> }
   | { type: "focus"; app: string; title: string; quote: string | null; value: string | null };
 
@@ -22,6 +23,12 @@ export function workspace(): Bridge | undefined {
 
 export function notifyWorkspace(message: Message) {
   workspace()?.postMessage(message).catch(error => console.error("Mac workspace message failed", message.type, error));
+}
+
+// A source refresh can change a linked value just as a checkbox can. The Mac
+// re-reads the saved app and projects only the approved fields for each slot.
+export function notifyWidgetSave(saved: { id: string; shareId: string | null }, send = notifyWorkspace) {
+  if (saved.shareId === null) send({ type: "controlsSaved", id: saved.id });
 }
 
 // The current Mac sends its selection directly to the authenticated main frame, never via a URL.

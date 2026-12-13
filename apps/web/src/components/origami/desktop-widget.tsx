@@ -1,32 +1,30 @@
 "use client";
 
-import { taskProfile } from "@origami/core";
-import { Check, Circle, ClipboardList, LoaderCircle, PanelsTopLeft, Pin, SquareArrowOutUpRight } from "lucide-react";
+import { Check, Circle, ClipboardList, LoaderCircle, PanelsTopLeft, SquareArrowOutUpRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { json } from "@/lib/client/api";
-import { workspace } from "@/lib/client/workspace";
 import { initialWidgetItems, readDecision } from "@/lib/client/decision";
-import { linkedCard, widgetCard, type MacDestination, type WidgetRequest } from "@/lib/notch";
+import { widgetCard, type WidgetRequest } from "@/lib/notch";
 import type { ApiApp } from "@/lib/rows";
 
 type Delivery = "idle" | "sending" | "waiting" | "opening" | "added";
 const destinations = {
-  floating: { title: "Float card", icon: PanelsTopLeft, result: "Floating card opened." },
+  floating: { title: "Floating window", icon: PanelsTopLeft, result: "Floating window opened." },
   checklist: { title: "Copy for Widget", icon: ClipboardList, result: "Copied. Choose Import list on your Origami Checklist widget." },
-  review: { title: "Use on Mac", icon: SquareArrowOutUpRight, result: "Review opened in Origami. Choose Widget to preview your snapshot." },
+  widget: { title: "Desktop widget…", icon: SquareArrowOutUpRight, result: "Choose a layout and slot in Origami." },
 };
 
 export function DesktopWidget({ app, disabled }: { app: ApiApp; disabled: boolean }) {
   const [open, setOpen] = useState(false);
   const [mac, setMac] = useState(false);
-  useEffect(() => setMac(!!workspace() || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2), []);
+  useEffect(() => setMac(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2), []);
   const data = app.data;
   if (!mac || !data?.items.length) return null;
   return <>
-    <Button variant="outline" size="sm" disabled={disabled} aria-label="Prepare a Mac widget or floating card" data-workspace-action="widget" onClick={() => setOpen(true)}>
+    <Button variant="outline" size="sm" disabled={disabled} aria-label="Prepare a Mac widget or floating card" onClick={() => setOpen(true)}>
       <PanelsTopLeft /> <span className="hidden sm:inline">Widget</span>
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
@@ -44,7 +42,7 @@ function WidgetSetup({ id, name, data, initialItems, close }: {
   const [custom, setCustom] = useState(false);
   const [text, setText] = useState<string | null>(null);
   const [state, setState] = useState<Delivery>("idle");
-  const [target, setTarget] = useState<MacDestination>("review");
+  const [target, setTarget] = useState<keyof typeof destinations>("widget");
   const [problem, setProblem] = useState("");
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -56,9 +54,8 @@ function WidgetSetup({ id, name, data, initialItems, close }: {
   const preview = (custom ? tasks?.length : items.length) ? widgetCard(request, data) : null;
   const kind = data.idea.kind === "plan" ? "Checklist" : data.idea.kind === "learn" ? "Study deck" : "Comparison";
   const titleValid = !!title.trim();
-  const recommendation = custom ? "Checklist" : taskProfile(data).widget;
   const busy = state !== "idle";
-  async function add(destination: MacDestination) {
+  async function add(destination: keyof typeof destinations) {
     setTarget(destination);
     const ctl = new AbortController();
     active.current = ctl;
@@ -66,13 +63,6 @@ function WidgetSetup({ id, name, data, initialItems, close }: {
     setState("sending");
     setProblem("");
     try {
-      const host = workspace();
-      if (host) {
-        const result = await host.postMessage({ type: "card", destination, card: linkedCard(id, name, data, request) });
-        if (result !== true) throw new Error("Origami couldn’t open this destination.");
-        setState("added");
-        return;
-      }
       const { ticket } = await json<{ ticket: string }>("transfer", { body: { kind: "widget", ...request, destination }, signal });
       signal.throwIfAborted();
       window.location.assign("origami-widget://add/" + ticket);
@@ -98,10 +88,20 @@ function WidgetSetup({ id, name, data, initialItems, close }: {
     }
   }
 
+  const send = (key: keyof typeof destinations) => {
+    const { icon: Icon, title } = destinations[key];
+    const sending = busy && target === key;
+    return <Button variant={key === "widget" ? "default" : "ghost"}
+      disabled={busy || !preview || !titleValid || !!invalid} onClick={() => add(key)}>
+      {sending ? <LoaderCircle className="motion-safe:animate-spin" /> : <Icon />}
+      {sending ? "Connecting…" : title}
+    </Button>;
+  };
+
   return <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl sm:max-w-3xl">
     <DialogHeader>
-      <DialogTitle className="text-xl font-normal tracking-tight">Use on your Mac</DialogTitle>
-      <DialogDescription>Choose Use on Mac to make a snapshot, save a PDF or spreadsheet, or schedule an item. Copy for Widget sends just the names to your checklist.</DialogDescription>
+      <DialogTitle className="text-xl font-normal tracking-tight">Desktop widget</DialogTitle>
+      <DialogDescription>Choose what to include. Origami on your Mac will open the widget preview.</DialogDescription>
     </DialogHeader>
     <div className="grid min-w-0 gap-6 sm:grid-cols-2">
       <fieldset disabled={busy} className="min-w-0 space-y-3 text-sm">
@@ -142,7 +142,6 @@ function WidgetSetup({ id, name, data, initialItems, close }: {
         <div className="rounded-2xl border bg-background p-4 text-sm shadow-lg">
           <div className="mb-3 flex items-center gap-3">
             <span className="flex-1 truncate text-base">{title.trim() || "Untitled"}</span>
-            <Pin className="size-4 text-muted-foreground" />
           </div>
           {preview ? <div className="max-h-52 divide-y overflow-auto">
             {preview.rows.slice(0, preview.kind === "learn" ? 1 : 4).map((row, i) => <div key={i} className="py-2">
@@ -156,14 +155,7 @@ function WidgetSetup({ id, name, data, initialItems, close }: {
             {preview.kind === "learn" ? "Card 1 of " + preview.rows.length : preview.rows.length === 1 ? "1 item" : preview.rows.length + " items"}
           </p>}
         </div>
-        <div className="mt-4 space-y-1 text-sm">
-          <p>Suggested widget · {recommendation}</p>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {recommendation === "Checklist" ? "Copy for Widget sends the selected tasks to your desktop checklist." :
-             recommendation === "Focus" ? "In Edit Widgets choose Origami Focus for a study timer. Use on Mac opens your study material." :
-             "Choose Use on Mac → Widget. Feature one result or select multiple items to compare a shared metric. Pick a layout, preview the size and publish to a slot."}
-          </p>
-        </div>
+        <p className="mt-4 text-sm text-muted-foreground">Once published, add the matching slot in Edit Widgets → Origami.</p>
       </div>
     </div>
     <div role="status" className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
@@ -173,15 +165,13 @@ function WidgetSetup({ id, name, data, initialItems, close }: {
       {state === "added" ? <>
         <span className="flex items-center gap-2 text-sm"><Check className="size-4 shrink-0" /> {destinations[target].result}</span>
         <Button onClick={close}>Done</Button>
-      </> : (["floating", "checklist", "review"] as const).map(key => {
-        const { icon: Icon, title } = destinations[key];
-        const sending = busy && target === key;
-        return <Button key={key} variant={key === "review" ? "default" : "outline"}
-          disabled={busy || !preview || !titleValid || !!invalid} onClick={() => add(key)}>
-          {sending ? <LoaderCircle className="motion-safe:animate-spin" /> : <Icon />}
-          {sending ? "Connecting…" : title}
-        </Button>;
-      })}
+      </> : <>
+        <details className="mr-auto text-sm">
+          <summary className="cursor-pointer text-muted-foreground">More options</summary>
+          {send("floating")}{send("checklist")}
+        </details>
+        {send("widget")}
+      </>}
     </div>
   </DialogContent>;
 }

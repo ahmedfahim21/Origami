@@ -114,6 +114,7 @@ extension CardDocument {
             title = item.name
             metrics = item.widgetValues.map { ($0.label, $0.value) }
         } else if card.kind == .plan {
+            guard card.live == nil else { throw DocumentError(message: "Use Progress to follow a plan metric.") }
             metrics = [("Completed", "\(selected.count) of \(indices.count)"), ("Remaining", String(indices.count - selected.count))]
         } else if card.kind == .learn {
             metrics = [("Study cards", String(indices.count))]
@@ -201,9 +202,10 @@ enum SlotLayout: String, CaseIterable {
 
 extension CardDocument {
     var slotLayouts: [SlotLayout] {
-        var available: [SlotLayout] = [.spotlight]
+        var available: [SlotLayout] = []
+        if !isWorkspacePlan || !metricRows.isEmpty { available.append(.spotlight) }
         if !widgetSeries.isEmpty { available.insert(.comparison, at: 0) }
-        if card.kind == .plan { available.insert(.progress, at: 0) }
+        if card.kind == .plan && (!isWorkspacePlan || progressLink != nil) { available.insert(.progress, at: 0) }
         if !widgetNames.isEmpty {
             available.insert(.list, at: card.kind == .learn ? 0 : available.count)
         }
@@ -211,7 +213,18 @@ extension CardDocument {
         return available
     }
 
-    func slotContent(_ layout: SlotLayout, series: ComparisonSeries?, event: Int?, day: Date) throws -> AnswerEntry {
+    var isWorkspacePlan: Bool { card.kind == .plan && card.live != nil }
+    var metricRows: [Int] { reviewedIndices.filter { !card.rows[$0].widgetValues.isEmpty } }
+    var progressLink: WidgetLink? { progressLink(for: nil) }
+
+    func progressLink(for label: String?) -> WidgetLink? {
+        guard card.kind == .plan, let live = card.live, let progress = live.progress,
+              let metric = progress.metrics.first(where: { $0.label == (label ?? progress.label) }) else { return nil }
+        return WidgetLink(appId: live.appId, rowId: "", title: card.title, primary: metric.label,
+                          secondary: metric.unit == .daysPercent ? nil : "Remaining", followsPlan: true)
+    }
+
+    func slotContent(_ layout: SlotLayout, series: ComparisonSeries?, event: Int?, day: Date, metric: String? = nil) throws -> AnswerEntry {
         guard !reviewedIndices.isEmpty else { throw DocumentError(message: "Choose a row in Review first.") }
         switch layout {
         case .comparison:
@@ -219,6 +232,12 @@ extension CardDocument {
             return series.summary(title: card.title)
         case .progress:
             guard card.kind == .plan else { throw DocumentError(message: "Choose a checklist to show progress.") }
+            if let live = card.live {
+                guard let progress = live.progress else {
+                    throw DocumentError(message: "This plan doesn’t report progress. Its source rows are not tasks.")
+                }
+                return try progress.metric(metric ?? progress.label).entry(title: card.title)
+            }
             let summary = try snapshot(row: nil).entry(primary: "Completed", secondary: "Remaining")
             return AnswerEntry(date: summary.date, title: summary.title, primary: summary.primary,
                                secondary: summary.secondary, visual: .progress(current: selected.count, total: reviewedIndices.count))

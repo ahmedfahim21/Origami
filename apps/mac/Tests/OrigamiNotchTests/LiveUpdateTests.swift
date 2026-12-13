@@ -32,6 +32,24 @@ import Testing
         #expect(doc.reviewedIndices == [0,1])
     }
 
+    @Test func interleavedEditorsRejectStaleReplaceAndClearOnlyOnTheChangedSlot() throws {
+        var slots = LiveUpdates.Slots()
+        let empty = slots
+        slots.changed(1)
+        let firstEditor = slots
+        try slots.check(firstEditor, slot: 1)
+        #expect(throws: CardDocument.DocumentError.self) { try slots.check(empty, slot: 1) }
+        slots.changed(2)
+        try slots.check(firstEditor, slot: 1)
+        let secondEditor = slots
+        slots.changed(1)
+        #expect(throws: CardDocument.DocumentError.self) { try slots.check(firstEditor, slot: 1) }
+        #expect(throws: CardDocument.DocumentError.self) { try slots.check(secondEditor, slot: 1) }
+        try slots.check(secondEditor, slot: 2)
+        try slots.check(empty, slot: 3)
+        try slots.check(empty, slot: 4)
+    }
+
     @Test func atomicSlotChangesAreIsolatedAndReversible() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let one = AnswerEntry(date: .now, title: "Flat", primary: .init(label: "Rent", value: "₹21,000"))
@@ -46,11 +64,11 @@ import Testing
         #expect(throws: DecodingError.self) { try SnapshotFiles.read(1, in: folder) }
         try SnapshotFiles.publish(one, slot: 1, in: folder)
         try SnapshotFiles.publish(two, slot: 2, in: folder, linked: true)
-        #expect(Set(SnapshotFiles.slots.map(SnapshotFiles.kind)).count == 6)
+        #expect(Set(SnapshotFiles.slots.map(SnapshotFiles.kind)).count == 4)
         #expect(try SnapshotFiles.publication(1, in: folder)?.linked == false)
         #expect(try SnapshotFiles.publication(2, in: folder)?.linked == true)
         #expect(try SnapshotFiles.read(1, in: folder) == one)
-        #expect(throws: MetricTransfer.Invalid.self) { try SnapshotFiles.publish(one, slot: 7, in: folder) }
+        #expect(throws: MetricTransfer.Invalid.self) { try SnapshotFiles.publish(one, slot: 5, in: folder) }
         #expect(throws: MetricTransfer.Invalid.self) {
             try SnapshotFiles.publish(.init(date: .now, title: "", primary: one.primary), slot: 1, in: folder)
         }

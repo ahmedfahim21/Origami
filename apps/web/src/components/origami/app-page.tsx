@@ -31,7 +31,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, call, json } from "@/lib/client/api";
 import { type BuildProgress, addSource, buildApp, changeApp, refreshApp } from "@/lib/client/build";
 import { shareTarget } from "@/lib/client/share";
-import { workspace, notifyWorkspace } from "@/lib/client/workspace";
+import { linkedCard } from "@/lib/notch";
+import { workspace, notifyWorkspace, notifyWidgetSave } from "@/lib/client/workspace";
 import { announce } from "@/lib/client/useApi";
 import type { ApiApp } from "@/lib/rows";
 
@@ -146,6 +147,7 @@ export function AppPage({ id }: { id: string }) {
         latest.current = { ...latest.current, ...change, updatedAt: next.updatedAt,
           ...(next.data && !change.data && JSON.stringify(latest.current.data) !== JSON.stringify(next.data) ? { data: next.data, readAt: next.readAt } : {}) };
         setApp(latest.current);
+        notifyWidgetSave(next);
       }
       return next;
     },
@@ -165,8 +167,8 @@ export function AppPage({ id }: { id: string }) {
       stopper.current = stop;
       try {
         const me = await json<{ about: string }>("me");
-        const { data, program } = await buildApp(target.idea, target.docs, me.about, setProgress, stop.signal);
-        await patch({ data, program, readAt: new Date().toISOString(), docs: [] });
+        const { data, program, state } = await buildApp(target.idea, target.docs, me.about, setProgress, stop.signal);
+        await patch({ data, program, ...(state && { state: { ...target.state, ...state } }), readAt: new Date().toISOString(), docs: [] });
         setProgress(null);
       } catch (err) {
         if (stop.signal.aborted) setBuildError("Stopped.");
@@ -327,6 +329,22 @@ export function AppPage({ id }: { id: string }) {
     }
   }
 
+  async function openOnMac(destination: "widget" | "review" | "floating") {
+    const host = workspace();
+    if (!host || busy) return;
+    setBusy("Opening on Mac");
+    try {
+      await flush();
+      const current = latest.current;
+      if (!current?.data || current.id !== id) throw new Error("Open the app again.");
+      const card = linkedCard(id, current.title, current.data, undefined, current.shareId ? undefined : current.state);
+      if (await host.postMessage({ type: "card", destination, card }) !== true)
+        throw new Error("Origami couldn’t open this destination.");
+    } catch (err) {
+      toast.error(message(err));
+    } finally { setBusy(null); }
+  }
+
   async function remove() {
     await call(`apps/${id}`, { method: "DELETE" });
     announce();
@@ -345,8 +363,8 @@ export function AppPage({ id }: { id: string }) {
   const lines = progress?.program ? progress.program.split("\n").length : 0;
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur">
+    <div className="flex h-dvh min-w-0 flex-col overflow-hidden">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3">
         <SidebarTrigger />
         {app ? <h1 className="truncate text-sm">{app.title}</h1> : <Skeleton className="h-4 w-48" />}
         {built && app.readAt && <span className="hidden text-xs text-muted-foreground sm:inline">Read {ago(app.readAt)}</span>}
@@ -363,7 +381,9 @@ export function AppPage({ id }: { id: string }) {
               </Button>
             )}
             <div className={desktop ? "hidden" : "flex items-center gap-1"}>
-              <DesktopWidget app={app} disabled={!!busy} />
+              {desktop
+                ? <button data-workspace-action="widget" disabled={!!busy} onClick={() => openOnMac("widget")}>Desktop widget</button>
+                : <DesktopWidget app={app} disabled={!!busy} />}
               <SourcesSheet readAt={app.readAt} data={app.data!} openSource={openWebSource} />
               <Button variant="outline" size="sm" data-workspace-action="share" onClick={() => setSharing(true)}>
                 <Share2 /> {app.shareId ? "Shared" : "Share"}
@@ -376,6 +396,11 @@ export function AppPage({ id }: { id: string }) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {desktop && !!app.data?.items.length && <>
+                  <DropdownMenuItem disabled={!!busy} onSelect={() => openOnMac("widget")}>Desktop widget…</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!!busy} onSelect={() => openOnMac("floating")}>Open floating window</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!!busy} onSelect={() => openOnMac("review")}>Review and export…</DropdownMenuItem>
+                </>}
                 <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
                   <Trash2 /> Delete app
                 </DropdownMenuItem>
@@ -385,7 +410,8 @@ export function AppPage({ id }: { id: string }) {
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+      <div role="region" aria-label="App workspace" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
         {!app && (
           <div className="grid gap-4 md:grid-cols-2">
             <Skeleton className="h-40" />
@@ -396,7 +422,8 @@ export function AppPage({ id }: { id: string }) {
         {app && !built && !buildError && (
           <Building
             title={app.title}
-            stage={progress?.phase === "writing" ? "Writing the app" : "Reading the pages"}
+            study={progress?.study}
+            stage={progress?.phase === "saving" ? "Saving" : progress?.phase === "writing" ? "Writing the app" : "Reading the pages"}
             preview={progress?.data ?? undefined}
             lines={progress?.phase === "writing" ? lines : undefined}
             sources={app.docs.map((d) => {
@@ -408,7 +435,7 @@ export function AppPage({ id }: { id: string }) {
                 note: p?.note || d.title,
               };
             })}
-            onStop={() => stopper.current?.abort()}
+            onStop={progress?.phase === "saving" ? undefined : () => stopper.current?.abort()}
           />
         )}
         {app && !built && buildError && (
@@ -438,22 +465,14 @@ export function AppPage({ id }: { id: string }) {
           <SandboxApp controlRevision={controlRevision} code={app.program!} data={app.data!} saved={app.state} save={save} openSource={openWebSource} onError={(m) => { setShowResults(true); toast.error(m); }} />
           </>
         )}
-      </main>
+      </div>
+      </div>
 
       {built && (
-        <div className="sticky bottom-0 bg-gradient-to-t from-background via-background to-transparent px-6 pt-6 pb-6">
-          <div className="mx-auto max-w-2xl">
-            {!busy && !!app.idea.suggestions?.length && <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
-              {app.idea.suggestions.slice(0, 3).map((action, i) => <Button className="shrink-0 rounded-full" key={i} size="sm" variant="secondary" onClick={() => change(action)}>{action}</Button>)}
-            </div>}
-            <Composer
-              compact
-              placeholder="What would you like to change?"
-              busy={busy}
-              onSend={change}
-            />
-          </div>
-        </div>
+        <footer className="shrink-0 border-t bg-background px-3 py-3 sm:px-6">
+          <Composer compact placeholder="What would you like to change?" busy={busy}
+            suggestions={app.idea.suggestions} onSend={change} />
+        </footer>
       )}
       {app && built && (
         <ShareDialog

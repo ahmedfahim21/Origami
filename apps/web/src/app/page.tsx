@@ -9,7 +9,7 @@ import { serverClient } from "@/lib/supabase/server";
 const questions = [
   [
     "How do I use the Mac notch?",
-    "With Origami running, press ⌃⌥Space to choose windows, selected text or tabs. Press ⌃⌥X to capture a region. Review the sources before making an app. Press ⌃⌥F to find text in visible windows locally, even offline.",
+    "With Origami running, press ⌃⌥Space to choose windows, selected text or tabs. Press ⌃⌥X to capture a region. Review the sources before making an app. Press ⌃⌥C to collect prices, dates and links from visible windows, even offline.",
   ],
   [
     "What can I make?",
@@ -21,7 +21,7 @@ const questions = [
   ],
   [
     "How do I make a widget?",
-    "Right-click your Mac desktop, choose Edit Widgets and search for Origami. Add Focus, Checklist or a numbered slot. To fill a slot, choose Widget → Use on Mac → Widget. Preview a chart, progress ring, list, countdown or featured result. Publish to one of six slots and choose its size in Edit Widgets. Spotlight and Compare can follow saved results. For your own tasks, select text and press ⌃⌥W or choose Widget in a saved app. Use Copy for Widget, then click Import list on the checklist. Floating cards open separately.",
+    "Choose Desktop widget in your Mac workspace or press ⌃⌥W with text selected. Preview a layout and publish to a slot. Right-click the desktop → Edit Widgets → Origami and add that slot once. Linked widgets follow saved results. Snapshots stay fixed. The pin keeps a window on top.",
   ],
   [
     "How does Origami choose sources?",

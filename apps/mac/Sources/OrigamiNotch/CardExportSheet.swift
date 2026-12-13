@@ -38,7 +38,7 @@ struct CardExportSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             if let document {
-                CardActions(document: document, destination: card.proposedDate != nil ? .calendar : card.openActions ? .apps : .review)
+                CardActions(document: document, destination: CardActions.initialDestination(for: card))
             } else if let failure {
                 ContentUnavailableView("Couldn’t open this card", systemImage: "doc.badge.ellipsis", description: Text(failure))
             } else {
@@ -46,7 +46,8 @@ struct CardExportSheet: View {
             }
             Divider()
             HStack {
-                Text("Changes here leave the original card intact.").foregroundStyle(.secondary)
+                Text("Changes here leave the original card intact.")
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Button("Done") {
                     if let close { close() } else { dismiss() }
@@ -65,8 +66,13 @@ struct CardExportSheet: View {
 struct CardActions: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     enum Destination: String {
-        case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps", updates = "Updates", apps = "Mac apps"
+        case review = "Review", widget = "Desktop widget", calendar = "Calendar", maps = "Maps", updates = "Updates", apps = "Mac apps"
     }
+    static func initialDestination(for card: DesktopCard) -> Destination {
+        if card.openWidget { return .widget }
+        return card.proposedDate != nil ? .calendar : .review
+    }
+
     let document: CardDocument
     @State var destination = Destination.review
     @State private var table = false
@@ -92,8 +98,13 @@ struct CardActions: View {
                 PaperBanner(asset: PaperArt.asset(document.card.title + " " + series.map(\.label).joined(separator: " ")))
                     .frame(height: 88).padding(.bottom, 6)
                 Text(document.card.title).font(.title3).lineLimit(3).help(document.card.title)
-                Text(document.card.kind == .decide ? "\(included) of \(document.card.rows.count) selected" : "\(included) items")
-                    .foregroundStyle(.secondary)
+                Group {
+                    if document.isWorkspacePlan {
+                        Text(included == 1 ? "1 source input" : "\(included) source inputs")
+                    } else {
+                        Text(document.card.kind == .decide ? "\(included) of \(document.card.rows.count) selected" : "\(included) items")
+                    }
+                }.foregroundStyle(.secondary)
                 Divider().padding(.vertical, 8)
                 tab(.review, series.isEmpty ? "doc.text" : "chart.bar.xaxis")
                 tab(.widget, "widget.small")

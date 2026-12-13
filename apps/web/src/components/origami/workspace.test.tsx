@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { DEMO_DATA } from "@/lib/demo";
 import { comparisonScale } from "@origami/core";
 import { resolveEvidence } from "./evidence";
+import { Building } from "./building";
 import { exportRows, LiveWorkspace, workspaceProgram } from "./workspace";
 
 it("renders the OpenUI comparison in best-first order with only verified fields", () => {
@@ -58,4 +59,50 @@ it("resolves the verified line from the contributing source and rejects altered 
   expect(resolveEvidence(data, { ...source, quote: "different" })).toBeUndefined();
   expect(resolveEvidence(data, { ...source, url: data.tabs[0].url })).toBeUndefined();
   expect(renderToStaticMarkup(<LiveWorkspace data={data} />)).toContain('aria-label="Show source for 3/5"');
+});
+
+it("shows real writing progress and one clickable title for duplicate study inputs", () => {
+  const data = structuredClone(DEMO_DATA);
+  data.idea.kind = "plan";
+  delete data.idea.surface;
+  const row = data.items[0]!;
+  row.name = "Design a queue";
+  row.facts.interest.text = row.facts.budget.text = row.name;
+  const html = renderToStaticMarkup(<Building title="Study" stage="Writing the app" sources={[{ id: "t1", label: "Notes", state: "done" }]} preview={data} lines={62} />);
+  expect(html).toContain("62 lines written");
+  expect(html).toContain('aria-label="Show source for Design a queue"');
+  expect(html.match(/>Design a queue</g)).toHaveLength(1);
+});
+
+it("renders only the available study days, keeps the last week short, and distinguishes study progress from build progress", () => {
+  const data = structuredClone(DEMO_DATA);
+  data.idea.kind = "plan";
+  const study = { total: 10, value: { day: 8, checked: ["8:0:" + data.items[0].id], pace: 80 },
+    days: Array.from({ length: 8 }, () => [[data.items[0].id, "Sketch the design", 30] as [string, string, number]]), onChange: () => {} };
+  const html = renderToStaticMarkup(<Building study={study} title="Study" stage="Planning your days" preview={data} sources={[]} />);
+  expect(html).toContain("8 of 10 days ready");
+  expect(html).toContain('aria-checked="true"');
+  expect(html).toContain("24 min suggested");
+  expect(html).toContain('aria-label="Day 8, complete"');
+  expect(html).toMatch(/disabled="" aria-label="Day 9, upcoming"/);
+  expect(html).not.toContain('aria-label="Day 11');
+  expect(html).not.toContain("lines written");
+});
+
+it("keeps build activity visible through save and never fills an unknown progress bar", () => {
+  const render = (stage: string) => renderToStaticMarkup(<Building title="Choices" stage={stage}
+    sources={[]} preview={DEMO_DATA} onStop={() => {}} />);
+  const writing = render("Writing the app");
+  expect(writing).toContain("Building your comparison");
+  expect(writing).toContain("Preview available");
+  expect(writing).toContain("sticky top-0");
+  expect(writing).toContain("Stop building");
+  expect(writing).toMatch(/role="progressbar"[^>]*aria-label="Building your comparison"[^>]*><div class="build-sweep/);
+  const saving = render("Saving");
+  expect(saving).toContain("Saving to your library");
+  expect(saving).not.toContain("Stop building");
+  const paused = render("Paused");
+  expect(paused).toContain("Build paused");
+  expect(paused).not.toContain("build-sweep");
+  expect(paused).not.toContain("animate-spin");
 });

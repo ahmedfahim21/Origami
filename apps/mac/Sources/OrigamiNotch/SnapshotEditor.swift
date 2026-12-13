@@ -18,13 +18,17 @@ struct SnapshotEditor: View {
     @State private var secondary: String?
     @State private var entry: AnswerEntry?
     @State private var copied = false
-    @State private var slot = 1
+    private var slot: Int { size.slot }
     @State private var published: String?
     @State private var occupied: [Int: String] = [:]
     @State private var readFailure: String?
     private var occupant: String? { occupied[slot] }
+    @State private var visibleSlots = LiveUpdates.Slots()
+    @State private var reviewedSlots = LiveUpdates.Slots()
     @State private var confirming = false
+    @State private var clearing = false
     @State private var confirmingExport = false
+    @State private var metric: String?
     @State private var follow = true
     @State private var checkID: UUID?
     @ObservedObject private var updates = LiveUpdates.shared
@@ -32,6 +36,7 @@ struct SnapshotEditor: View {
     private var link: WidgetLink? { follow ? availableLink : nil }
     private var mode: String { link == nil ? "Snapshot" : "Linked" }
     private var availableLink: WidgetLink? {
+        if layout == .progress { return document.progressLink(for: metric) }
         if layout == .comparison, series.indices.contains(chart) { return document.chartLink(series[chart]) }
         guard layout == .spotlight, let live = document.card.live, let row, live.itemIds.indices.contains(row), let entry else { return nil }
         return WidgetLink(appId: live.appId, rowId: live.itemIds[row], title: entry.title, primary: primary, secondary: secondary)
@@ -42,9 +47,11 @@ struct SnapshotEditor: View {
         self.document = document
         layouts = document.slotLayouts
         series = document.widgetSeries
-        _layout = State(initialValue: layouts.first ?? .spotlight)
+        let needsTaskCounts = document.card.kind == .plan && document.card.live != nil && document.progressLink == nil
+        _layout = State(initialValue: needsTaskCounts && layouts.contains(.list) ? .list : layouts.first ?? .spotlight)
         _day = State(initialValue: document.card.proposedDate ?? .now)
-        _row = State(initialValue: document.suggestedMetricRow)
+        _metric = State(initialValue: document.card.live?.progress?.label)
+        _row = State(initialValue: document.suggestedMetricRow ?? (document.isWorkspacePlan ? document.metricRows.first : nil))
     }
 
     var body: some View {
@@ -52,11 +59,16 @@ struct SnapshotEditor: View {
             HStack {
                 Text("Desktop widget").font(.title2)
                 Spacer()
-                Picker("Preview", selection: $size) {
+                Picker("Size", selection: $size) {
                     ForEach(SlotSize.allCases, id: \.self) { option in
                         Text(option.rawValue).tag(option)
                     }
-                }.fixedSize().help("Choose the size in Edit Widgets on your Mac")
+                }.pickerStyle(.segmented).fixedSize()
+                .onChange(of: size) {
+                    published = nil
+                    copied = false
+                    checkID = nil
+                }
             }
             Picker("Layout", selection: $layout) {
                 ForEach(layouts, id: \.self) { option in Text(option.rawValue).tag(option) }
@@ -67,7 +79,7 @@ struct SnapshotEditor: View {
                     if let entry {
                         let dimensions = size.dimensions
                         let scale = max(0, min(1, (geo.size.width - 24) / dimensions.width, (geo.size.height - 20) / dimensions.height))
-                        WidgetFace(entry: entry, slot: slot, linked: link != nil, size: size)
+                        WidgetFace(entry: entry, linked: link != nil, size: size)
                             .padding(16).frame(width: dimensions.width, height: dimensions.height)
                             .background(SnapshotBackground(entry: entry))
                             .environment(\.colorScheme, .dark)
@@ -90,14 +102,10 @@ struct SnapshotEditor: View {
                     Button("Retry") { readSlots() }
                 }
             } else if let errorText { Text(errorText).foregroundStyle(.red) }
-            if availableLink != nil {
-                Toggle(layout == .comparison ? "Follow these options" : "Follow saved row", isOn: $follow).toggleStyle(.switch).controlSize(.small)
-                    .onChange(of: follow) { published = nil; checkID = nil }
-            }
             HStack {
                 Text(published ?? (copied ? "Click Import on a free Origami slot." :
                     (link == nil ? "Snapshot keeps these values until you publish again." :
-                        "Linked values refresh while Origami runs.")))
+                        "Linked · Updates with your app while Origami runs.")))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if checkID != nil {
                     Spacer()
@@ -105,47 +113,51 @@ struct SnapshotEditor: View {
                 }
             }
             HStack {
-                Picker("Slot", selection: $slot) {
-                    ForEach(SnapshotFiles.slots, id: \.self) { number in
-                        Text("\(number) · \(occupied[number] ?? "Empty")").tag(number)
-                    }
-                }.frame(maxWidth: 230).onChange(of: slot) {
-                    published = nil
-                    copied = false
-                    checkID = nil
-                    errorText = nil
-                }
-                if occupant != nil {
-                    Button("Clear") {
-                        do {
-                            try updates.publish(nil, slot: slot, link: nil)
-                            checkID = nil
-                            occupied[slot] = nil
-                            errorText = nil
-                            published = "Slot \(slot) disconnected. Any earlier imported snapshot is visible again."
-                        } catch { errorText = error.localizedDescription }
-                    }.help("Remove this slot’s published values")
-                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(size.name)
+                    Text(occupant ?? "Available").font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.tail)
+                }.frame(maxWidth: 240, alignment: .leading)
                 Spacer()
                 exportMenu
+                    .confirmationDialog("Clear \(size.name)?", isPresented: $clearing, titleVisibility: .visible) {
+                        Button("Clear", role: .destructive) { clear() }
+                    } message: {
+                        Text("Remove \(occupant ?? "this widget") from this slot. Your app stays saved.")
+                    }
                     .confirmationDialog("Save \(entry?.title ?? "") as Widget.json?", isPresented: $confirmingExport, titleVisibility: .visible) {
                         Button("Save…") { saveSnapshot() }
                         Button("Cancel", role: .cancel) {}
                     } message: {
                         Text(disclosure + "\nThe file includes every value listed here, even if the preview shows fewer.")
                     }
-                Button("Publish…") { confirming = true }.buttonStyle(.borderedProminent)
-                    .confirmationDialog("\(entry?.title ?? "") · \(layout.rawValue) · Slot \(slot) · \(mode)", isPresented: $confirming, titleVisibility: .visible) {
+                Button(occupant != nil ? "Replace Slot \(slot)…" : layout == .progress ? "Publish to Slot \(slot)" : "Publish to Slot \(slot)…") {
+                    reviewedSlots = visibleSlots
+                    // A progress preview already shows the approved counter. Lists and
+                    // charts can include values that don't fit at the selected size.
+                    if occupant == nil && layout == .progress { publish() }
+                    else { confirming = true }
+                }.buttonStyle(.borderedProminent)
+                    .confirmationDialog("\(entry?.title ?? "") · \(layout.rawValue) · \(size.name) · \(mode)", isPresented: $confirming, titleVisibility: .visible) {
                         Button(occupant == nil ? "Publish" : "Replace", role: occupant == nil ? nil : .destructive) { publish() }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text((occupant.map { "Replaces \($0). " } ?? "") + disclosure + " This updates every size of the slot.")
+                        Text((occupant.map { "Replaces \($0). " } ?? "") + disclosure)
                     }
             }.controlSize(.large).disabled(entry == nil || readFailure != nil)
         }
-        .onAppear { readSlots() }
+        .onAppear { readSlots(chooseSize: true) }
+        .onChange(of: updates.slots) {
+            if !updates.slots.matches(visibleSlots, slot: slot) {
+                checkID = nil
+                published = nil
+            }
+            readSlots()
+        }
+        .onChange(of: follow) { published = nil; checkID = nil }
         .onChange(of: layout, initial: true) { configure() }
         .onChange(of: row) { configure() }
+        .onChange(of: metric) { update() }
         .onChange(of: chart) { update() }
         .onChange(of: event) { update() }
         .onChange(of: day) { update() }
@@ -156,7 +168,7 @@ struct SnapshotEditor: View {
         .onChange(of: secondary) { update() }
     }
 
-    private func readSlots() {
+    private func readSlots(chooseSize: Bool = false) {
         do {
             let folder = try SnapshotFiles.folder()
             var current: [Int: String] = [:]
@@ -164,22 +176,41 @@ struct SnapshotEditor: View {
                 current[number] = try SnapshotFiles.read(number, in: folder)?.title ?? updates.settings.widgets[number]?.title
             }
             occupied = current
-            slot = SnapshotFiles.slots.first { current[$0] == nil } ?? slot
+            visibleSlots = updates.slots
             readFailure = nil
+            guard chooseSize else { return }
+            let preferred: [SlotSize] = [.medium, .small, .large, .wide]
+            size = preferred.first { availableLink != nil && updates.settings.widgets[$0.slot] == availableLink }
+                ?? preferred.first { current[$0.slot] == nil } ?? .medium
         } catch {
             readFailure = "Couldn’t check widget slots. \(error.localizedDescription)"
         }
     }
 
+    private func clear() {
+        do {
+            try updates.slots.check(reviewedSlots, slot: slot)
+            try updates.publish(nil, slot: slot, link: nil)
+            visibleSlots = updates.slots
+            checkID = nil
+            occupied[slot] = nil
+            errorText = nil
+            published = "Slot \(slot) cleared. Any earlier import is visible again."
+        } catch { errorText = error.localizedDescription }
+    }
+
     private func publish() {
         guard let entry else { return }
         do {
+            try updates.slots.check(reviewedSlots, slot: slot)
             try updates.publish(entry, slot: slot, link: link)
+            visibleSlots = updates.slots
             occupied[slot] = entry.title
             errorText = nil
             let id = UUID()
             checkID = id
-            let receipt = "\(entry.title) · Slot \(slot) · \(mode)"
+            let receipt = "\(size.name) · \(mode)"
+            log("Origami: saved widget \(SnapshotFiles.kind(slot)), linked \(link != nil)")
             let target = SnapshotFiles.kind(slot)
             published = "\(receipt). Checking widgets…"
             Task { @MainActor in
@@ -187,11 +218,12 @@ struct SnapshotEditor: View {
                     let configurations: [WidgetInfo] = try await withCheckedThrowingContinuation { continuation in
                         WidgetCenter.shared.getCurrentConfigurations { continuation.resume(with: $0) }
                     }
-                    let installed = configurations.contains { $0.kind == target }
+                    let installed = configurations.contains { $0.kind == target && $0.family == size.family }
                     guard checkID == id else { return }
+                    log("Origami: checked widget \(target), matching placement \(installed)")
                     published = installed
-                        ? "\(receipt). Widget configured. Check your desktop or Notification Center after macOS refreshes."
-                        : "\(receipt). Right-click the desktop → Edit Widgets → Origami → Slot \(slot)."
+                        ? "\(receipt) saved. Refresh requested from macOS."
+                        : "Saved. Right-click the desktop → Edit Widgets → Origami → \(size.name)."
                 } catch {
                     guard checkID == id else { return }
                     published = "\(receipt). Check Edit Widgets → Origami → Slot \(slot)."
@@ -226,10 +258,22 @@ struct SnapshotEditor: View {
                 }
             }
         case .progress:
-            Text("Progress uses the checkmarks in Review. Use Origami Checklist to tick tasks on the desktop.")
-                .font(.callout).foregroundStyle(.secondary)
+            if let progress = document.card.live?.progress {
+                if progress.metrics.count > 1 {
+                    Picker("Track", selection: $metric) {
+                        ForEach(progress.metrics, id: \.label) { option in
+                            Text(option.label).tag(Optional(option.label))
+                        }
+                    }.pickerStyle(.segmented)
+                } else {
+                    Text("Across the whole plan · \(progress.label)").font(.callout).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Counts checked rows in Review. This snapshot stays fixed.").font(.callout).foregroundStyle(.secondary)
+            }
         case .list:
-            Text(document.card.kind == .plan ? "The next six unfinished items in plan order." : "The first six reviewed names in their original order.")
+            Text(document.isWorkspacePlan ? "This list shows source inputs. It doesn’t track scheduled tasks." :
+                document.card.kind == .plan ? "The next six unfinished items in plan order." : "The first six reviewed names in their original order.")
                 .font(.callout).foregroundStyle(.secondary)
         case .countdown:
             HStack {
@@ -247,8 +291,8 @@ struct SnapshotEditor: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Show").foregroundStyle(.secondary)
                     Picker("Show", selection: $row) {
-                        Text("Summary").tag(Int?.none)
-                        ForEach(document.reviewedIndices.filter { !document.card.rows[$0].widgetValues.isEmpty }, id: \.self) { index in
+                        if !document.isWorkspacePlan { Text("Summary").tag(Int?.none) }
+                        ForEach(document.metricRows, id: \.self) { index in
                             Text(document.card.rows[index].name).tag(Optional(index))
                         }
                     }.labelsHidden().frame(maxWidth: .infinity)
@@ -273,6 +317,17 @@ struct SnapshotEditor: View {
 
     private var exportMenu: some View {
         Menu("More") {
+            if availableLink != nil {
+                Toggle("Keep linked to app", isOn: $follow)
+                Divider()
+            }
+            if occupant != nil {
+                Button("Clear Slot \(slot)…", role: .destructive) {
+                    reviewedSlots = visibleSlots
+                    clearing = true
+                }
+                Divider()
+            }
             Button("Save Widget.json…") {
                 confirmingExport = true
             }.help("Save a static snapshot for OpenUIApple")
@@ -330,7 +385,7 @@ struct SnapshotEditor: View {
             if let snapshot {
                 value = try snapshot.entry(primary: primary, secondary: secondary)
             } else {
-                value = try document.slotContent(layout, series: series.indices.contains(chart) ? series[chart] : nil, event: event, day: day)
+                value = try document.slotContent(layout, series: series.indices.contains(chart) ? series[chart] : nil, event: event, day: day, metric: metric)
             }
             _ = try MetricTransfer.encode(value)
             entry = value

@@ -148,13 +148,14 @@ struct ListView: View {
 }
 
 struct OrigamiWidget: Widget {
+    static let kind = "OrigamiChecklistMedium"
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "OrigamiChecklist", intent: ChecklistConfiguration.self, provider: ListProvider()) { entry in
+        AppIntentConfiguration(kind: Self.kind, intent: ChecklistConfiguration.self, provider: ListProvider()) { entry in
             ListView(entry: entry, importable: (entry.configurationIsAutomatic))
         }
         .configurationDisplayName("Origami Checklist")
         .description("Keep your next tasks on the desktop and check them off here.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemMedium])
     }
 }
 
@@ -237,54 +238,98 @@ struct FocusProvider: AppIntentTimelineProvider {
 struct FocusView: View {
     let entry: FocusEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.showsWidgetContainerBackground) private var hasBackground
+    var body: some View {
+        FocusFace(entry: entry, compact: family == .systemSmall, hasBackground: hasBackground)
+    }
+}
+
+struct FocusFace: View {
+    let entry: FocusEntry
+    let compact: Bool
+    let hasBackground: Bool
     var body: some View {
         let running = (entry.end ?? .distantPast) > entry.date
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                if family == .systemSmall { PaperBanner(asset: "study").frame(height: 36) }
-                Text(entry.title).font(.callout).lineLimit(1).privacySensitive()
-                if let end = entry.end, running {
-                    Text(timerInterval: entry.date...end, countsDown: true).font(.title).monospacedDigit()
-                } else {
-                    Text(entry.end == nil ? "\(entry.minutes) min" : "Done").font(.title).monospacedDigit()
-                }
-                Button(intent: ToggleFocus(entry)) {
-                    Label(running ? "Stop" : entry.end == nil ? "Start" : "Again", systemImage: running ? "stop.fill" : "play.fill")
-                }.font(.caption)
+        VStack(alignment: .leading, spacing: compact ? 6 : 10) {
+            HStack(spacing: 6) {
+                Image(systemName: running ? "timer" : "hourglass").widgetAccentable()
+                Text(entry.title).lineLimit(1).privacySensitive()
+                Spacer(minLength: 0)
+            }.font(.callout)
+            if let end = entry.end, running {
+                Text(timerInterval: entry.date...end, countsDown: true)
+                    .font(.system(size: compact ? 33 : 40, design: .rounded)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                ProgressView(timerInterval: end.addingTimeInterval(-Double(entry.minutes) * 60)...end, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: { EmptyView() }
+                .tint(.mint).accessibilityLabel("Time elapsed")
+            } else {
+                Text(entry.end == nil ? "\(entry.minutes) min" : "Done")
+                    .font(.system(size: compact ? 31 : 40, design: .rounded)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.68)
             }
-            if family == .systemMedium { PaperBanner(asset: "study").frame(maxWidth: 145) }
+            Spacer(minLength: 0)
+            Button(intent: ToggleFocus(entry)) {
+                HStack(spacing: 5) {
+                    Image(systemName: running ? "stop.fill" : "play.fill").font(.caption)
+                    Text(running ? "Stop" : entry.end == nil ? "Start focus" : "Start again")
+                }
+                .font(.callout).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: compact ? .infinity : 125, minHeight: 30)
+                .background(.primary.opacity(0.16), in: Capsule())
+            }.buttonStyle(.plain)
         }
-        .containerBackground(for: .widget) {
-            LinearGradient(colors: [.purple.opacity(0.16), .pink.opacity(0.07)], startPoint: .top, endPoint: .bottom)
-        }
+        .padding(.trailing, compact || !hasBackground ? 0 : 132)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .foregroundStyle(hasBackground ? Color.white : Color.primary)
+        .containerBackground(for: .widget) { FocusBackground(compact: compact) }
+    }
+}
+
+struct FocusBackground: View {
+    let compact: Bool
+    var body: some View {
+        LinearGradient(colors: [Color(red: 0.07, green: 0.21, blue: 0.25),
+                                Color(red: 0.06, green: 0.09, blue: 0.17)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay(alignment: .trailing) {
+                if !compact, let art = PaperArt.image("study") {
+                    Image(nsImage: art).resizable().scaledToFill()
+                        .frame(width: 156).clipped()
+                        .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .leading, endPoint: .trailing))
+                }
+            }
     }
 }
 
 struct FocusWidget: Widget {
+    static let kind = "OrigamiFocusSmall"
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "OrigamiFocus", intent: FocusConfiguration.self, provider: FocusProvider()) { entry in
+        AppIntentConfiguration(kind: Self.kind, intent: FocusConfiguration.self, provider: FocusProvider()) { entry in
             FocusView(entry: entry)
         }
         .configurationDisplayName("Origami Focus")
         .description("Start a timed session from your desktop. Edit its name and duration.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall])
     }
 }
 
-@main struct OrigamiWidgets: WidgetBundle {
+#if !CHECK_WIDGET_GALLERY
+@main
+#endif
+struct OrigamiWidgets: WidgetBundle {
     var body: some Widget {
-        OrigamiWidget()
-        FocusWidget()
         SnapshotWidgets().body
-        SnapshotWidget<Slot5>()
-        SnapshotWidget<Slot6>()
+        FocusWidget()
+        OrigamiWidget()
     }
 }
 
 struct SnapshotWidgets: WidgetBundle {
     var body: some Widget {
-        SnapshotWidget<Slot1>()
         SnapshotWidget<Slot2>()
+        SnapshotWidget<Slot1>()
         SnapshotWidget<Slot3>()
         SnapshotWidget<Slot4>()
     }
@@ -325,14 +370,16 @@ struct SnapshotItem: TimelineEntry {
     let slot: Int
     let value: AnswerEntry?
     let failed: Bool
+    var gallery = false
+    var vacantPreview: Bool { gallery && value == nil && !failed }
     var published = false
     var linked = false
 
     static func key(_ slot: Int) -> String { "origami.snapshot.\(slot)" }
 
-    static func load(_ slot: Int) -> Self {
+    static func load(_ slot: Int, folder: URL? = nil) -> Self {
         do {
-            if let publication = try SnapshotFiles.publication(slot, in: SnapshotFiles.folder()) {
+            if let publication = try SnapshotFiles.publication(slot, in: folder ?? SnapshotFiles.folder()) {
                 return Self(slot: slot, value: publication.entry, failed: false, published: true, linked: publication.linked)
             }
         } catch {
@@ -351,13 +398,16 @@ struct SnapshotItem: TimelineEntry {
 struct SnapshotProvider: TimelineProvider {
     let slot: Int
     func placeholder(in context: Context) -> SnapshotItem {
-        SnapshotItem(slot: slot, value: nil, failed: false)
+        SnapshotItem(slot: slot, value: nil, failed: false, gallery: true)
     }
     func getSnapshot(in context: Context, completion: @escaping (SnapshotItem) -> Void) {
-        completion(.load(slot))
+        var item = SnapshotItem.load(slot)
+        item.gallery = context.isPreview
+        completion(item)
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotItem>) -> Void) {
         let item = SnapshotItem.load(slot)
+        NSLog("Origami: timeline slot %ld, published %d, failed %d", slot, item.published ? 1 : 0, item.failed ? 1 : 0)
         if case .countdown = item.value?.visual {
             // Prepare future dates now so the count can change offline, without waking the app.
             let entries = SnapshotFiles.midnights(after: item.date).map { date in
@@ -372,39 +422,43 @@ struct SnapshotProvider: TimelineProvider {
     }
 }
 
-protocol SnapshotSlot { static var number: Int { get } }
-enum Slot1: SnapshotSlot { static let number = 1 }
-enum Slot2: SnapshotSlot { static let number = 2 }
-enum Slot3: SnapshotSlot { static let number = 3 }
-enum Slot4: SnapshotSlot { static let number = 4 }
-enum Slot5: SnapshotSlot { static let number = 5 }
-enum Slot6: SnapshotSlot { static let number = 6 }
+protocol SnapshotSlot { static var size: SlotSize { get } }
+enum Slot1: SnapshotSlot { static let size = SlotSize.medium }
+enum Slot2: SnapshotSlot { static let size = SlotSize.small }
+enum Slot3: SnapshotSlot { static let size = SlotSize.large }
+enum Slot4: SnapshotSlot { static let size = SlotSize.wide }
 
 struct SnapshotWidget<Slot: SnapshotSlot>: Widget {
-    private var slot: Int { Slot.number }
+    private var slot: Int { Slot.size.slot }
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: SnapshotFiles.kind(slot), provider: SnapshotProvider(slot: slot)) { item in
-            SlotWidgetView(item: item)
-                .containerBackground(for: .widget) { SnapshotBackground(entry: item.value) }
+            SlotWidgetView(item: item, size: Slot.size)
+                .containerBackground(for: .widget) {
+                    if item.vacantPreview { Color.secondary.opacity(0.08) }
+                    else { SnapshotBackground(entry: item.value) }
+                }
         }
-        .configurationDisplayName("Origami · Slot \(slot)")
-        .description("Choose a layout in Origami and publish to this slot. Add it at any size.")
-        .supportedFamilies(SlotSize.allCases.map(\.family))
+        // Interpolated LocalizedStringKey traps while WidgetKit builds gallery descriptors.
+        .configurationDisplayName(Text(verbatim: Slot.size.name))
+        .description("Publish from Desktop widget in Origami. Each size has its own slot.")
+        .supportedFamilies([Slot.size.family])
     }
 }
 
 private struct SlotWidgetView: View {
-    @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
     let item: SnapshotItem
+    let size: SlotSize
 
     var body: some View {
         Group {
-            if item.published && item.failed {
+            if item.vacantPreview {
+                VacantSlotFace(size: size)
+            } else if item.published && item.failed {
                 Label("Can’t read slot \(item.slot). Publish again in Origami.", systemImage: "exclamationmark.triangle")
                     .font(.callout)
             } else if item.published, let value = item.value {
-                WidgetFace(entry: value, slot: item.slot, linked: item.linked,
-                           size: SlotSize.allCases.first { $0.family == family } ?? .small, now: item.date)
+                WidgetFace(entry: value, linked: item.linked, size: size, now: item.date)
                     .privacySensitive()
             } else {
                 VStack(alignment: .leading, spacing: 8) {
@@ -428,6 +482,7 @@ private struct SlotWidgetView: View {
                     }
                 }
             }
-        }.foregroundStyle(.white).environment(\.colorScheme, .dark)
+        }.foregroundStyle(item.vacantPreview ? Color.primary : Color.white)
+            .environment(\.colorScheme, item.vacantPreview ? scheme : .dark)
     }
 }

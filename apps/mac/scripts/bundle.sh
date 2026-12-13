@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 
 ORIGAMI_URL="${ORIGAMI_URL:-https://origami.ahmedfahim.dev}"
 ORIGAMI_VERSION="${ORIGAMI_VERSION:-0.2.0}"
-ORIGAMI_BUILD="${ORIGAMI_BUILD:-2}"
+# WidgetKit refreshes gallery descriptors when this internal build number changes.
+ORIGAMI_BUILD="${ORIGAMI_BUILD:-4}"
 if ! [[ "$ORIGAMI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$ORIGAMI_BUILD" =~ ^[1-9][0-9]*$ ]]; then
   echo "Expected a numeric major.minor.patch and a positive build number." >&2
   exit 1
@@ -17,7 +18,17 @@ export ORIGAMI_VERSION ORIGAMI_BUILD
 FINAL="build/Origami.app"
 APP="build/staging/Origami.app"
 
-swift build -c release
+# Like OpenUIApple Playground, tell AppKit which SDK built the app. Swift Build
+# can otherwise write the 14.4 minimum as the SDK too, enabling legacy chrome.
+sdk=$(xcrun --sdk macosx --show-sdk-version)
+swift build -c release -Xlinker -platform_version -Xlinker macos -Xlinker 14.4 -Xlinker "$sdk"
+xcrun vtool -show-build .build/release/OrigamiNotch | awk -v expected="$sdk" '
+  $1 == "sdk" { sdk = $2 }
+  $1 == "minos" { minimum = $2 }
+  END { if (minimum != "14.4" || sdk != expected) {
+    print "Unexpected Origami deployment target or SDK:", minimum, sdk > "/dev/stderr"
+    exit 1
+  }}'
 mkdir -p build/Origami.iconset
 swiftc -parse-as-library Sources/OrigamiNotch/Ori.swift scripts/Icon.swift -o build/render-icon
 build/render-icon build/Origami.iconset Resources/Ori.png

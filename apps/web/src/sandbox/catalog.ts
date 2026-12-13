@@ -112,9 +112,10 @@ export const CATALOG: CatalogEntry[] = [
   // Origami
   {
     path: "origami",
-    names: ["useApp", "AppVisual", "CompareBars", "WeekStrip", "Fact", "Source", "num", "text", "has", "useSaved", "openSource"],
+    names: ["useApp", "AppVisual", "CompareBars", "WeekStrip", "StudyPlan", "Fact", "Source", "num", "text", "has", "useSaved", "openSource"],
     doc: [
       "<CompareBars items={filteredItems} field='price' /> compares verified numeric facts by item ID with a metric picker and clickable values. Both props optional. Omit field or use an actual numeric field key. Returns nothing without two comparable values.",
+      "For edits to an existing StudyPlan preserve its days (each task is [itemId, suggested action, minutes]), value (day, checked task IDs, pace percentage), onChange and visual. Task IDs are day:index:itemId with one-based days and zero-based indexes.",
       "<WeekStrip start={1} selected={day} onSelect={setDay} completed={[1,2]} /> renders seven equal day buttons. Use start={8} for Week 2. Day numbers are one-based.",
       "<AppVisual className='h-32' /> shows clickable source photos or a decorative paper illustration for the topic. It returns nothing for an unmatched topic without photos.",
       "The data and its sources. Always import from here; never type a fact into the code.",

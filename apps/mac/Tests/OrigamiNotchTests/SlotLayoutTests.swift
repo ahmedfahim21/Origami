@@ -6,6 +6,79 @@ import OpenUIApple
 @testable import OrigamiNotch
 
 @MainActor struct SlotLayoutTests {
+    @Test func linkedPlanUsesTaskCountsIndependentOfReviewedSourceRows() throws {
+        var card = try DesktopCard.checklist((1...25).map { "Topic \($0)" }.joined(separator: "\n"), title: "Study")
+        card.live = .init(appId: "study", itemIds: (1...25).map(String.init), sources: [],
+                          progress: .init(current: 8, total: 117))
+        let doc = try CardDocument(card, done: [])
+        let link = try #require(doc.progressLink)
+        let entry = try doc.slotContent(.progress, series: nil, event: nil, day: .now)
+        #expect(entry.visual == .progress(current: 8, total: 117))
+        #expect(entry.primary == .init(label: "Completed", value: "8 of 117"))
+        #expect(entry.secondary == .init(label: "Remaining", value: "109"))
+        #expect(entry.title == "Study" && doc.selected.isEmpty)
+        card.live?.progress = .init(current: 9, total: 117)
+        let next = try link.refreshed(card)
+        #expect(next.visual == .progress(current: 9, total: 117))
+        #expect(next.primary == .init(label: "Completed", value: "9 of 117"))
+        #expect(next.secondary == .init(label: "Remaining", value: "108"))
+        #expect(next.title == entry.title && entry.visual == .progress(current: 8, total: 117))
+        card.live?.progress = .init(current: 118, total: 117)
+        #expect(throws: CardDocument.DocumentError.self) { try link.refreshed(card) }
+        card.live?.progress = nil
+        #expect(throws: CardDocument.DocumentError.self) { try link.refreshed(card) }
+        card.live = .init(appId: "other", itemIds: [], sources: [], progress: .init(current: 2, total: 5))
+        #expect(throws: CardDocument.DocumentError.self) { try link.refreshed(card) }
+    }
+
+    @Test func independentPlannerMetricsRemainBoundAcrossSaves() throws {
+        var card = try DesktopCard.checklist((1...17).map { "Input \($0)" }.joined(separator: "\n"), title: "Interview planner")
+        card.live = .init(appId: "planner", itemIds: (1...17).map(String.init), sources: [])
+        let unavailable = try CardDocument(card, done: [0])
+        #expect(unavailable.slotLayouts == [.list, .countdown])
+        #expect(throws: CardDocument.DocumentError.self) { try unavailable.snapshot(row: nil) }
+        #expect(throws: CardDocument.DocumentError.self) {
+            try unavailable.slotContent(.progress, series: nil, event: nil, day: .now)
+        }
+
+        let json = #"{"current":12,"total":150,"unit":"problems","alternatives":[{"current":3,"total":16,"unit":"topics"},{"current":3,"total":100,"unit":"daysPercent"}]}"#
+        card.live?.progress = try JSONDecoder().decode(LiveContext.Progress.self, from: Data(json.utf8))
+        let doc = try CardDocument(card, done: [0])
+        #expect(doc.slotLayouts == [.progress, .list, .countdown])
+        #expect(throws: CardDocument.DocumentError.self) { try doc.snapshot(row: nil) }
+        let problems = try #require(doc.progressLink)
+        let topics = try #require(doc.progressLink(for: "Topics mastered"))
+        let days = try #require(doc.progressLink(for: "Days done"))
+        let stored = try JSONDecoder().decode(WidgetLink.self, from: JSONEncoder().encode(topics))
+        #expect(stored == topics && stored != problems)
+        let first = try doc.slotContent(.progress, series: nil, event: nil, day: .now)
+        #expect(first.visual == .progress(current: 12, total: 150))
+        #expect(first.primary == .init(label: "Problems done", value: "12 of 150"))
+        #expect(first.secondary == .init(label: "Remaining", value: "138"))
+        #expect(first.title == "Problems done · Interview planner")
+        let before = try doc.slotContent(.progress, series: nil, event: nil, day: .now, metric: topics.primary)
+        #expect(before.visual == .progress(current: 3, total: 16))
+        let percent = try days.refreshed(card)
+        #expect(percent.primary == .init(label: "Days done", value: "3%"))
+        #expect(percent.visual == nil && percent.secondary == nil && percent.title == card.title)
+        card.live?.progress?.alternatives = [.init(current: 3, total: 100, unit: .daysPercent),
+                                             .init(current: 4, total: 16, unit: .topics)]
+        let after = try stored.refreshed(card)
+        #expect(after.visual == .progress(current: 4, total: 16))
+        #expect(after.primary == .init(label: "Topics mastered", value: "4 of 16"))
+        #expect(after.secondary == .init(label: "Remaining", value: "12"))
+        #expect(after.title == before.title && after.title == "Topics mastered · Interview planner")
+        let compact = WidgetFace(entry: after, linked: true, size: .small).displayEntry
+        #expect(compact == AnswerEntry(date: after.date, title: "Topics mastered", primary: after.primary,
+                                       secondary: after.secondary, visual: after.visual))
+        #expect(WidgetFace(entry: after, linked: true, size: .medium).displayEntry == after)
+        #expect(try problems.refreshed(card).visual == first.visual)
+        #expect(try days.refreshed(card).primary == percent.primary)
+        card.live?.progress?.alternatives = nil
+        #expect(throws: CardDocument.DocumentError.self) { try stored.refreshed(card) }
+        #expect(try problems.refreshed(card).visual == first.visual)
+    }
+
     @Test func chartsAreBoundToReviewedRowsEvenAfterReorder() throws {
         var card = try WidgetDraft(text: "Phone|Price|Source\niPhone 16|₹60,000|private.pdf\nGalaxy S25|₹45,000|offer.pdf\nExcluded|$300|secret").card()
         card.live = .init(appId: "phones", itemIds: ["i","g","x"], sources: [])
@@ -29,21 +102,21 @@ import OpenUIApple
         let link = try #require(document.chartLink(series))
         #expect(link.chartRows?.map(\.id) == ["i","g"])
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        try SnapshotFiles.publish(entry, slot: 6, in: folder, linked: true)
-        let saved = try #require(try SnapshotFiles.publication(6, in: folder))
+        try SnapshotFiles.publish(entry, slot: 4, in: folder, linked: true)
+        let saved = try #require(try SnapshotFiles.publication(4, in: folder))
         #expect(saved.entry == entry && saved.linked)
         let export = try MetricTransfer.encode(entry)
         #expect(try JSONDecoder().decode(AnswerEntry.self, from: export) == entry)
-        let file = try Data(contentsOf: SnapshotFiles.file(6, in: folder))
+        let file = try Data(contentsOf: SnapshotFiles.file(4, in: folder))
         let envelope = try #require(JSONSerialization.jsonObject(with: file) as? [String: Any])
         #expect(Set(envelope.keys) == ["entry", "linked"])
         let payload = try #require(envelope["entry"] as? [String: Any])
         #expect(Set(payload.keys) == ["date", "title", "primary", "visual"])
         let invalid = AnswerEntry(date: entry.date, title: entry.title, primary: entry.primary, visual: .progress(current: 3, total: 2))
-        #expect(throws: AnswerVisual.ValidationError.self) { try SnapshotFiles.publish(invalid, slot: 6, in: folder) }
+        #expect(throws: AnswerVisual.ValidationError.self) { try SnapshotFiles.publish(invalid, slot: 4, in: folder) }
         #expect(throws: AnswerVisual.ValidationError.self) { try MetricTransfer.decode(JSONEncoder().encode(invalid)) }
-        #expect(try Data(contentsOf: SnapshotFiles.file(6, in: folder)) == file)
-        let raw = try String(contentsOf: SnapshotFiles.file(6, in: folder), encoding: .utf8)
+        #expect(try Data(contentsOf: SnapshotFiles.file(4, in: folder)) == file)
+        let raw = try String(contentsOf: SnapshotFiles.file(4, in: folder), encoding: .utf8)
         #expect(!raw.contains("Excluded") && !raw.contains(".pdf") && !raw.contains("rowId"))
         try FileManager.default.removeItem(at: folder)
         var next = try WidgetDraft(text: "Phone|Price\nNew|₹1\nGalaxy S25|₹40,000\niPhone 16|₹50,000").card()
@@ -120,28 +193,33 @@ import OpenUIApple
         let trip = AnswerVisual.countdown(day: now.addingTimeInterval(86400 * 9))
         let ring = AnswerVisual.progress(current: 9, total: 12)
         let list = AnswerVisual.list(names: ["Arrays","Maps","Graphs","Sorting","Heaps","Revision"], total: 7)
-        func face(_ size: SlotSize, _ slot: Int, _ visual: AnswerVisual?, title: String) -> some View {
+        func face(_ size: SlotSize, _ visual: AnswerVisual?, title: String) -> some View {
             let value = AnswerEntry(date: now, title: title, primary: entry.primary, secondary: entry.secondary, visual: visual)
-            return WidgetFace(entry: value, slot: slot, linked: slot < 3, size: size, now: now)
+            return WidgetFace(entry: value, linked: size.slot < 3, size: size, now: now)
                 .padding(16).frame(width: size.dimensions.width, height: size.dimensions.height)
                 .background(SnapshotBackground(entry: value))
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
+        #expect(SnapshotFiles.slots == [1, 2, 3, 4])
+        #expect(SlotSize.allCases.map(\.slot) == [2, 1, 3, 4])
         for size in SlotSize.allCases {
+            let vacant = VacantSlotFace(size: size).frame(width: size.dimensions.width, height: size.dimensions.height)
+            let preview = try #require(ImageRenderer(content: vacant).cgImage)
+            #expect(preview.width == Int(size.dimensions.width) && preview.height == Int(size.dimensions.height))
             for visual: AnswerVisual? in [nil, chart, ring, trip, list] {
-                let rendered = ImageRenderer(content: face(size, 1, visual, title: entry.title))
+                let rendered = ImageRenderer(content: face(size, visual, title: entry.title))
                 let image = try #require(rendered.cgImage)
                 #expect(image.width == Int(size.dimensions.width) && image.height == Int(size.dimensions.height))
             }
         }
         if let path = ProcessInfo.processInfo.environment["ORIGAMI_WIDGET_PREVIEW"] {
             let sheet = HStack(spacing: 22) {
-                face(.large, 1, chart, title: "Bengaluru flats")
+                face(.large, chart, title: "Bengaluru flats")
                 VStack(spacing: 22) {
-                    face(.medium, 2, nil, title: "Indiranagar")
+                    face(.medium, nil, title: "Indiranagar")
                     HStack(spacing: 22) {
-                        face(.small, 3, ring, title: "Interview prep")
-                        face(.small, 4, trip, title: "Jaipur trip")
+                        face(.small, ring, title: "Interview prep")
+                        face(.small, trip, title: "Jaipur trip")
                     }
                 }
             }.padding(24).background(Color(red: 0.92, green: 0.91, blue: 0.89))

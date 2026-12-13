@@ -17,7 +17,9 @@ struct ComparisonSeries: Equatable {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let match = text.wholeMatch(of: #/([₹$£€]|INR|USD|EUR|GBP|Rs\.?)?\s*((?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(%|/\d+|[a-zA-Z]+)?/#),
               let number = Double(match.2.replacingOccurrences(of: ",", with: "")), number.isFinite else { return nil }
-        return (number, String(match.1 ?? "") + String(match.3 ?? ""))
+        let currency = String(match.1 ?? "")
+        let unit = ["Rs", "Rs.", "INR"].contains(currency) ? "₹" : currency
+        return (number, unit + String(match.3 ?? ""))
     }
 
     static func make(_ card: DesktopCard, including indices: Set<Int>? = nil, limit: Int = .max) -> [Self] {

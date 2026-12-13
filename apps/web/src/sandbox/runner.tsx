@@ -9,6 +9,7 @@ import { Component, type ErrorInfo, type ReactNode, useEffect, useLayoutEffect, 
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 import { AppVisual, type Runtime, RuntimeContext, setRuntime, toRuntimeItems } from "./origami";
+import { displayedProgress, planProgress, planProgressKey } from "../lib/planProgress";
 import { REGISTRY } from "./registry";
 
 /**
@@ -124,6 +125,29 @@ export function Runner() {
     setRuntime(value);
     return value;
   }, [job]);
+
+  // Use the same saved-state channel as the controls. A plan may create
+  // many tasks per source, and only its rendered summary knows that total.
+  useEffect(() => {
+    const el = root.current;
+    if (!el || !App || !job || job.data.idea.kind !== "plan") return;
+    let last = planProgress(job.saved[planProgressKey]);
+    function publish() {
+      timer = undefined;
+      const next = displayedProgress(el!);
+      if (JSON.stringify(last) === JSON.stringify(next)) return;
+      last = next;
+      post({ type: "save", key: planProgressKey, value: next });
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(publish, 0);
+    const observer = new MutationObserver(() => {
+      // Throttle instead of debouncing so frequently changing displays cannot starve updates.
+      timer ??= setTimeout(publish, 32);
+    });
+    observer.observe(el, { childList: true, characterData: true, attributes: true, subtree: true,
+      attributeFilter: ["data-plan-completed", "data-plan-total"] });
+    return () => { observer.disconnect(); clearTimeout(timer); };
+  }, [App, job]);
 
   // Chromium defers ResizeObserver in offscreen frames. Send the initial size
   // before revealing the app, then follow edits, loaded fonts and window resizes.

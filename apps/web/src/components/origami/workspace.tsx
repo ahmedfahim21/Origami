@@ -104,6 +104,13 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
         const id = key(row), active = picked.includes(id), showing = reveal.includes(id);
         const value = scale?.values.get(row.id);
         const details = fields.filter(f => row.facts[f.key]?.confirmed && !(axis && value !== undefined && axis.key === f.key)).sort((a,b) => Number(b.key === field) - Number(a.key === field));
+        // Plans often name the same task in both planningInput and topic.
+        // Keep the first evidence link, plus every changed or disputed field.
+        const titleField = mode === "list" && details.find(f => row.facts[f.key].text.trim() === row.name.trim());
+        const visible = titleField ? details.filter(f => {
+          const fact = row.facts[f.key];
+          return fact.was || fact.alternatives?.length || fact.text.trim() !== row.name.trim();
+        }) : details;
         return <article key={row.id + id} className="flex items-start gap-3 px-4 py-3 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
           <input type="checkbox" className="mt-1 size-4 shrink-0" aria-label={"Select " + row.name} checked={active} onChange={() => setPicked(active ? picked.filter(k => k !== id) : [...picked,id])} />
           {mode === "compare" && row.image?.startsWith("https://") &&
@@ -111,7 +118,7 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
               onError={e => { e.currentTarget.hidden = true; }} />}
           <div className="min-w-0 flex-1 wrap-anywhere">
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-              <span>{row.name}</span>
+              <span>{titleField ? valueButton(row, titleField.key) : row.name}</span>
               {axis && value !== undefined && <span className="max-w-full tabular-nums" title={row.facts[axis.key].quote ?? undefined}>{valueButton(row, axis.key)}</span>}
               {mode === "recall" && <Button size="sm" variant="secondary" aria-expanded={showing} onClick={() => setReveal(showing ? reveal.filter(k => k !== id) : [...reveal,id])}>{showing ? "Hide" : "Reveal"}</Button>}
             </div>
@@ -121,8 +128,8 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
                 <div className="h-full origin-left rounded-full bg-chart-1 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
                   style={{ transform: "scaleX(" + value / scale.maximum + ")" }} />
               </div>}
-            {details.length > 0 && (mode !== "recall" || showing) && <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs leading-relaxed">
-              {details.map(f => <div key={f.key} title={row.facts[f.key].quote ?? undefined}>
+            {visible.length > 0 && (mode !== "recall" || showing) && <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs leading-relaxed">
+              {visible.map(f => <div key={f.key} title={row.facts[f.key].quote ?? undefined}>
                 <dt className="inline text-muted-foreground">{f.label} </dt>
                 <dd className="inline tabular-nums">{valueButton(row, f.key)}
                   {row.facts[f.key].alternatives?.map(a => <span key={a.tabId} className="text-amber-700 dark:text-amber-300"> / {a.text}</span>)}

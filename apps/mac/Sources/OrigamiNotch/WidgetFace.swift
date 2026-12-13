@@ -4,6 +4,16 @@ import OpenUIAppleWidgets
 
 enum SlotSize: String, CaseIterable {
     case small = "Small", medium = "Medium", large = "Large", wide = "Extra large"
+    // Keep publications tied to the same slot numbers when WidgetKit kinds change.
+    var slot: Int {
+        switch self {
+        case .medium: 1
+        case .small: 2
+        case .large: 3
+        case .wide: 4
+        }
+    }
+    var name: String { "\(rawValue) · Slot \(slot)" }
     var family: WidgetFamily {
         switch self {
         case .small: .systemSmall
@@ -21,23 +31,53 @@ enum SlotSize: String, CaseIterable {
 /// The editor and extension use the same typography, spacing and family breakpoints.
 struct WidgetFace: View {
     let entry: AnswerEntry
-    let slot: Int
     let linked: Bool
     let size: SlotSize
     var now: Date = .now
 
+    // The ring view allows one line on small widgets. Keep the metric legible
+    // while retaining the full plan title in the publication and editor.
+    var displayEntry: AnswerEntry {
+        guard size == .small, case .progress = entry.visual,
+              entry.title.hasPrefix(entry.primary.label + " · ") else { return entry }
+        return AnswerEntry(date: entry.date, title: entry.primary.label, primary: entry.primary,
+                           secondary: entry.secondary, visual: entry.visual)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: size.tall ? 15 : 6) {
             HStack(spacing: 4) {
-                Text("Slot \(slot)")
+                Text("Slot \(size.slot)")
                 Spacer(minLength: 2)
                 if size != .small { Image(systemName: linked ? "link" : "camera").accessibilityHidden(true) }
                 Text(linked ? "Linked" : "Snapshot")
             }.font(.caption).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(.white.opacity(0.85))
-            AnswerVisualView(entry: entry, visual: entry.visual, family: size.family, now: now)
+            AnswerVisualView(entry: displayEntry, visual: entry.visual, family: size.family, now: now)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// A vacant position in Edit Widgets. No sample values or inert controls.
+struct VacantSlotFace: View {
+    let size: SlotSize
+
+    var body: some View {
+        VStack(spacing: size.tall ? 12 : 6) {
+            Image(systemName: "square.stack.3d.up")
+                .font(.system(size: size.tall ? 38 : 24, weight: .light))
+                .foregroundStyle(.secondary)
+            Text("Slot \(size.slot)").font(size.tall ? .title2 : .body)
+            Text("Available").font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+            RoundedRectangle(cornerRadius: size.tall ? 22 : 14, style: .continuous)
+                .strokeBorder(.primary.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(size.name), available. Publish from Origami.")
     }
 }

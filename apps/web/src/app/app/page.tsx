@@ -202,7 +202,7 @@ export default function Home() {
           <Building
             {...progress}
             title={progress.title ?? "Your app"}
-            onStop={() => {
+            onStop={progress.stage === "Saving" ? undefined : () => {
               stop.current?.abort();
               setProgress(null);
               announce();

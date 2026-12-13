@@ -3,7 +3,7 @@ import { ownWith } from "@/lib/handle";
 
 // Only the browser widget action needs a single-use receipt across cookie stores.
 const widget = z.object({
-  kind: z.literal("widget"), destination: z.enum(["review", "checklist", "floating"]),
+  kind: z.literal("widget"), destination: z.enum(["widget", "review", "checklist", "floating"]),
   appId: z.uuid(), title: z.string().trim().min(1).max(100),
   items: z.array(z.string().min(1).max(10)).min(1).max(96).optional(),
   tasks: z.array(z.string().trim().min(1).max(320)).min(1).max(96).optional(),

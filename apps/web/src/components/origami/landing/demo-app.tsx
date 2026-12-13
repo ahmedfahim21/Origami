@@ -12,7 +12,7 @@ import { openWebSource } from "../sources-sheet";
 import { Button } from "@/components/ui/button";
 
 const samples = [
-  { name: "Widget", icon: PanelsTopLeft, shot: "compose", title: "A checklist from Notes", context: "Select a packing list in Notes and press ⌃⌥W. Edit the list, choose Copy for Widget, then click Import list on Origami Checklist.", action: "Copy for Widget" },
+  { name: "Widget", icon: PanelsTopLeft, shot: "compose", title: "A checklist from Notes", context: "Select a packing list in Notes and press ⌃⌥W. Edit the list, preview the layout and publish to a slot. Add that slot in Edit Widgets → Origami.", action: "Desktop widget…" },
   { name: "Phones", icon: Smartphone, shot: "phones", title: "Which phone fits my budget?", context: "Apple India and Samsung India specs, plus two Amazon.in offers.", action: "Compare phones" },
   { name: "Colleges", icon: GraduationCap, shot: "colleges", title: "Which branch would I choose?", context: "IIT Madras, NIT Trichy, BITS Pilani and JoSAA tabs.", action: "Compare colleges" },
   { name: "Jaipur", icon: MapPin, shot: "trip", title: "Three days in Jaipur", context: "Tourism pages, a bazaar guide and train tickets.", action: "Plan each day" },
@@ -292,9 +292,9 @@ function WidgetExample() {
     </div>
     {gallery ? <figure className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
       <Image src="/guide/snapshot.webp" width={1492} height={772} unoptimized className="mx-auto w-full max-w-[840px] rounded-2xl"
-        alt="Native previews showing a Bengaluru rent comparison, rent and metro values, interview progress and a trip countdown" />
+        alt="Native previews showing a Bengaluru rent comparison, rent and metro values, interview progress and a focus timer" />
       <figcaption className="mx-auto max-w-xl px-3 py-4 text-center text-sm text-muted-foreground">
-        Six slots, each available in four sizes. Link prices to saved results or keep a snapshot. Sample data shown.
+        One slot per size. Follow a saved result or keep a snapshot. Sample data shown.
       </figcaption>
     </figure> : <div className="relative grid min-h-96 place-items-center overflow-hidden rounded-2xl p-4">
     <Image fill src="/art/jaipur.webp" sizes="(max-width: 1100px) 98vw, 1030px" alt="" className="object-cover" />
@@ -339,7 +339,7 @@ export function Playground() {
         </div>
         <div className="relative mx-auto aspect-[1.28] w-full max-w-[640px] overflow-hidden rounded-[28px] bg-muted">
           <Image src="/art/study.webp" priority fill alt="" className="object-cover" sizes="(max-width: 800px) 95vw, 600px" />
-          <Image src="/guide/suggest.webp" priority unoptimized width={1120} height={730} alt="The Mac notch suggests a study plan from selected text in Notes and a related interview guide in Preview"
+          <Image src="/guide/suggest.webp" priority unoptimized width={1120} height={810} alt="The Mac notch suggests a study plan from selected text in Notes and a related interview guide in Preview"
             className="absolute top-0 left-1/2 h-auto w-[85%] -translate-x-1/2 drop-shadow-xl" />
         </div>
       </section>
@@ -382,14 +382,14 @@ export function Playground() {
           {[
             { shot: "plan", title: "Reopen from the notch", text: "Select interview notes and a PDF, then choose Make a study plan. Edit the schedule in a Mac workspace. For a quick look, choose Preview in notch from the clock menu." },
             { shot: "review", title: "Compare two things at once", text: "See rent and walking time together. Pick other columns, change the order or open Table to edit your shortlist before exporting." },
-            { shot: "snapshot", title: "Give each decision its own widget", text: "Choose Widget → Use on Mac. Link a rent comparison, keep your progress or count down to a trip. Add the matching slot in Edit Widgets → Origami." },
+            { shot: "snapshot", title: "Give each decision its own widget", text: "Choose Desktop widget in the toolbar. Link a rent comparison, keep your progress or count down to a trip. Add the matching slot in Edit Widgets → Origami." },
             { shot: "focus", title: "Start a focus session", text: "Add Origami Focus from Edit Widgets. Set a subject and duration, then start or stop your timer on the desktop." },
           ].map(({ shot, title, text }) => (
             <article key={shot}>
               <div className="relative aspect-[1.5] overflow-hidden rounded-3xl bg-lavender">
                 <Image fill sizes="500px" src={shot === "plan" || shot === "focus" ? "/art/study.webp" : "/art/bengaluru.webp"} alt="" className="object-cover" />
                 <Image width={780} height={620} unoptimized src={"/guide/" + shot + ".webp"} alt={title}
-                  className={"absolute left-1/2 h-auto -translate-x-1/2 drop-shadow-lg " + (shot === "plan" ? "top-0 w-[78%]" : shot === "focus" ? "top-1/2 w-[68%] -translate-y-1/2" : "top-1/2 w-[93%] -translate-y-1/2 rounded-xl")} />
+                  className={"absolute left-1/2 h-auto -translate-x-1/2 drop-shadow-lg " + (shot === "plan" ? "top-0 w-[78%]" : shot === "focus" ? "top-1/2 w-[46%] -translate-y-1/2" : "top-1/2 w-[93%] -translate-y-1/2 rounded-xl")} />
               </div>
               <h3 className="mt-4 text-xl tracking-tight">{title}</h3>
               <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{text}</p>

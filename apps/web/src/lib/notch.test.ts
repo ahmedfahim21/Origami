@@ -1,6 +1,7 @@
 import { type AppData, windowUrl } from "@origami/core";
 import { describe, expect, it, vi } from "vitest";
 
+import { displayedProgress, planProgress } from "./planProgress";
 import { macCallback } from "./macConnect";
 import { appendScreen, clipForm, desktopCard, partsOf, widgetCard, type ScreenSource, sourceMessage } from "./notch";
 
@@ -213,4 +214,49 @@ it("keeps units and file references on a merged comparison without exposing file
     ] }],
   });
   expect(data).toEqual(before);
+});
+
+it("uses whole-plan progress, never the day index, sources or an ambiguous counter", () => {
+  const read = (innerText: string, counters: Record<string, string>[] = []) => displayedProgress({
+    innerText, querySelectorAll: () => counters.map(values => ({ getAttribute: (name: string) => values[name] })),
+  } as unknown as HTMLElement);
+  expect(read("Day 5 of 63\n25 planning inputs\n7% done\n8 of 117 suggested tasks")).toEqual({ current: 8, total: 117 });
+  expect(read("Day 5 of 63\n25 planning inputs")).toBeNull();
+  expect(read("1 of 3 tasks\n5 of 6 tasks")).toBeNull();
+  expect(read("1 of 3 tasks", [{ "data-plan-completed": "9", "data-plan-total": "117" }])).toEqual({ current: 9, total: 117 });
+  for (const current of [1.2, -1, 118, NaN, "1"]) expect(planProgress({ current, total: 117 })).toBeNull();
+  expect(planProgress({ current: 0, total: 0 })).toBeNull();
+  expect(planProgress({ current: 0, total: 17, private: true })).toEqual({ current: 0, total: 17 });
+});
+
+it("keeps a planner’s independent measures separate from source and schedule counts", () => {
+  const read = (innerText: string) => displayedProgress({ innerText, querySelectorAll: () => [] } as unknown as HTMLElement);
+  const label = "63 days · 9 weeks\nAll 150 problems by day 29, plus 16 design topics. From the page: 0/150Solved\n17 items · 3 sources";
+  const initial = read(label + "\nDays done\n3 %\nProblems done\n12/ 150\nTopics mastered\n3 / 16");
+  expect(initial).toEqual({ current: 12, total: 150, unit: "problems", alternatives: [
+    { current: 3, total: 16, unit: "topics" }, { current: 3, total: 100, unit: "daysPercent" },
+  ] });
+  expect(planProgress({ ...initial, notes: "private" })).toEqual(initial);
+  expect(read(label + "\nDays done 3% Problems done 12/150 Topics mastered 4/16")).toEqual({
+    ...initial, alternatives: [{ current: 4, total: 16, unit: "topics" }, { current: 3, total: 100, unit: "daysPercent" }],
+  });
+  expect(read(label)).toBeNull();
+  expect(read("Days completed 2 of 63")).toEqual({ current: 2, total: 63, unit: "days" });
+  expect(read("Problems done 4/5 Problems done 2/4")).toBeNull();
+  expect(read("Topics mastered 19/16 Days done 101%")).toBeNull();
+  expect(read("Problems done 1.5/150")).toBeNull();
+  expect(planProgress({ ...initial, alternatives: [initial] })).toBeNull();
+  expect(planProgress({ current: 1, total: 10, unit: "notes" })).toBeNull();
+  expect(planProgress({ current: 1, total: 10, unit: "daysPercent" })).toBeNull();
+});
+
+it("tracks the percentage and problem fraction in a saved NeetCode planner without reading its inputs", () => {
+  const read = (innerText: string) => displayedProgress({ innerText, querySelectorAll: () => [] } as unknown as HTMLElement);
+  const inputs = "13 items · 3 sources\nEasy0/28 Medium0/101 Hard0/21 0/150Solved";
+  expect(read("0%\n0 / 150 problems\n" + inputs)).toEqual({ current: 0, total: 150, unit: "problems" });
+  expect(read("8 %\n12 / 150 problems\n" + inputs)).toEqual({ current: 12, total: 150, unit: "problems" });
+  expect(read("1% 1 of 150 problems")).toEqual({ current: 1, total: 150, unit: "problems" });
+  expect(read("80% 12 / 150 problems")).toBeNull();
+  expect(read("8% 12 / 150 problems 50% 1 / 2 problems")).toBeNull();
+  expect(read("Try 5 / 10 problems today\n" + inputs)).toBeNull();
 });

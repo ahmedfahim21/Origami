@@ -46,7 +46,23 @@ describe("writeApp", () => {
     expect(failure.at(-1)).toEqual({ type: "error", message: "Origami couldn't write a working app: Restore the previous useSaved controls and keys: weights" });
   });
 
-  it("uses the fast writer only for compact comparisons with verified prices", () => {
+  it("uses the fast writer for grounded study schedules and keeps repairs on the full writer", () => {
+    const study: AppData = {
+      ...data, idea: { ...data.idea, kind: "plan", title: "Interview prep study schedule tracker" },
+      items: Array.from({ length: 25 }, (_, i) => ({ ...structuredClone(data.items[0]!), id: "i" + i })),
+    };
+    const fast = { model: "claude-haiku-5-5", effort: "low", maxTokens: 16000 };
+    const full = { model: "claude-opus-5-5", effort: "medium", maxTokens: 32000 };
+    expect(draftProfile(study, false)).toEqual(fast);
+    expect(draftProfile(study, true)).toEqual(full);
+    study.idea.title = "Daily schedule";
+    expect(draftProfile(study, false)).toEqual(full);
+    expect(draftProfile(study, false, "study plan")).toEqual(fast);
+    study.items[0]!.facts.price!.confirmed = false;
+    expect(draftProfile(study, false, "study plan")).toEqual(full);
+  });
+
+  it("uses the fast comparison writer only for compact comparisons with verified prices", () => {
     const compact = structuredClone(data);
     compact.items.push({ ...structuredClone(compact.items[0]!), id: "i2", name: "Phone B" });
     const standard = { model: "claude-opus-5-5", effort: "medium", maxTokens: 32000 };
@@ -149,4 +165,54 @@ it("repairs liquid controls on an interview study schedule before returning code
   expect(turns[0]!.messages[0]!.content).toContain("WeekStrip");
   expect(turns[1]!.messages[2]!.content).toContain("Pace is time");
   expect(events.at(-1)).toEqual({ type: "done", program: GOOD, repaired: true });
+});
+
+describe("progressive study schedules", () => {
+  const plan: AppData = { ...data, idea: { ...data.idea, title: "Interview prep", kind: "plan" } };
+  const options = { allowed: { origami: { names: new Set(["StudyPlan", "AppVisual", "useSaved"]) } }, catalog: "study", goal: "two days of practice" };
+  const first = ["i1", "Compare options", 35];
+  const second = ["i1", "Recall the tradeoffs", 20];
+  const row = (n: number, task: unknown) => JSON.stringify([n, 2, task]);
+
+  it("offers a layout before model text and a usable day before the next chunk is requested", async () => {
+    let advanced = false;
+    const stream: StreamText = async function* () {
+      yield row(1, first).slice(0, 8);
+      yield row(1, first).slice(8) + "\n" + row(2, second).slice(0, 3);
+      advanced = true;
+      yield row(2, second).slice(3);
+    };
+    const events = writeApp(plan, { ...options, stream });
+    expect((await events.next()).value).toEqual({ type: "study", total: 2 });
+    expect((await events.next()).value).toEqual({ type: "study", total: 2, day: [first] });
+    expect(advanced).toBe(false);
+    expect((await events.next()).value).toEqual({ type: "study", total: 2, day: [second] });
+    const result = (await events.next()).value;
+    expect(result).toEqual({ type: "done", program: expect.stringContaining(JSON.stringify([[first], [second]])), repaired: false });
+    expect(result && result.type === "done" && result.program).toContain('useSaved("study"');
+  });
+
+  it.each([row(2, ["i2", "Unknown source", 40]), row(2, ["i1", "Study", -5]), row(1, first), "broken", ""])(
+    "continues at the missing day without replacing earlier work (%s)", async broken => {
+      const { turns, stream } = scripted(row(1, first) + "\n" + broken, row(2, second));
+      const events = await run(writeApp(plan, { ...options, stream }));
+      expect(events).toEqual([
+        { type: "study", total: 2 }, { type: "study", total: 2, day: [first] },
+        { type: "repairing", problems: ["Resume at day 2"] }, { type: "study", total: 2, day: [second] },
+        { type: "done", program: expect.stringContaining(JSON.stringify([[first], [second]])), repaired: true },
+      ]);
+      expect(turns[1]!.messages[0]!.content).toContain("Continue at day 2");
+    });
+
+  it("never accepts an incomplete or wrong-length plan as done, and honors cancellation", async () => {
+    const wrong = scripted(row(1, first), row(1, first));
+    const failed = await run(writeApp(plan, { ...options, goal: "30-day interview prep", stream: wrong.stream }));
+    expect(failed).toEqual([{ type: "study", total: 30 }, { type: "repairing", problems: ["Resume at day 1"] },
+      { type: "error", message: "Couldn’t finish day 1. Retry with the same sources." }]);
+    const ctl = new AbortController();
+    const stream: StreamText = async function* () { yield row(1, first) + "\n"; ctl.abort(); yield row(2, second); };
+    expect(await run(writeApp(plan, { ...options, signal: ctl.signal, stream }))).toEqual([
+      { type: "study", total: 2 }, { type: "study", total: 2, day: [first] },
+    ]);
+  });
 });

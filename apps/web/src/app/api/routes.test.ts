@@ -332,6 +332,17 @@ describe("POST /api/compose", () => {
     expect(asked().system).toContain("@/components/ui/");
     expect(asked().messages[0]!.content).toContain("Which laptop");
   });
+  it("preserves the original goal on a controls-only retry", async () => {
+    const goal = "Plan a two-week interview schedule with Fridays free";
+    sarvam.mockResolvedValueOnce(claudeStream([PROGRAM]));
+    const res = await compose.POST(post("compose", { data, goal }));
+    expect(res.status).toBe(200);
+    expect(await events(res)).toEqual([
+      { type: "delta", text: PROGRAM }, { type: "done", program: PROGRAM, repaired: false },
+    ]);
+    expect(asked().messages[0]!.content).toContain(goal);
+    expect((await compose.POST(post("compose", { data, goal: "x".repeat(501) }))).status).toBe(400);
+  });
   it("writes with the person's note, and keeps it for the repair", async () => {
     sarvam.mockResolvedValueOnce(claudeStream([BROKEN])).mockResolvedValueOnce(claudeStream([PROGRAM]));
     await events(await compose.POST(post("compose", { data, about: "Vegetarian." })));
@@ -447,3 +458,24 @@ describe("POST /api/make", () => {
   });
 });
 
+
+it("continues the next verified day through compose without exposing partial code", async () => {
+  const plan = { ...data, idea: { ...data.idea, kind: "plan", title: "Study schedules" } };
+  const first = [["i1", "Identify the tradeoffs", 20]];
+  const second = [["i2", "Explain the differences", 15]];
+  const request = { data: plan, goal: "2-day practice plan", resume: { total: 2, days: [first] } };
+  const row = JSON.stringify([2, 2, ...second]);
+  sarvam.mockResolvedValueOnce(claudeStream([row.slice(0, 7), row.slice(7)]));
+  const res = await compose.POST(post("compose", request));
+  expect(res.status).toBe(200);
+  expect(await events(res)).toEqual([
+    { type: "study", total: 2 }, { type: "study", total: 2, day: second },
+    { type: "done", program: expect.stringContaining(JSON.stringify([first, second])), repaired: false },
+  ]);
+  expect(asked().messages[0]!.content).toContain("Continue at day 2");
+  expect(sarvam).toHaveBeenCalledTimes(1);
+  expect(rpc).toHaveBeenCalledTimes(1);
+  const invalid = await compose.POST(post("compose", { ...request, resume: { total: 2, days: [[], [], []] } }));
+  expect(invalid.status).toBe(400);
+  expect(rpc).toHaveBeenCalledTimes(1);
+});

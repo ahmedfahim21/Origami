@@ -157,7 +157,7 @@ struct SnapshotBackground: View {
 /// The extension is granted read-only access to this directory, never to the
 /// host's saved apps, source bindings or web session.
 enum SnapshotFiles {
-    static let slots = 1...6
+    static let slots = SlotSize.allCases.map(\.slot).sorted()
 
     static func midnights(after now: Date, calendar: Calendar = .current) -> [Date] {
         let today = calendar.startOfDay(for: now)
@@ -166,7 +166,11 @@ enum SnapshotFiles {
         }
     }
 
-    static func kind(_ slot: Int) -> String { "OrigamiSnapshot\(slot)" }
+    // WidgetKit batches all cached sizes of a kind. A retired small Slot 1
+    // otherwise rejects the entire medium reload. Storage stays keyed by slot.
+    static func kind(_ slot: Int) -> String {
+        slot == SlotSize.medium.slot ? "OrigamiSlot1Medium" : "OrigamiSnapshot\(slot)"
+    }
 
     // Mode travels atomically with the approved values. The extension never reads row IDs.
     struct Publication: Codable {

@@ -1,7 +1,7 @@
 import type { AppData, Idea, MakeEvent, TabDoc } from "@origami/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildFromSources, linksIn, MAX_LINKS, type StartProgress, startApp } from "./start";
+import { buildFromSources, linksIn, MAX_LINKS, type StartProgress, type BuildRetry, startApp } from "./start";
 
 const idea = { kind: "decide", title: "Which laptop", pitch: "Pick one", item: "laptop", fields: [] } as unknown as Idea;
 const data = { idea, tabs: [], items: [] } as unknown as AppData;
@@ -204,4 +204,108 @@ describe("startApp", () => {
     });
     await expect(startApp("https://a.test/", "", () => {}, new AbortController().signal)).rejects.toThrow("Nothing to build from.");
   });
+});
+
+it("retries a stalled Mac writer without fetching sources or uploading the picture twice", async () => {
+  const retry: BuildRetry = {};
+  const capture = doc("t1", "origami-window://app/Notes/Selected");
+  const input = { goal: "Plan", docs: [], toRead: [], pictures: [{ tabId: "t1", app: "Notes", png: "abc" }] };
+  const seen: StartProgress[] = [];
+  serve({
+    make: () => ndjson([{ type: "pictures", docs: [capture] }, { type: "idea", idea },
+      { type: "found", tabId: "t1", count: 2 }, { type: "data", data }]),
+    compose: () => ndjson([{ type: "done", program: "ok", repaired: false }]),
+    apps: () => Response.json({ ...app, program: null, data: null }, { status: 201 }),
+    "apps/:id": () => Response.json(app),
+  });
+  const run = () => buildFromSources(input, "student", p => seen.push(p), new AbortController().signal, undefined, retry);
+  await expect(run()).rejects.toThrow("stopped");
+  expect(retry.ready).toEqual({ data, docs: [capture], sources: [{ id: "t1", label: "Capture from Notes", state: "done", note: "2 found" }] });
+  seen.length = 0;
+  expect(await run()).toEqual(app);
+  expect([0,1,2,3].map(path)).toEqual(["/api/make", "/api/compose", "/api/apps", "/api/apps/" + app.id]);
+  expect(body(1)).toEqual({ data, goal: "Plan", about: "student" });
+  expect(body(2)).toEqual({ idea, docs: [capture] });
+  expect(seen[0]).toEqual({ preview: data, title: idea.title, stage: "Writing the app", sources: retry.ready!.sources, lines: 0 });
+});
+
+it("aborts a silent build and releases the idle timer", async () => {
+  vi.useFakeTimers();
+  try {
+    fetcher.mockImplementation((_path, init) => new Promise((_resolve, reject) => {
+      init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason));
+    }));
+    const run = buildFromSources({ docs: [doc("t1", "https://example.com")], goal: "Plan", pictures: [], toRead: [] },
+      "", vi.fn(), new AbortController().signal);
+    const check = expect(run).rejects.toThrow("No build updates");
+    await vi.advanceTimersByTimeAsync(120_001);
+    await check;
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
+it("persists a reader's checks, pace and current day together with the final task count", async () => {
+  const study = { ...idea, kind: "plan" as const, title: "Study schedule" };
+  const plan = { ...data, idea: study };
+  const task: [string, string, number] = ["i1", "Review graph traversal", 30];
+  const events: MakeEvent[] = [
+    { type: "idea", idea: study }, { type: "data", data: plan }, { type: "study", total: 3 },
+    { type: "study", total: 3, day: [task] }, { type: "study", total: 3, day: [task, task] },
+    { type: "repairing", problems: ["Resume at day 3"] }, { type: "study", total: 3, day: [task] },
+    { type: "done", program: "ready", repaired: true },
+  ];
+  const state = { study: { day: 2, checked: ["1:0:i1"], pace: 80 }, "origami:planProgress": { current: 1, total: 4 } };
+  serve({
+    make: () => ndjson(events),
+    apps: () => Response.json(app, { status: 201 }),
+    "apps/:id": () => Response.json({ ...app, state, program: "ready", data: plan, idea: study }),
+  });
+  const seen: StartProgress[] = [];
+  const saved = await buildFromSources({ docs: [doc("t1", "https://a.test")], goal: "Study", pictures: [], toRead: [] }, "", p => {
+    seen.push(p);
+    const s = p.study;
+    if (s?.days.length === 1 && !s.value.checked.length) s.onChange({ day: 1, checked: ["1:0:i1"], pace: 80 });
+    if (s?.days.length === 2 && s.value.day === 1) s.onChange({ ...s.value, day: 2 });
+  }, new AbortController().signal);
+  expect(seen.filter(p => p.study).map(p => p.study!.days.length)).toEqual([0, 1, 1, 2, 2, 2, 3, 3]);
+  expect(seen.find(p => p.study)?.study?.value).toEqual({ day: 1, checked: [], pace: 100 });
+  expect(seen.at(-1)?.stage).toBe("Saving");
+  expect(body(2)).toEqual({ data: plan, program: "ready", readAt: expect.any(String), docs: [], state });
+  expect(saved).toEqual({ ...app, state, program: "ready", data: plan, idea: study });
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it("keeps an interrupted plan out of the library even when the stream claims completion", async () => {
+  serve({ make: () => ndjson([{ type: "idea", idea }, { type: "data", data }, { type: "study", total: 30 },
+    { type: "study", total: 30, day: [["i1", "Read", 10]] }, { type: "done", program: "oops", repaired: false }]) });
+  await expect(buildFromSources({ docs: [doc("t1", "https://a.test")], goal: "Study", pictures: [], toRead: [] }, "",
+    vi.fn(), new AbortController().signal)).rejects.toThrow("incomplete");
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("resumes from completed days on Mac and retries a failed save on the same app without another model call", async () => {
+  const retry: BuildRetry = {};
+  const task: [string, string, number] = ["i1", "Practice", 30];
+  const input = { docs: [doc("t1", "https://a.test")], goal: "Study", pictures: [], toRead: [] };
+  let tries = 0;
+  serve({
+    make: () => ndjson([{ type: "idea", idea }, { type: "data", data }, { type: "study", total: 2 },
+      { type: "study", total: 2, day: [task] }, { type: "error", message: "Interrupted" }]),
+    compose: () => ndjson([{ type: "study", total: 2 }, { type: "study", total: 2, day: [task] },
+      { type: "done", program: "ready", repaired: false }]),
+    apps: () => Response.json(app, { status: 201 }),
+    "apps/:id": () => ++tries === 1 ? Response.json({ error: "save failed" }, { status: 503 }) : Response.json(app),
+  });
+  const run = () => buildFromSources(input, "", p => {
+    if (p.study?.days.length === 1 && !p.study.value.checked.length)
+      p.study.onChange({ ...p.study.value, checked: ["1:0:i1"] });
+  }, new AbortController().signal, undefined, retry);
+  await expect(run()).rejects.toThrow("Interrupted");
+  await expect(run()).rejects.toThrow("save failed");
+  expect(body(1)).toEqual({ data, goal: "Study", resume: { total: 2, days: [[task]] } });
+  expect(await run()).toEqual(app);
+  expect([0,1,2,3,4].map(path)).toEqual(["/api/make","/api/compose","/api/apps","/api/apps/"+app.id,"/api/apps/"+app.id]);
+  expect(body(4).state).toEqual({ study: { checked: ["1:0:i1"], day: 1, pace: 100 }, "origami:planProgress": { current: 1, total: 2 } });
+  expect(body(4)).toEqual({ ...body(3), readAt: expect.any(String) });
+  expect(fetcher).toHaveBeenCalledTimes(5);
 });

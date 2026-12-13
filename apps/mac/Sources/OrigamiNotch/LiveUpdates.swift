@@ -28,6 +28,49 @@ struct LiveContext: Codable, Equatable {
     let appId: String
     let itemIds: [String]
     let sources: [Source]
+    var progress: Progress? = nil
+
+    struct Progress: Codable, Equatable {
+        let current: Int
+        let total: Int
+        enum Unit: String, Codable { case problems, topics, days, daysPercent }
+        var unit: Unit? = nil
+        var alternatives: [Progress]? = nil
+
+        var label: String {
+            switch unit {
+            case .problems: "Problems done"
+            case .topics: "Topics mastered"
+            case .days, .daysPercent: "Days done"
+            case nil: "Completed"
+            }
+        }
+        var metrics: [Progress] { [self] + (alternatives ?? []) }
+
+        func metric(_ label: String) throws -> Progress {
+            let matches = metrics.filter { $0.label == label }
+            guard matches.count == 1 else {
+                throw CardDocument.DocumentError(message: "This plan no longer shows “\(label)”. Choose a widget metric again.")
+            }
+            return matches[0]
+        }
+
+        func entry(title: String) throws -> AnswerEntry {
+            guard (1...1_000_000).contains(total), (0...total).contains(current),
+                  unit != .daysPercent || total == 100 else {
+                throw CardDocument.DocumentError(message: "The plan reported an invalid task count.")
+            }
+            // A rounded percentage isn't an exact count of days.
+            if unit == .daysPercent {
+                return AnswerEntry(date: .now, title: title, primary: .init(label: label, value: "\(current)%"))
+            }
+            let heading = unit == nil ? title : String("\(label) · \(title)".prefix(100))
+            return AnswerEntry(date: .now, title: heading,
+                               primary: .init(label: label, value: "\(current) of \(total)"),
+                               secondary: .init(label: "Remaining", value: String(total - current)),
+                               visual: .progress(current: current, total: total))
+        }
+    }
 }
 
 struct WidgetLink: Codable, Equatable {
@@ -41,9 +84,16 @@ struct WidgetLink: Codable, Equatable {
         let name: String
     }
     var chartRows: [ChartRow]? = nil
+    var followsPlan: Bool? = nil
 
     /// Re-read only the options and metric approved at publish time, in their original order.
     @MainActor func refreshed(_ card: DesktopCard) throws -> AnswerEntry {
+        if followsPlan == true {
+            guard card.kind == .plan, card.live?.appId == appId, let progress = card.live?.progress else {
+                throw CardDocument.DocumentError(message: "Open this plan to update its task count.")
+            }
+            return try progress.metric(primary).entry(title: title)
+        }
         guard let chartRows else { return try resolve(card) }
         let changed = CardDocument.DocumentError(message: "The comparison changed. Review the chart again.")
         guard let live = card.live, live.appId == appId, card.kind == .decide,
@@ -86,6 +136,20 @@ struct WidgetLink: Codable, Equatable {
     }
 
     @Published private(set) var settings = Settings()
+    // Every writer (including automatic refresh) goes through the main actor.
+    // Compare by revision, since two different plans can have the same title.
+    struct Slots: Equatable {
+        private var versions: [Int: UUID] = [:]
+        mutating func changed(_ slot: Int) { versions[slot] = UUID() }
+        func matches(_ other: Slots, slot: Int) -> Bool { versions[slot] == other.versions[slot] }
+
+        func check(_ reviewed: Slots, slot: Int) throws {
+            guard matches(reviewed, slot: slot) else {
+                throw CardDocument.DocumentError(message: "Slot \(slot) changed. Check its new contents before replacing it.")
+            }
+        }
+    }
+    @Published private(set) var slots = Slots()
     @Published private(set) var status: [String: String] = [:]
     @Published private(set) var working = Set<String>()
     @Published private(set) var problem: String?
@@ -104,6 +168,7 @@ struct WidgetLink: Codable, Equatable {
         timer?.invalidate()
         session = UUID()
         working.removeAll()
+        pending.removeAll()
         lastRead.removeAll()
         revisions.removeAll()
         status.removeAll()
@@ -112,10 +177,15 @@ struct WidgetLink: Codable, Equatable {
         problem = nil
         do {
             let folder = try SnapshotFiles.folder()
-            if let slots = UserDefaults.standard.array(forKey: "accountSnapshotSlots") as? [Int], !slots.isEmpty {
-                for slot in slots { try SnapshotFiles.publish(nil, slot: slot, in: folder) }
+            if let previous = UserDefaults.standard.array(forKey: "accountSnapshotSlots") as? [Int], !previous.isEmpty,
+               next == nil || next != UserDefaults.standard.string(forKey: "accountSnapshotOwner") {
+                for slot in previous {
+                    try SnapshotFiles.publish(nil, slot: slot, in: folder)
+                    slots.changed(slot)
+                    WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot))
+                }
                 UserDefaults.standard.removeObject(forKey: "accountSnapshotSlots")
-                for slot in slots { WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot)) }
+                UserDefaults.standard.removeObject(forKey: "accountSnapshotOwner")
             }
             guard let next else { return }
             if let data = UserDefaults.standard.data(forKey: "updates." + next) {
@@ -162,10 +232,12 @@ struct WidgetLink: Codable, Equatable {
         if let old = next.widgets[slot] { revisions[old.appId] = nil }
         if let link { revisions[link.appId] = nil }
         next.widgets[slot] = link
-        if link != nil && (owner == nil || problem != nil) { throw URLError(.userAuthenticationRequired) }
+        if problem != nil || (link != nil && owner == nil) { throw URLError(.userAuthenticationRequired) }
         try SnapshotFiles.publish(entry, slot: slot, in: SnapshotFiles.folder(), linked: link != nil)
         if owner != nil { try save(next) }
         UserDefaults.standard.set(Array(next.widgets.keys), forKey: "accountSnapshotSlots")
+        UserDefaults.standard.set(owner, forKey: "accountSnapshotOwner")
+        slots.changed(slot)
         WidgetCenter.shared.reloadTimelines(ofKind: SnapshotFiles.kind(slot))
     }
 
@@ -179,14 +251,27 @@ struct WidgetLink: Codable, Equatable {
         Date.now.timeIntervalSince(lastRead[id] ?? .distantPast) >= 15 * 60
     }
 
-    func refresh(_ id: String, force: Bool = false) {
+    func controlsSaved(_ id: String) {
+        guard settings.widgets.values.contains(where: { $0.appId == id }) else { return }
+        if working.contains(id) { pending.insert(id) }
+        else { refresh(id, controlsOnly: true) }
+    }
+
+    private var pending = Set<String>()
+    func refresh(_ id: String, force: Bool = false, controlsOnly: Bool = false) {
         guard let owner, let run, settings.apps.contains(id), working.insert(id).inserted else { return }
         let generation = session
         let old = settings
-        let sources = (force || due(id)) ? settings.watches[id, default: []] : []
+        let requested = slots
+        let sources = !controlsOnly && (force || due(id)) ? settings.watches[id, default: []] : []
         if !sources.isEmpty { lastRead[id] = .now }
         Task {
-            defer { if generation == session { working.remove(id) } }
+            defer {
+                if generation == session {
+                    working.remove(id)
+                    if pending.remove(id) != nil { controlsSaved(id) }
+                }
+            }
             do {
                 let lines = await reader.approvedLines(sources)
                 guard generation == session, old.watches[id] == settings.watches[id] else { return }
@@ -199,12 +284,16 @@ struct WidgetLink: Codable, Equatable {
                 if !force && sources.isEmpty, let revision = revisions[id] { request["since"] = revision }
                 let reply = try await run(request)
                 guard generation == session, old.watches[id] == settings.watches[id] else { return }
-                if reply.unchanged == true, request["since"] != nil { return }
+                if pending.contains(id) || (reply.unchanged == true && request["since"] != nil) { return }
                 guard let card = reply.card, card.live?.appId == id, let warnings = reply.warnings else {
                     throw CardDocument.DocumentError(message: reply.error ?? "Invalid update response.")
                 }
                 var issues = warnings
                 for (slot, link) in old.widgets.sorted(by: { $0.key < $1.key }) where link.appId == id && link == settings.widgets[slot] {
+                    guard slots.matches(requested, slot: slot) else {
+                        pending.insert(id)
+                        continue
+                    }
                     do {
                         let updated = try link.refreshed(card)
                         let publication = try SnapshotFiles.publication(slot, in: SnapshotFiles.folder())
@@ -217,7 +306,7 @@ struct WidgetLink: Codable, Equatable {
                         issues.append("Slot \(slot): \(error.localizedDescription)")
                     }
                 }
-                if old.widgets == settings.widgets {
+                if !pending.contains(id), old.widgets == settings.widgets {
                     revisions[id] = issues.isEmpty ? reply.revision : nil
                 }
                 if !issues.isEmpty || !sources.isEmpty || settings.watches[id] == nil {
