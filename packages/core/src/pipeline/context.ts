@@ -11,11 +11,17 @@ export function taskProfile(data: AppData, goal = "") {
     "Compare like variants. Explain ties, missing fields and conflicting prices. Give the user a shortlist control.",
     visual ? "Use the supplied photos beside the options with AppVisual or item.image." : "Use field labels and units for visual hierarchy.",
   ].join(" ") };
+  // The generated pitch often calls packing "trip prep". An explicit
+  // checklist takes priority over incidental travel and study keywords.
+  if (/\b(?:checklist|packing list|to-do list)\b/i.test(goal || title) ||
+      /\bpacking (?:list|checklist)\b/i.test(title)) {
+    return { name: "Action list", widget: "Checklist", guidance: "Use one checkable row per supplied task. Preserve the original wording and order. Show the completed count and total. Do not invent days, durations or extra tasks." };
+  }
   if (/\b(?:trip|travel|itinerar\w*|vacation|tour|journey|route)\b/i.test(task)) {
     return { name: "Itinerary", widget: "Checklist", guidance: "Arrange stops by day. Preserve booking times. " +
       (coordinates ? "Use Map with confirmed coordinate pairs only." : "Offer an ordered route list. Do not invent coordinates.") };
   }
-  if (/\b(?:study|interview|revision|exam|syllabus|practice|prep|learning)\b/i.test(task + " " + pitch)) {
+  if (/\b(?:study|interview|revision|exam|syllabus|practice|learning)\b/i.test(task + " " + pitch)) {
     return { name: "Study schedule", widget: "Focus", guidance: "Use WeekStrip for full weeks, editable pace and topic completion. Use the exact requested duration. Never show filler days or a liquid gauge. Aim for a compact implementation under 150 lines. Distribute the live items programmatically by day and render the selected day once. Do not write separate markup or data arrays per topic or per day." };
   }
   if (/\b(?:expense\w*|invoices?|bills?|receipts?|split|reimburse\w*)\b/i.test(task)) {

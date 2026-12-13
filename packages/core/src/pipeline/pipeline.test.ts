@@ -255,13 +255,22 @@ describe("source review", () => {
     expect(sourceIssues(data)).toEqual([]);
   });
 
+  it("keeps packing tasks out of study and itinerary generation", () => {
+    const packing = { ...data, idea: { ...idea, kind: "plan" as const, title: "Jaipur weekend packing checklist", pitch: "Trip prep" } };
+    for (const goal of ["", "Make a packing list for my trip", "Jaipur packing checklist QA"]) {
+      expect(taskProfile(packing, goal)).toEqual({
+        name: "Action list", widget: "Checklist", guidance: expect.stringContaining("one checkable row per supplied task"),
+      });
+    }
+  });
+
   const scenarios: [Idea["kind"], string, string, string[]][] = [
     ["learn","Recall","Focus",["Kannada from Notes","SQL flashcards","Chemistry quiz","Geography terms","Piano chords"]],
     ["decide","Shortlist","Snapshot",["iPhone vs Samsung","IIT NIT BITS","Bengaluru flats","Jio vs Airtel","Credit card fees"]],
     ["plan","Itinerary","Checklist",["Trip to Mysuru","Travel to Jaipur","Kerala itinerary","Pune route","Goa vacation"]],
     ["plan","Study schedule","Focus",["Coding interview prep","Study graphs","JEE revision","NEET exam","Guitar practice"]],
     ["plan","Ledger","Snapshot",["Group expenses","Split costs","Reimburse receipts","GST invoices","Unpaid bills"]],
-    ["plan","Action list","Checklist",["Sprint backlog","Grocery list","Release tasks","Meeting follow-ups","Moving house"]],
+    ["plan","Action list","Checklist",["Sprint backlog","Grocery list","Release tasks","Meeting follow-ups","Moving house","Meal prep"]],
   ];
   for (const [kind, name, widget, titles] of scenarios) {
     it.each(titles)("selects task controls and widget advice for %s", title => {
