@@ -107,7 +107,16 @@ struct DesktopCard: Codable, Equatable {
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.delegate = self
-        let view = NSHostingView(rootView: CardExportSheet(card: card, done: card.initiallyDone) { [weak window] in window?.close() })
+        // Closing a standalone review otherwise lets AppKit choose a sibling
+        // library window, losing the context that opened the editor.
+        let source = NSApp.keyWindow
+        let view = NSHostingView(rootView: CardExportSheet(card: card, done: card.initiallyDone) { [weak window, weak source] in
+            window?.close()
+            if let source, source.windowController is WorkspaceWindow,
+               source.isVisible, !source.isMiniaturized {
+                source.makeKeyAndOrderFront(nil)
+            }
+        })
         window.contentView = view
         window.setContentSize(CardExportSheet.preferredSize)
         window.center()
