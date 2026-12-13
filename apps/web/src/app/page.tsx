@@ -43,7 +43,7 @@ export default async function Landing() {
   const signedIn = Boolean(data?.claims);
   return (
     <div id="top" className="min-h-dvh">
-      <header className="mx-auto flex h-[72px] max-w-6xl items-center gap-5 px-5 sm:px-8">
+      <header className="mx-auto flex h-[72px] max-w-6xl items-center gap-2 px-3 sm:gap-5 sm:px-8">
         <Link href="/" className="flex items-center gap-2 text-[21px] tracking-[-.04em]">
           <OrigamiMark className="size-8" />
           Origami
@@ -55,8 +55,9 @@ export default async function Landing() {
           <a href="#questions" className="hidden text-muted-foreground hover:text-foreground sm:block">
             Questions
           </a>
+          <Link href="/docs" className="hidden px-2 py-3 hover:underline min-[380px]:block sm:px-0">Guide</Link>
           <ThemeButton />
-          <Button asChild className="rounded-full px-5">
+          <Button asChild className="rounded-full px-3 sm:px-5">
             <Link href={signedIn ? "/app" : "/login"}>{signedIn ? "Open Origami" : "Sign in"}</Link>
           </Button>
         </nav>
@@ -75,9 +76,11 @@ export default async function Landing() {
           </Accordion>
         </section>
       </main>
-      <footer className="mx-auto flex max-w-[960px] items-center gap-2 border-t px-4 py-7 text-sm text-muted-foreground">
+      <footer className="mx-auto flex max-w-[960px] flex-wrap items-center gap-4 border-t px-4 py-7 text-sm text-muted-foreground">
         <OrigamiMark className="size-5" />
         Origami
+        <Link href="/docs" className="py-3 hover:underline">Guide</Link>
+        <Link href="/privacy" className="py-3 hover:underline">Privacy</Link>
         <a className="ml-auto hover:text-foreground" href="#top">
           Back to top ↑
         </a>

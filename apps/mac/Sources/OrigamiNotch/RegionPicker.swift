@@ -89,6 +89,7 @@ final class RegionPicker {
     }
 
     private func finish(rect: NSRect?, on screen: NSScreen) {
+        guard self.done != nil else { return }
         NSCursor.pop()
         let windowNumbers = overlays.map { CGWindowID($0.windowNumber) }
         overlays.forEach { $0.orderOut(nil) }
@@ -197,6 +198,14 @@ final class RegionPicker {
     }
 }
 
+enum SelectionBounds {
+    static func rect(from start: CGPoint, to end: CGPoint, inside bounds: CGRect) -> CGRect {
+        let x = min(bounds.maxX, max(bounds.minX, end.x))
+        let y = min(bounds.maxY, max(bounds.minY, end.y))
+        return CGRect(x: min(start.x, x), y: min(start.y, y), width: abs(x - start.x), height: abs(y - start.y))
+    }
+}
+
 /// A clear window over one screen that draws the box being dragged.
 private final class SelectionWindow: NSWindow {
     private let onDone: (NSRect?) -> Void
@@ -245,12 +254,15 @@ private final class SelectionView: NSView {
     override func mouseDragged(with event: NSEvent) {
         guard let start else { return }
         let p = convert(event.locationInWindow, from: nil)
-        box = NSRect(x: min(start.x, p.x), y: min(start.y, p.y), width: abs(p.x - start.x), height: abs(p.y - start.y))
+        box = SelectionBounds.rect(from: start, to: p, inside: bounds)
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
-        onDone(box)
+        guard let start else { return }
+        self.start = nil
+        let end = convert(event.locationInWindow, from: nil)
+        onDone(SelectionBounds.rect(from: start, to: end, inside: bounds))
     }
 
     override func draw(_ dirtyRect: NSRect) {

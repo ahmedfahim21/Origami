@@ -106,3 +106,20 @@ The model writes each app as one React file, built from the component catalog in
 | 2026-12-12 | Voice goes through Sarvam (Saaras v4, code-mix), not Apple's recogniser | Indian users mix languages in one sentence; the key stays on the server |
 | 2026-12-12 | The web goes straight from one box to an app; the task conversation and idea picking are gone | Five steps before anything appeared was what made it feel slow and flat |
 | 2026-12-12 | Slower, better output is acceptable | The output moment is the product |
+
+## Interaction review
+
+Reviewed against the [22 Emil Kowalski skills](https://github.com/emilkowalski/skills/tree/8191efe/skills). The Mac client uses SwiftUI and AppKit. The web and sandbox use React. The checks below cover this change.
+
+| Skills | Decision and regression check |
+| --- | --- |
+| ask-emil, improve-animations, find-animation-opportunities | Focus motion on the thing that changed. Switch comparison fields and watch the bar lengths, while names and source values remain readable. |
+| animate, animation-vocabulary, animation-performance, interrupt-ui | Use a 200 ms ease-out transform for the bars. Change the metric twice in quick succession. The second choice should apply immediately. |
+| choreograph, review-animations, remove-animations | Remove the competing typewriter and moving backgrounds on sign-in. Reserve space for the paper illustration. Reduced motion should leave the guide artwork and chart still. |
+| apple-design, gestures, mobile-native | Use native selects for comparison metrics and preserve scrolling and zoom. Check touch targets and the system picker on a phone. |
+| break-ui, fix-layout-shift | Check long unbroken names, a missing value, conflicting quotes, two different currencies and a single remaining row. The chart must never turn missing evidence into a zero. Check both themes at narrow and wide widths. |
+| emil-design-eng, learn-taste, prototype | Keep Indian examples and paper artwork. Compare the first-use guide with the actual Mac flow and keep the prompts selectable. |
+| ask-sonner, pick-ui-library | Keep the existing toast provider for workspace copy actions. The guide reports clipboard success or failure beside the prompt with a live status region. |
+| write-swift, animate-expo | Keep native comparisons as value types. Check the two metric labels in VoiceOver and re-sort under Reduce Motion. Expo is outside the current stack. |
+
+For an end-to-end generation check, compare two flats with rent and commute from selected listings. Switch metrics, follow a rent value back to its quote and filter down to a single flat. The evidence should remain usable when the comparison disappears. A source photo should open its page. The decorative paper house should never open a citation.

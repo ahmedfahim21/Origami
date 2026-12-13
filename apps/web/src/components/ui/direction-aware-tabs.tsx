@@ -1,8 +1,7 @@
 "use client"
 
-import { ReactNode, useMemo, useState } from "react"
-import { AnimatePresence, motion, MotionConfig } from "motion/react"
-import useMeasure from "react-use-measure"
+import { type ReactNode, useId, useState } from "react"
+import { motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/lib/utils"
 
@@ -29,108 +28,55 @@ function DirectionAwareTabs({
   roundedInner,
   onChange,
 }: OgImageSectionProps) {
-  const [activeTab, setActiveTab] = useState(0)
+  const [selected, setSelected] = useState(tabs[0]?.id)
   const [direction, setDirection] = useState(0)
-  const [isAnimating, setIsAnimating] = useState(false)
-  const [ref, bounds] = useMeasure()
-
-  const content = useMemo(() => {
-    const activeTabContent = tabs.find((tab) => tab.id === activeTab)?.content
-    return activeTabContent || null
-  }, [activeTab, tabs])
-
-  const handleTabClick = (newTabId: number) => {
-    if (newTabId !== activeTab && !isAnimating) {
-      const newDirection = newTabId > activeTab ? 1 : -1
-      setDirection(newDirection)
-      setActiveTab(newTabId)
-      onChange ? onChange() : null
-    }
-  }
-
-  const variants = {
-    initial: (direction: number) => ({
-      x: 300 * direction,
-      opacity: 0,
-      filter: "blur(4px)",
-    }),
-    active: {
-      x: 0,
-      opacity: 1,
-      filter: "blur(0px)",
-    },
-    exit: (direction: number) => ({
-      x: -300 * direction,
-      opacity: 0,
-      filter: "blur(4px)",
-    }),
-  }
+  const active = tabs.find(tab => tab.id === selected) ?? tabs[0]
+  const group = useId()
+  const reduce = useReducedMotion()
+  if (!active) return null
 
   return (
-    <div className="flex w-full flex-col items-center">
-      <div
-        className={cn(
-          "shadow-inner-shadow flex cursor-pointer space-x-1 rounded-full border border-none bg-neutral-600 px-[3px] py-[3.2px]",
-          className,
-          rounded
-        )}
-      >
-        {tabs.map((tab) => (
+    <div className="flex w-full min-w-0 flex-col items-center">
+      <div role="tablist" aria-label="Sections"
+        className={cn("flex max-w-full flex-wrap gap-1 rounded-2xl bg-muted p-1", className, rounded)}>
+        {tabs.map((tab, index) => (
           <button
+            type="button"
             key={tab.id}
-            onClick={() => handleTabClick(tab.id)}
-            className={cn(
-              "relative flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-200 transition focus-visible:ring-1 focus-visible:outline-1 focus-visible:outline-none sm:text-sm",
-              activeTab === tab.id
-                ? "text-white"
-                : "text-neutral-200/80 hover:text-neutral-300/60",
-              rounded ? roundedInner : undefined
-            )}
-            style={{ WebkitTapHighlightColor: "transparent" }}
+            role="tab"
+            id={group + "-" + tab.id}
+            aria-selected={active.id === tab.id}
+            aria-controls={group}
+            tabIndex={active.id === tab.id ? 0 : -1}
+            onKeyDown={event => {
+              const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key]
+              if (next === undefined) return
+              event.preventDefault()
+              const target = tabs[(next + tabs.length) % tabs.length]
+              const button = document.getElementById(group + "-" + target.id)
+              button?.focus()
+              button?.click()
+            }}
+            onClick={event => {
+              if (tab.id === active.id) return
+              setDirection(event.detail ? Math.sign(index - tabs.indexOf(active)) : 0)
+              setSelected(tab.id)
+              onChange?.()
+            }}
+            className={cn("min-h-9 min-w-0 rounded-xl px-3 py-1.5 text-sm wrap-anywhere text-muted-foreground hover:text-foreground focus-visible:ring-2 aria-selected:bg-card aria-selected:text-foreground aria-selected:shadow-sm pointer-coarse:min-h-11", roundedInner)}
           >
-            {activeTab === tab.id && (
-              <motion.span
-                layoutId="bubble"
-                className={cn(
-                  "shadow-inner-shadow absolute inset-0 z-10 border border-white/10 bg-neutral-700 mix-blend-difference",
-                  rounded ? roundedInner : "rounded-full"
-                )}
-                transition={{ type: "spring", bounce: 0.19, duration: 0.4 }}
-              />
-            )}
-
             {tab.label}
           </button>
         ))}
       </div>
-      <MotionConfig transition={{ duration: 0.4, type: "spring", bounce: 0.2 }}>
-        <motion.div
-          className="relative mx-auto h-full w-full overflow-hidden"
-          initial={false}
-          animate={{ height: bounds.height }}
-        >
-          <div className="p-1" ref={ref}>
-            <AnimatePresence
-              custom={direction}
-              mode="popLayout"
-              onExitComplete={() => setIsAnimating(false)}
-            >
-              <motion.div
-                key={activeTab}
-                variants={variants}
-                initial="initial"
-                animate="active"
-                exit="exit"
-                custom={direction}
-                onAnimationStart={() => setIsAnimating(true)}
-                onAnimationComplete={() => setIsAnimating(false)}
-              >
-                {content}
-              </motion.div>
-            </AnimatePresence>
-          </div>
+      <div role="tabpanel" id={group} aria-labelledby={group + "-" + active.id} tabIndex={0} className="w-full min-w-0 p-1">
+        <motion.div key={active.id}
+          initial={reduce || !direction ? false : { opacity: 0.7, x: 6 * direction }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}>
+          {active.content}
         </motion.div>
-      </MotionConfig>
+      </div>
     </div>
   )
 }

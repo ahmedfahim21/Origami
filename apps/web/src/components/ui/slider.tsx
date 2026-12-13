@@ -8,6 +8,10 @@ function Slider({
   className,
   defaultValue,
   value,
+  "aria-label": label,
+  "aria-labelledby": labelledBy,
+  "aria-describedby": describedBy,
+  "aria-valuetext": valueText,
   min = 0,
   max = 100,
   ...props
@@ -18,19 +22,22 @@ function Slider({
         ? value
         : Array.isArray(defaultValue)
           ? defaultValue
-          : [min, max],
+          : [min],
     [value, defaultValue, min, max]
   )
 
   return (
     <SliderPrimitive.Root
       data-slot="slider"
+      role="group"
+      aria-label={label}
+      aria-labelledby={labelledBy}
       defaultValue={defaultValue}
       value={value}
       min={min}
       max={max}
       className={cn(
-        "relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col",
+        "relative flex w-full touch-none data-[orientation=horizontal]:min-h-8 data-[orientation=horizontal]:pointer-coarse:min-h-11 data-[orientation=vertical]:min-w-8 data-[orientation=vertical]:pointer-coarse:min-w-11 items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col",
         className
       )}
       {...props}
@@ -52,7 +59,11 @@ function Slider({
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
           key={index}
-          className="block size-4 shrink-0 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
+          aria-label={label && _values.length > 1 ? label + " " + (index + 1) : label}
+          aria-labelledby={labelledBy}
+          aria-describedby={describedBy}
+          aria-valuetext={valueText}
+          className="block size-4 pointer-coarse:size-6 active:ring-4 shrink-0 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
         />
       ))}
     </SliderPrimitive.Root>

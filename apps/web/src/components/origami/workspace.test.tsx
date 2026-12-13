@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { DEMO_DATA } from "@/lib/demo";
-import { comparisonScale, exportRows, LiveWorkspace, workspaceProgram } from "./workspace";
+import { comparisonScale } from "@origami/core";
+import { exportRows, LiveWorkspace, workspaceProgram } from "./workspace";
 
 it("renders the OpenUI comparison in best-first order with only verified fields", () => {
   const data = structuredClone(DEMO_DATA);

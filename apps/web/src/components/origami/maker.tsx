@@ -143,9 +143,9 @@ export function Maker({
 export function PaperStack() {
   return (
     <span aria-hidden className="group relative inline-flex h-14 w-[110px] items-end justify-center">
-      <Ori flavor="blueberry" mood="still" className="absolute left-0 size-12 -rotate-[19deg] motion-safe:transition-transform group-hover:-translate-x-1" />
-      <Ori flavor="strawberry" mood="still" className="absolute right-0 size-12 rotate-[19deg] motion-safe:transition-transform group-hover:translate-x-1" />
-      <Ori flavor="lemon" mood="idle" className="relative mb-1 size-14 motion-safe:transition-transform group-hover:-translate-y-1" />
+      <Ori flavor="blueberry" mood="still" className="absolute left-0 size-12 -rotate-[19deg] motion-safe:transition-transform motion-safe:group-hover:-translate-x-1" />
+      <Ori flavor="strawberry" mood="still" className="absolute right-0 size-12 rotate-[19deg] motion-safe:transition-transform motion-safe:group-hover:translate-x-1" />
+      <Ori flavor="lemon" mood="idle" className="relative mb-1 size-14 motion-safe:transition-transform motion-safe:group-hover:-translate-y-1" />
     </span>
   );
 }

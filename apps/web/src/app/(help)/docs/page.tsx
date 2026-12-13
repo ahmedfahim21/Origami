@@ -1,0 +1,34 @@
+import Link from "next/link";
+import { Ideas } from "./ideas";
+
+export const metadata = { title: "Mac guide" };
+
+const steps = [
+  ["Space", "Make a tool", "Select text or open a few tabs. Check the sources in the notch and deselect anything private. Choose a suggestion or describe your goal. Press Return and answer any follow-up. In the workspace, check a value against its source, then ask for a change."],
+  ["X", "Capture an area", "Drag over a table or a paragraph. Origami reads text on your Mac. If there’s too little text, the image itself can go to the model. Review the crop before submitting."],
+  ["F", "Point to a value", "Search visible windows for a name or number. Choose a result to highlight it on your Mac. Point works offline."],
+  ["W", "Keep a widget", "Select lines of text for an offline checklist. For a saved app, choose Widget → Use on Mac → Widget. Publish a snapshot or link a row. Right-click the desktop, choose Edit Widgets and add Origami with the matching slot."],
+];
+
+export default function Guide() {
+  return <>
+    <h1>Your first tool on Mac</h1>
+    <p className="mt-4 max-w-2xl">The Mac preview needs macOS 14.4 or later. <a href="https://github.com/ahmedfahim21/Origami#install-the-mac-preview">Follow the installation guide</a>, then choose Check Permissions from the menu bar. Enable Accessibility for selections and Screen Recording for captures.</p>
+    <section className="mt-12">
+      <h2>Try a prompt</h2>
+      <p>Copy one, open the matching sources and press Control + Option + Space.</p>
+      <Ideas />
+    </section>
+    <section className="mt-10">
+      <h2>Hold Control + Option and press…</h2>
+      <dl className="mt-4 divide-y border-y">
+        {steps.map(([key, name, description]) => <div key={key} className="grid gap-3 py-5 sm:grid-cols-[15rem_1fr]">
+          <dt className="flex items-baseline gap-4"><kbd className="min-w-16 rounded-lg border bg-card px-2 py-1 text-center text-sm shadow-xs">{key}</kbd>{name}</dt>
+          <dd className="text-muted-foreground">{description}</dd>
+        </div>)}
+      </dl>
+    </section>
+    <h2 className="mt-10">Return to your work</h2>
+    <p className="mt-2 max-w-2xl">Use the clock in the notch or Open Workspace in the menu bar. For a custom export, choose Use in apps and widgets and review the OpenUIApple preview. Check <Link href="/privacy">what sharing reveals</Link> before creating a link.</p>
+  </>;
+}

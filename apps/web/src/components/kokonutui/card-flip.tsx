@@ -26,14 +26,14 @@ import { cn } from "@/lib/utils";
 // Degrees of turn per px of drag.
 const DEG_PER_PX = 0.6;
 // Spring that lands the card on a face, in degrees and seconds.
-const STIFFNESS = 170;
-const DAMPING = 20;
+const STIFFNESS = 580;
+const DAMPING = 48;
 // How far ahead (in seconds of release velocity) the landing face is picked.
 const PROJECTION = 0.22;
 // A release faster than this (deg/s) always turns at least one face.
 const FLICK_SPEED = 450;
 // Never spin more than this many half turns from one flick.
-const MAX_HALF_TURNS = 6;
+const MAX_HALF_TURNS = 1;
 // Movement below this (px) is a click, not a drag.
 const DRAG_SLOP = 4;
 // How far the card lifts toward the viewer at 90°, in px.
@@ -145,7 +145,7 @@ export default function CardFlip({
   defaultFlipped = false,
   onFlippedChange,
   axis = "y",
-  label = "Event ticket",
+  label = "Flip card",
   className,
   faceClassName,
 }: CardFlipProps) {
@@ -306,6 +306,10 @@ export default function CardFlip({
     s.reduceMotion = query.matches;
     const onChange = () => {
       s.reduceMotion = query.matches;
+      if (s.reduceMotion) {
+        if (tiltRef.current) tiltRef.current.style.transform = "none";
+        settle();
+      }
     };
     query.addEventListener("change", onChange);
     return () => {
@@ -313,7 +317,7 @@ export default function CardFlip({
       cancelAnimationFrame(s.raf);
       s.raf = 0;
     };
-  }, []);
+  }, [settle]);
 
   // Controlled: follow the prop when it disagrees with where the card lands.
   // `request` re-runs this after every turn the card asks for, so a parent
@@ -372,6 +376,7 @@ export default function CardFlip({
     // The tilt follows the cursor: it's movement, so reduced motion skips it.
     if (
       e.pointerType !== "mouse" ||
+      !window.matchMedia("(any-hover: hover)").matches ||
       sim.current.reduceMotion ||
       !rootRef.current
     ) {
@@ -396,6 +401,9 @@ export default function CardFlip({
       if (Math.hypot(dx, dy) < DRAG_SLOP) {
         return;
       }
+      // The spring can advance between pointer-down and crossing the drag threshold.
+      s.startAngle = s.angle;
+      s.samples = [{ t: e.timeStamp, a: s.angle }];
       s.dragging = true;
       cancelAnimationFrame(s.raf);
       s.raf = 0;
@@ -408,7 +416,7 @@ export default function CardFlip({
     if (s.samples.length > 8) {
       s.samples.shift();
     }
-    render();
+    if (!s.reduceMotion) render();
   };
 
   const release = (e: PointerEvent<HTMLDivElement>, cancelled: boolean) => {
@@ -431,7 +439,12 @@ export default function CardFlip({
     }
     s.dragging = false;
 
-    const velocity = cancelled ? 0 : releaseVelocity(s.samples, e.timeStamp);
+    if (cancelled) {
+      s.velocity = 0;
+      settle();
+      return;
+    }
+    const velocity = releaseVelocity(s.samples, e.timeStamp);
     const from = nearestFace(s.startAngle);
     let target = nearestFace(s.angle + velocity * PROJECTION);
     if (Math.abs(velocity) > FLICK_SPEED && target === from) {
@@ -439,7 +452,7 @@ export default function CardFlip({
     }
     const limit = MAX_HALF_TURNS * 180;
     target = Math.max(from - limit, Math.min(from + limit, target));
-    s.velocity = velocity;
+    s.velocity = Math.max(-1400, Math.min(1400, velocity));
     aim(target);
   };
 
@@ -449,7 +462,7 @@ export default function CardFlip({
     }
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      flipBy(1);
+      if (!e.repeat) flipBy(1);
     }
   };
 
@@ -468,8 +481,8 @@ export default function CardFlip({
       aria-label={label}
       aria-roledescription="flip card"
       className={cn(
-        "group/flick relative aspect-[7/10] w-[260px] select-none rounded-2xl outline-hidden [perspective:1100px]",
-        "focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-4 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-950",
+        "group/flick relative aspect-[7/10] w-[260px] max-w-full select-none rounded-2xl outline-hidden [perspective:1100px]",
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-950",
         axis === "y" ? "touch-pan-y" : "touch-pan-x",
         className
       )}
@@ -497,7 +510,7 @@ export default function CardFlip({
       />
 
       <div
-        className="relative h-full w-full transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] [transform-style:preserve-3d] motion-reduce:transition-none"
+        className="relative h-full w-full transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] [transform-style:preserve-3d] motion-reduce:transition-none"
         ref={tiltRef}
       >
         <div

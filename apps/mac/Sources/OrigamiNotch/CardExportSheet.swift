@@ -63,6 +63,7 @@ struct CardExportSheet: View {
 }
 
 struct CardActions: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     enum Destination: String {
         case review = "Review", widget = "Widget", calendar = "Calendar", maps = "Maps", updates = "Updates", apps = "Mac apps"
     }
@@ -183,7 +184,7 @@ struct CardActions: View {
                     if let places { MapEditor(document: places) }
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(20)
-                .animation(Motion.reduceMotion ? nil : .easeOut(duration: 0.15), value: destination)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: destination)
         }
         .quickLookPreview($preview)
         .onAppear { refreshSelection() }

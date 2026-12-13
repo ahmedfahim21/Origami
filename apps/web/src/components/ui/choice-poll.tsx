@@ -4,10 +4,8 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
-  useState,
   type ComponentProps,
   type KeyboardEvent,
   type MouseEvent,
@@ -117,27 +115,6 @@ function useChoicePollOptionContext() {
   return context
 }
 
-function useAnimatedPercentage(percentage: number, shouldShowResults: boolean) {
-  const [animatedPercentage, setAnimatedPercentage] = useState(
-    shouldShowResults ? percentage : 0
-  )
-
-  useEffect(() => {
-    if (!shouldShowResults) {
-      setAnimatedPercentage(0)
-      return
-    }
-
-    const frame = requestAnimationFrame(() => {
-      setAnimatedPercentage(percentage)
-    })
-
-    return () => cancelAnimationFrame(frame)
-  }, [percentage, shouldShowResults])
-
-  return animatedPercentage
-}
-
 /* -----------------------------------------------------------------------------
  * Variants
  * -------------------------------------------------------------------------- */
@@ -145,7 +122,7 @@ function useAnimatedPercentage(percentage: number, shouldShowResults: boolean) {
 const optionVariants = cva(
   [
     "group relative flex w-full cursor-pointer items-center gap-3 rounded-xl border p-4 text-left",
-    "transition-all duration-200 ease-out",
+    "transition-colors duration-150 ease-out",
     "focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
     "disabled:cursor-not-allowed disabled:opacity-50",
   ],
@@ -171,7 +148,7 @@ const optionVariants = cva(
 const indicatorVariants = cva(
   [
     "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2",
-    "transition-all duration-200 ease-out",
+    "transition-colors duration-150 ease-out",
   ],
   {
     variants: {
@@ -195,7 +172,7 @@ const indicatorVariants = cva(
 const progressVariants = cva(
   [
     "absolute inset-y-0 left-0 rounded-l-xl",
-    "transition-all duration-500 ease-out",
+    "w-full origin-left motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out",
   ],
   {
     variants: {
@@ -487,7 +464,6 @@ function ChoicePollOption({
   const disabled = rootDisabled || optionDisabled
   const selected = isSelected(value)
   const percentage = getPercentage(value)
-  const animatedPercentage = useAnimatedPercentage(percentage, showResults)
 
   const getState = (): "idle" | "selected" | "voted" => {
     if (hasVoted) {
@@ -545,7 +521,7 @@ function ChoicePollOption({
             className={cn(
               progressVariants({ state: selected ? "selected" : "voted" })
             )}
-            style={{ width: `${animatedPercentage}%` }}
+            style={{ transform: `scaleX(${percentage / 100})` }}
           />
         )}
 
@@ -630,7 +606,6 @@ function ChoicePollLabel({
 function ChoicePollProgress({ className, ...props }: ChoicePollProgressProps) {
   const { showResults } = useChoicePollContext()
   const { percentage, isSelected } = useChoicePollOptionContext()
-  const animatedPercentage = useAnimatedPercentage(percentage, showResults)
 
   if (!showResults) {
     return null
@@ -648,10 +623,10 @@ function ChoicePollProgress({ className, ...props }: ChoicePollProgressProps) {
     >
       <span
         className={cn(
-          "block h-full rounded-full transition-all duration-500 ease-out",
+          "block h-full rounded-full w-full origin-left motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out",
           isSelected ? "bg-primary" : "bg-muted-foreground/30"
         )}
-        style={{ width: `${animatedPercentage}%` }}
+        style={{ transform: `scaleX(${percentage / 100})` }}
       />
     </span>
   )
@@ -668,7 +643,6 @@ function ChoicePollPercentage({
 }: ChoicePollPercentageProps) {
   const { showResults } = useChoicePollContext()
   const { percentage } = useChoicePollOptionContext()
-  const animatedPercentage = useAnimatedPercentage(percentage, showResults)
 
   if (!showResults) {
     return null
@@ -683,7 +657,7 @@ function ChoicePollPercentage({
       data-slot="choice-poll-percentage"
       {...props}
     >
-      {children ?? `${Math.round(animatedPercentage)}%`}
+      {children ?? `${Math.round(percentage)}%`}
     </span>
   )
 }

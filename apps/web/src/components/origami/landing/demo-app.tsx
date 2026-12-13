@@ -112,7 +112,7 @@ function Quiz() {
   return (
     <div className="grid sm:grid-cols-[43%_1fr]">
       <div className="flex flex-col items-center gap-3 overflow-hidden rounded-2xl bg-peach pb-6 text-peach-ink">
-        <div className="relative mb-3 h-40 w-full flex-1 sm:min-h-48">
+        <div className="relative mb-3 h-40 w-full sm:min-h-48 sm:flex-1">
           <Image src="/art/market.webp" alt="A shopper at a vegetable market" fill sizes="420px" className="object-cover" />
         </div>
         <span lang={q ? "kn" : "en"} className="text-3xl">
@@ -144,9 +144,9 @@ function Quiz() {
                 {picked !== null && i === q.answer && <Check className="size-4" />}
               </button>
             ))}
-            {picked !== null && (
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <span role="status">{picked === q.answer ? "Correct!" : "Answer — " + q.choices[q.answer]}</span>
+            <div className="flex min-h-11 items-center justify-between gap-2 text-sm">
+                <span role="status">{picked === null ? "" : picked === q.answer ? "Correct!" : "Answer — " + q.choices[q.answer]}</span>
+                {picked !== null && (
                 <Button
                   size="sm"
                   onClick={() => {
@@ -157,8 +157,8 @@ function Quiz() {
                   {index === quiz.length - 1 ? "Finish" : "Next"}
                   <ChevronRight />
                 </Button>
+                )}
               </div>
-            )}
           </>
         ) : (
           <>
@@ -320,7 +320,7 @@ export function Playground() {
             Select text in Notes, a PDF in Preview or a few tabs. Your Mac’s notch suggests what to make. Build and edit in a Mac workspace, then keep a widget on your desktop.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
-            <Button asChild size="lg" className="rounded-full"><a href="https://github.com/ahmedfahim21/Origami#run-it">Set up on Mac <ArrowUpRight /></a></Button>
+            <Button asChild size="lg" className="rounded-full"><a href="/docs">Set up on Mac <ArrowUpRight /></a></Button>
             <Button asChild size="lg" variant="outline" className="rounded-full"><a href="#examples">Try the examples</a></Button>
           </div>
           <p className="mt-4 text-sm text-muted-foreground">Already running? Press <kbd className="rounded-md border bg-card px-2 py-1 font-sans text-foreground">⌃ ⌥ Space</kbd></p>
@@ -338,7 +338,7 @@ export function Playground() {
           <div className="flex flex-wrap gap-1 rounded-2xl bg-muted p-1">
             {samples.map(({ name, icon: Icon }, i) => (
               <button key={name} data-press onClick={() => { setActive(i); setVisited(previous => new Set(previous).add(i)); }} aria-pressed={active === i}
-                className="flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-4 sm:text-sm">
+                className="flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-4 sm:text-sm">
                 <Icon className="hidden size-4 sm:block" />{name}
               </button>
             ))}
@@ -352,7 +352,7 @@ export function Playground() {
             <p className="mt-4 text-sm">Choose “{sample.action}” in the notch.</p>
           </div>
           <div className="relative aspect-[1.52]">
-            <Image unoptimized fill src={"/guide/" + sample.shot + ".webp"} alt={sample.context} className="object-contain object-top motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200" />
+            <Image unoptimized fill src={"/guide/" + sample.shot + ".webp"} alt={sample.context} className="object-contain object-top motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150" />
           </div>
         </div>
         <div className="rounded-[26px] border bg-card p-2 shadow-sm sm:p-3">

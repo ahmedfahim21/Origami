@@ -3,6 +3,7 @@ import SwiftUI
 import WidgetKit
 
 struct SnapshotEditor: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let document: CardDocument
     @State private var row: Int?
     @State private var snapshot: CardDocument.Snapshot?
@@ -40,7 +41,7 @@ struct SnapshotEditor: View {
                     preview(entry, family: .systemMedium)
                 }.frame(maxWidth: .infinity).padding(.vertical, 16)
                     .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 18))
-                    .animation(Motion.reduceMotion ? nil : .easeOut(duration: 0.18), value: entry.title)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: entry.title)
             }
             HStack(spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {

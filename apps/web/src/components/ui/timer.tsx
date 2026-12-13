@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 
 const timerVariants = cva(
   [
-    "inline-flex items-center gap-2 rounded-full font-medium transition-all duration-200",
+    "inline-flex items-center gap-2 rounded-full font-medium transition-[background-color,color,box-shadow,border-color,opacity,transform] duration-200",
     "",
   ],
   {

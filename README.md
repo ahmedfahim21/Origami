@@ -1,7 +1,7 @@
 <p align="center"><img src="apps/web/public/guide/origami.png" alt="" width="94"></p>
 <h1 align="center">Origami for Mac</h1>
 <p align="center">Turn what’s open on your Mac into a small tool you can use again.</p>
-<p align="center"><a href="https://origami.ahmedfahim.dev/">Website</a> · <a href="#install-the-mac-preview">Install the Mac preview</a> · <a href="#run-it">Run from source</a> · <a href="#desktop-widgets">Widgets</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#privacy-and-sharing">Privacy</a></p>
+<p align="center"><a href="https://origami.ahmedfahim.dev/">Website</a> · <a href="https://origami.ahmedfahim.dev/docs">Mac guide</a> · <a href="https://origami.ahmedfahim.dev/privacy">Privacy policy</a> · <a href="#install-the-mac-preview">Install the Mac preview</a> · <a href="#run-it">Run from source</a> · <a href="#desktop-widgets">Widgets</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#privacy-and-sharing">Privacy</a></p>
 
 <p align="center"><img src="apps/web/public/guide/suggest.webp" width="580" alt="Origami spots a related interview guide in Preview and suggests a study plan for topics selected in Notes"></p>
 

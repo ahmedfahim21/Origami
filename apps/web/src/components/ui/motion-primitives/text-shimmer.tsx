@@ -1,6 +1,6 @@
 'use client'
 import React, { type JSX } from 'react'
-import { LazyMotion, domAnimation, m } from 'motion/react'
+import { LazyMotion, domAnimation, useReducedMotion, m } from 'motion/react'
 import { cn } from '@/lib/utils'
 
 export type TextShimmerProps = {
@@ -12,7 +12,9 @@ export type TextShimmerProps = {
 }
 
 function TextShimmerComponent({ children, as: Component = 'p', className, duration = 2, spread = 2 }: TextShimmerProps) {
-    const MotionComponent = m.create(Component as keyof JSX.IntrinsicElements)
+    const MotionComponent = React.useMemo(() => m.create(Component as keyof JSX.IntrinsicElements), [Component])
+    const reduce = useReducedMotion()
+    if (reduce) return <Component className={className}>{children}</Component>
 
     const dynamicSpread = children.length * spread
 
@@ -29,7 +31,7 @@ function TextShimmerComponent({ children, as: Component = 'p', className, durati
             initial={{ backgroundPosition: '100% center' }}
             animate={{ backgroundPosition: '0% center' }}
             transition={{
-                repeat: Infinity,
+                repeat: 1,
                 duration,
                 ease: 'linear',
             }}

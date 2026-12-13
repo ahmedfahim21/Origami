@@ -85,7 +85,7 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
           setRendered(true);
           break;
         case "height":
-          setHeight(Math.max(120, m.px));
+          if (m.px > 0) setHeight(Math.max(120, m.px));
           break;
         case "save":
           handlers.current.save(m.key, m.value);
@@ -121,15 +121,18 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
 
   return (
     <div className={cn("relative", className)}>
-      {!rendered && <AppSkeleton />}
+      {!rendered && <div role="status" className="absolute inset-0 overflow-hidden">
+        <span className="sr-only">Loading app</span><AppSkeleton />
+      </div>}
       {rendered && (prepared?.code !== code || prepared.data !== data) &&
         <div role="status" className="absolute right-3 top-2 z-10 rounded-full border bg-background px-3 py-1 text-xs shadow-sm">Updating…</div>}
       <iframe
         ref={frame}
+        inert={!rendered}
         title={data.idea.title}
         src="/sandbox/index.html"
         sandbox="allow-scripts"
-        className={cn("block w-full border-0 bg-transparent transition-opacity duration-200", rendered ? "opacity-100" : "pointer-events-none absolute inset-0 opacity-0")}
+        className={cn("block w-full border-0 bg-transparent transition-opacity duration-200", rendered ? "opacity-100" : "pointer-events-none opacity-0")}
         style={{ height }}
       />
     </div>
@@ -141,17 +144,17 @@ export function AppSkeleton() {
   return (
     <div aria-hidden className="space-y-6 py-2">
       <div className="space-y-3">
-        <div className="h-3 w-24 animate-pulse rounded bg-muted" />
-        <div className="h-8 w-2/3 animate-pulse rounded bg-muted" />
+        <div className="h-3 w-24 motion-safe:animate-pulse rounded bg-muted" />
+        <div className="h-8 w-2/3 motion-safe:animate-pulse rounded bg-muted" />
       </div>
       <div className="flex gap-2">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-8 w-28 animate-pulse rounded-md bg-muted" />
+          <div key={i} className="h-8 w-28 motion-safe:animate-pulse rounded-md bg-muted" />
         ))}
       </div>
       <div className="space-y-2">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-14 animate-pulse rounded-lg bg-muted/70" />
+          <div key={i} className="h-14 motion-safe:animate-pulse rounded-lg bg-muted/70" />
         ))}
       </div>
     </div>

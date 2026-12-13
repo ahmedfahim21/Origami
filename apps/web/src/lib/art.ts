@@ -7,6 +7,14 @@ export function artFor(idea: Pick<Idea, "kind" | "title" | "item" | "pitch">): s
 }
 
 function artwork(topic: string): string | null {
+  if (/\b(cricket|ipl|ranji|t20|odi)\b/.test(topic)) return "/art/cricket.webp";
+  if (/\b(flats?|apartments?|housing|house hunting|bhk|\d+bhk|real estate|home loans?)\b/.test(topic)) return "/art/housing.webp";
+  if (/\b(cars?|hatchbacks?|sedans?|suvs?|evs?|test drives?)\b/.test(topic)) return "/art/car.webp";
+  if (/\b(gardens?|gardening|houseplants?|plant care|balcony plants|watering)\b/.test(topic)) return "/art/garden.webp";
+  if (/\b(weddings?|shaadi|sangeet|mehendi)\b/.test(topic)) return "/art/wedding.webp";
+  if (/\b(movies?|films?|cinema|bollywood|tollywood)\b/.test(topic)) return "/art/cinema.webp";
+  if (/\b(astronomy|stargazing|telescopes?|solar system|planets?)\b/.test(topic)) return "/art/astronomy.webp";
+  if (/\b(cameras?|photography|dslr|mirrorless)\b/.test(topic)) return "/art/camera.webp";
   if (/\b(colleges?|universit(y|ies)|campus|iit|nit|bits pilani|admissions?)\b/.test(topic)) return "/art/campus.webp";
   if (/\b(kannada|bazaar|vegetable market)\b/.test(topic)) return "/art/market.webp";
   if (/\b(recipes?|meals?|cooking|dinner|lunch|breakfast|food|thali)\b/.test(topic)) return "/art/food.webp";

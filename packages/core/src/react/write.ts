@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { CLAUDE_MODEL, FAST_MODEL } from "../claude/client";
+import { comparisonScale } from "../facts/comparison";
 import { explain } from "../explain";
 import type { AppData } from "../types";
 import { type Allowed, checkAppCode, cleanCode } from "./check";
@@ -31,7 +32,7 @@ export const WRITE_MODEL = CLAUDE_MODEL;
 export function draftProfile({ idea, items }: AppData, revising: boolean) {
   const comparable = idea.fields.some(f =>
     f.kind === "number" && /^(price|cost|amount|offerPrice|listedPrice)$/i.test(f.key) &&
-    items.every(row => row.facts[f.key]?.confirmed && row.facts[f.key]!.num != null));
+    comparisonScale(items, f.key)?.values.size === items.length);
   if (!revising && idea.kind === "decide" && items.length >= 2 && items.length <= 4 && idea.fields.length <= 5 && comparable)
     return { model: FAST_MODEL, effort: "low", maxTokens: 16000 } as const;
   return { model: WRITE_MODEL, effort: "medium", maxTokens: 32000 } as const;
@@ -84,7 +85,7 @@ function checkDraft(code: string, allowed: Allowed, data: AppData) {
   if (!checked.ok) return checked;
   const keys = new Set(data.idea.fields.map(f => f.key));
   const unknown = new Set<string>();
-  for (const match of code.matchAll(/<Fact\b[^<>]*?\sfield\s*=\s*\{?\s*["']([\w-]+)["']/g)) {
+  for (const match of code.matchAll(/<(?:Fact|CompareBars)\b[^<>]*?\sfield\s*=\s*\{?\s*["']([\w-]+)["']/g)) {
     if (!keys.has(match[1]!)) unknown.add(match[1]!);
   }
   if (data.idea.kind === "plan" && /\b(?:study|interview|schedule|revision|prep)\b/i.test(data.idea.title) &&

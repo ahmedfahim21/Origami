@@ -79,8 +79,7 @@ export default function App() {
       </section>
       <section className="space-y-3">
         <motion.div
-          key={top.item.id}
-          initial={reduce ? false : { scale: 0.97 }}
+          initial={false}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.22, ease: EASE }}
           aria-live="polite" className="rounded-2xl bg-blueberry p-4 text-blueberry-ink"
@@ -88,7 +87,7 @@ export default function App() {
           <p className="text-sm">{!active ? "No priorities selected" : tied ? "Equal match" : "Best fit · score out of 100"}</p>
           <div className="mt-1 flex items-end justify-between gap-4">
             <h3 className="text-xl tracking-tight sm:text-2xl">{!active ? "Move a slider to rank" : tied ? "Top picks tied" : top.item.name}</h3>
-            <span className="text-3xl tabular-nums">{active && <RollingNumber value={top.score} />}</span>
+            <span className="min-w-[3ch] text-right text-3xl tabular-nums">{active && <RollingNumber value={top.score} />}</span>
           </div>
         </motion.div>
         <p className="text-xs text-muted-foreground">Sample personal ratings. Change any score from 1 (poor fit) to 5 (ideal).</p>
@@ -96,7 +95,7 @@ export default function App() {
           {ranked.map(({ item, score }, i) => (
             <motion.div
               layout={!reduce}
-              transition={{ type: "spring", duration: 0.3, bounce: 0 }}
+              transition={{ type: "spring", duration: 0.22, bounce: 0 }}
               key={item.id}
               className="flex items-center gap-2 rounded-2xl bg-card p-3 sm:gap-4"
             >

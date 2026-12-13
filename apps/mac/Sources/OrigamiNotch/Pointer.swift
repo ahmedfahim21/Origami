@@ -100,12 +100,15 @@ enum ScreenFinder {
 /// Clicking a value from a window on this Mac: bring the window forward, then ring the value.
 @MainActor
 enum Pointing {
+    private static var request = 0
     private static let queue = DispatchQueue(label: "app.origami.pointing", qos: .userInitiated)
     /// How long the window gets to come forward before Origami measures where things are.
     static let settle: TimeInterval = 0.3
 
     /// `missed` says, in the person's words, why nothing could be ringed.
     static func point(app name: String, title: String?, needles: [String], flavor: Flavor?, anchor: String? = nil, missed: @escaping (String) -> Void) {
+        request += 1
+        let token = request
         WindowFocus.bring(app: name, title: title)
         guard !needles.isEmpty else { return }
         guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else { return missed("That window has closed.") }
@@ -118,6 +121,7 @@ enum Pointing {
             let rect = ScreenFinder.frontWindow(of: pid, titled: title).flatMap { ScreenFinder.find(needles, in: $0, anchor: anchor) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    guard token == request else { return }
                     if let rect {
                         PointerOverlay.shared.show(axRect: rect, flavor: flavor)
                     } else {
@@ -151,12 +155,15 @@ final class PointerOverlay {
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
         hide?.cancel()
-        let work = DispatchWorkItem { [weak panel] in
+        let work = DispatchWorkItem { [weak self, weak panel] in
+            guard let self, let panel, panel === self.panel else { return }
+            // Retire this window before fading. A new result owns a different panel.
+            self.panel = nil
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = Motion.closeDuration
                 ctx.timingFunction = Motion.easeOut
-                panel?.animator().alphaValue = 0
-            }, completionHandler: { panel?.orderOut(nil); panel?.alphaValue = 1 })
+                panel.animator().alphaValue = 0
+            }, completionHandler: { panel.orderOut(nil) })
         }
         hide = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.hold, execute: work)

@@ -45,7 +45,7 @@ export function Building({
         {art ? <img src={art} alt="" className="h-20 w-28 shrink-0 rounded-2xl object-cover motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200" />
           : <Ori flavor={flavorOf(title)} mood="folding" className="h-20 w-28 shrink-0 p-3" />}
         <div className="min-w-0">
-          <h2 className="line-clamp-2 text-2xl tracking-tight">{title}</h2>
+          <h2 className="line-clamp-2 wrap-anywhere text-2xl tracking-tight">{title}</h2>
           <p className="text-sm text-muted-foreground">
             {stage}
           </p>
@@ -65,7 +65,8 @@ export function Building({
         <ul className="space-y-2 text-sm">
           {sources.map((s) => (
             <li key={s.id} className="flex items-center gap-2.5">
-              <span className="flex size-4 items-center justify-center">
+              <span className="sr-only">{s.state} </span>
+              <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
                 {s.state === "done" ? (
                   <Check className="size-3.5 text-good" />
                 ) : s.state === "failed" ? (
