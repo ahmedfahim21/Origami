@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { z } from "zod/v4";
 
 import { comparisonScale } from "@origami/core";
+import { EvidenceDialog, evidenceFor, type Evidence } from "./evidence";
+import { openWebSource } from "./sources-sheet";
 import { Button } from "@/components/ui/button";
 import { copyToClipboardWithMeta } from "@/components/ui/copy-button";
 
@@ -40,6 +42,13 @@ export function workspaceProgram(data: AppData) {
 
 function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
   const data = useContext(SourceContext)!;
+  const [evidence, setEvidence] = useState<Evidence>();
+  function valueButton(row: Item, key: string) {
+    const source = evidenceFor(data, row, key);
+    if (!source) return row.facts[key].text;
+    return <button type="button" className="rounded-sm text-left underline decoration-muted-foreground/50 decoration-dotted underline-offset-4 hover:decoration-current"
+      aria-label={"Show source for " + source.value} onClick={() => setEvidence(source)}>{source.value}</button>;
+  }
   const [picked, setPicked] = useState<string[]>([]);
   const [sort, setSort] = useState(field);
   const [reverse, setReverse] = useState(false);
@@ -71,6 +80,7 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
   }
   if (!rows.length) return <p className="p-4 text-sm">No verified values yet.</p>;
   return <section aria-label="Verified results" className="min-w-0 overflow-hidden rounded-2xl border bg-card text-sm">
+    <EvidenceDialog evidence={evidence} close={() => setEvidence(undefined)} open={openWebSource} />
     <div className="flex flex-wrap items-center gap-2 p-3">
       <span className="text-xs text-muted-foreground">{profile.name}</span>
       <span className="mr-auto pl-1 text-muted-foreground" role="status">{selected.length ? selected.length + " selected" : rows.length + " verified"}</span>
@@ -102,7 +112,7 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
           <div className="min-w-0 flex-1 wrap-anywhere">
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
               <span>{row.name}</span>
-              {axis && value !== undefined && <span className="max-w-full tabular-nums" title={row.facts[axis.key].quote ?? undefined}>{row.facts[axis.key].text}</span>}
+              {axis && value !== undefined && <span className="max-w-full tabular-nums" title={row.facts[axis.key].quote ?? undefined}>{valueButton(row, axis.key)}</span>}
               {mode === "recall" && <Button size="sm" variant="secondary" aria-expanded={showing} onClick={() => setReveal(showing ? reveal.filter(k => k !== id) : [...reveal,id])}>{showing ? "Hide" : "Reveal"}</Button>}
             </div>
             {axis && scale && value !== undefined &&
@@ -114,7 +124,7 @@ function WorkspaceRows({ mode, field }: { mode: Mode; field: string }) {
             {details.length > 0 && (mode !== "recall" || showing) && <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs leading-relaxed">
               {details.map(f => <div key={f.key} title={row.facts[f.key].quote ?? undefined}>
                 <dt className="inline text-muted-foreground">{f.label} </dt>
-                <dd className="inline tabular-nums">{row.facts[f.key].text}
+                <dd className="inline tabular-nums">{valueButton(row, f.key)}
                   {row.facts[f.key].alternatives?.map(a => <span key={a.tabId} className="text-amber-700 dark:text-amber-300"> / {a.text}</span>)}
                   {row.facts[f.key].was && <span className="text-muted-foreground"> · was {row.facts[f.key].was}</span>}
                 </dd>

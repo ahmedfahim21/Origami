@@ -4,6 +4,7 @@ import type { AppData } from "@origami/core";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 
+import { EvidenceDialog, resolveEvidence, type Evidence } from "./evidence";
 import { json } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
 import type { FromSandbox, ToSandbox } from "@/sandbox/runner";
@@ -47,6 +48,7 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
   const [height, setHeight] = useState(480);
 
   // Keep the latest callbacks without re-running effects when the page re-renders.
+  const [evidence, setEvidence] = useState<Evidence>();
   const handlers = useRef({ save, openSource, onError });
   handlers.current = { save, openSource, onError };
   // Saved state is sent once per render of the app; later saves come from the app itself.
@@ -91,7 +93,11 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
           handlers.current.save(m.key, m.value);
           break;
         case "source":
-          handlers.current.openSource({ url: m.url, quote: m.quote, value: m.value });
+          if (m.value != null || m.quote != null) {
+            setEvidence(resolveEvidence(data, m));
+          } else if (data.tabs.some(tab => tab.url === m.url)) {
+            handlers.current.openSource({ url: m.url, quote: null, value: null });
+          }
           break;
         case "error":
           console.error("sandbox: the app reported a problem:", m.message);
@@ -101,7 +107,7 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, []);
+  }, [data]);
 
   useEffect(() => {
     if (!ready || !prepared || prepared.data !== data || prepared.code !== code || !frame.current?.contentWindow) return;
@@ -126,6 +132,7 @@ export function SandboxApp({ code, data, saved, save, openSource, onError, theme
       </div>}
       {rendered && (prepared?.code !== code || prepared.data !== data) &&
         <div role="status" className="absolute right-3 top-2 z-10 rounded-full border bg-background px-3 py-1 text-xs shadow-sm">Updating…</div>}
+      <EvidenceDialog evidence={evidence} close={() => setEvidence(undefined)} open={openSource} />
       <iframe
         ref={frame}
         inert={!rendered}
