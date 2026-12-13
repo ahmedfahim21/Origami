@@ -52,3 +52,14 @@
   --font-weight-semibold: 400;
   --font-weight-bold: 400;
 }
+
+/* Unknown work has no percentage. Measured days use the real count instead. */
+@media (prefers-reduced-motion: no-preference) {
+  .build-sweep {
+    animation: build-sweep 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes build-sweep {
+    from { transform: translateX(0); }
+    to { transform: translateX(200%); }
+  }
+}

@@ -88,3 +88,21 @@ it("renders only the available study days, keeps the last week short, and distin
   expect(html).not.toContain('aria-label="Day 11');
   expect(html).not.toContain("lines written");
 });
+
+it("keeps build activity visible through save and never fills an unknown progress bar", () => {
+  const render = (stage: string) => renderToStaticMarkup(<Building title="Choices" stage={stage}
+    sources={[]} preview={DEMO_DATA} onStop={() => {}} />);
+  const writing = render("Writing the app");
+  expect(writing).toContain("Building your comparison");
+  expect(writing).toContain("Preview available");
+  expect(writing).toContain("sticky top-0");
+  expect(writing).toContain("Stop building");
+  expect(writing).toMatch(/role="progressbar"[^>]*aria-label="Building your comparison"[^>]*><div class="build-sweep/);
+  const saving = render("Saving");
+  expect(saving).toContain("Saving to your library");
+  expect(saving).not.toContain("Stop building");
+  const paused = render("Paused");
+  expect(paused).toContain("Build paused");
+  expect(paused).not.toContain("build-sweep");
+  expect(paused).not.toContain("animate-spin");
+});

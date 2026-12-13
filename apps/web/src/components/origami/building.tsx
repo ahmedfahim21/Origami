@@ -23,25 +23,76 @@ export interface BuildingSource {
 
 const Results = memo(LiveWorkspace);
 
-function WritingStatus({ lines = 0, repairing, study }: { lines?: number; repairing: boolean; study?: StudyDraft }) {
+type BuildStatus = {
+  stage: string;
+  sources: BuildingSource[];
+  preview?: AppData;
+  study?: StudyDraft;
+  lines?: number;
+  onStop?: () => void;
+};
+
+function activity({ stage, sources, preview, study, lines }: BuildStatus) {
+  if (stage === "Saving") return "Saving to your library";
+  if (stage === "Paused") return "Build paused";
+  if (stage === "Resuming") return "Resuming your schedule";
+  if (study) {
+    if (study.days.length === study.total) return "Checking your schedule";
+    return (stage.includes("fixing") ? "Resuming at day " : "Planning day ") + (study.days.length + 1);
+  }
+  if (!preview) {
+    const pending = sources.filter(s => s.state === "reading");
+    return pending.length === 1 && stage.startsWith("Reading") ? "Reading " + pending[0].label : stage;
+  }
+  if (stage.includes("fixing")) return "Checking and repairing controls";
+  if (preview.idea.kind === "learn") return "Building practice cards";
+  if (preview.idea.kind === "decide") return "Building your comparison";
+  return lines ? "Building your plan" : "Preparing your plan";
+}
+
+function BuildActivity(props: BuildStatus) {
+  const { study, stage, onStop, preview, sources } = props;
   const [seconds, setSeconds] = useState(0);
+  const paused = stage === "Paused";
   useEffect(() => {
+    if (paused) return;
     const start = Date.now();
     const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
     return () => clearInterval(timer);
-  }, []);
-  const ready = study?.days.length;
-  const message = !study ? (repairing ? "Checking controls" : lines ? "Building controls" : "Preparing the layout")
-    : repairing ? "Resuming at day " + (study.days.length + 1)
-    : !ready ? "Planning your first session"
-    : ready === study.total ? "Checking your schedule"
-    : ready + " of " + study.total + " days ready";
-  return <span className="inline-flex flex-wrap items-center gap-2 tabular-nums">
-    <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden />
-    <span>{message}</span>
-    {study && <span role="status" className="sr-only">{ready ? "Day 1 is ready. Start whenever you like." : "Preparing Day 1"}</span>}
-    <span aria-hidden className="hidden sm:inline">· {seconds}s</span>
-  </span>;
+  }, [paused]);
+  const ready = study?.days.length ?? 0;
+  const message = activity(props);
+  const measured = !!study?.total && ready > 0 && ready < study.total && stage !== "Resuming";
+  const seen = sources.filter(s => s.state !== "reading").length;
+  const detail = paused ? "Not saved" : stage === "Saving" ? "Opening your app next"
+    : study && ready ? ready + " of " + study.total + " days ready"
+    : study ? "You can start with day 1 as soon as it appears"
+    : preview ? "Preview available while Origami works"
+    : sources.length ? seen + " of " + sources.length + " sources checked" : "Getting started";
+  return <section aria-label="Build progress" className="sticky top-0 z-10 bg-background py-2">
+    <div className="flex items-center gap-3 rounded-2xl border bg-card px-3 py-3 sm:px-4">
+      {!paused && <span className="grid size-9 shrink-0 place-items-center rounded-full bg-lavender text-lavender-ink">
+        <LoaderCircle className="size-5 motion-safe:animate-spin" aria-hidden />
+      </span>}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <span className="truncate tracking-tight" title={message}>{message}</span>
+          {!paused && <span aria-hidden className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{seconds}s</span>}
+        </div>
+        <p className="text-xs text-muted-foreground tabular-nums">{detail}</p>
+        <span role="status" className="sr-only">{study && measured ? "Day 1 is ready. Building the remaining days." : message}</span>
+        {!paused && <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={measured ? "Days ready" : message}
+          aria-valuemin={0} aria-valuenow={measured ? ready : undefined} aria-valuemax={measured ? study?.total ?? undefined : undefined}>
+          {measured ? <div className="h-full origin-left rounded-full bg-lavender-ink dark:bg-lavender"
+            style={{ transform: "scaleX(" + ready / study!.total! + ")" }} />
+            : <div className="build-sweep h-full w-1/3 rounded-full bg-lavender-ink dark:bg-lavender" />}
+        </div>}
+      </div>
+      {!paused && stage !== "Saving" && onStop && <Button variant="ghost" size="sm" onClick={onStop} aria-label="Stop building">
+        <Square className="fill-current" /><span className="hidden sm:inline">Stop</span>
+      </Button>}
+    </div>
+  </section>;
 }
 
 export function Building({
@@ -53,16 +104,7 @@ export function Building({
   lines,
   study,
   onStop,
-}: {
-  title: string;
-  stage: string;
-  sources: BuildingSource[];
-  preview?: AppData;
-  partial?: AppData;
-  lines?: number;
-  study?: StudyDraft;
-  onStop?: () => void;
-}) {
+}: BuildStatus & { title: string; partial?: AppData }) {
   const data = preview ?? partial;
   const paused = stage === "Paused";
   const frozen = paused || stage === "Saving" || stage === "Resuming";
@@ -70,42 +112,21 @@ export function Building({
   const [evidence, setEvidence] = useState<Evidence>();
   const plan = study && preview;
   const items = useMemo(() => plan ? toRuntimeItems(plan, siteOf) : null, [plan]);
-  const stopButton = onStop && <Button variant="outline" size="sm" onClick={onStop}>
-    <Square className="fill-current" /> Stop
-  </Button>;
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-4">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-4">
       <div className="flex items-center gap-4">
         {art ? <img src={art} alt="" className="h-12 w-14 shrink-0 rounded-xl sm:h-20 sm:w-28 sm:rounded-2xl object-cover" />
           : <Ori flavor={flavorOf(title)} mood="folding" className="h-20 w-28 shrink-0 p-3" />}
         <div className="min-w-0">
           <h2 className="line-clamp-2 wrap-anywhere text-lg sm:text-2xl tracking-tight">{title}</h2>
-          <p className="text-sm text-muted-foreground">
-            {preview && !frozen
-              ? <WritingStatus study={study} lines={lines} repairing={stage.includes("fixing")} />
-              : <span role="status">{paused ? study?.days.length + " days ready · Not saved" : stage}</span>}
-          </p>
         </div>
-        {study && <div className="ml-auto">{stopButton}</div>}
       </div>
-      {study && preview && items ? <>
-        <div className="h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Days ready"
-          aria-valuemin={0} aria-valuenow={study.total ? study.days.length : undefined} aria-valuemax={study.total ?? undefined}>
-          <div className="h-full origin-left bg-good" style={{ transform: "scaleX(" + (study.total ? study.days.length / study.total : 0) + ")" }} />
-        </div>
+      <BuildActivity stage={stage} preview={preview} study={study} sources={sources} lines={lines} onStop={onStop} />
+      {study && preview && items && <>
         <EvidenceDialog evidence={evidence} close={() => setEvidence(undefined)} open={openWebSource} />
         <StudyView {...study} disabled={frozen} items={items} idea={preview.idea}
           open={source => setEvidence(resolveEvidence(preview, source))} />
-      </> : <ol aria-label="Build progress" className="grid grid-cols-3 gap-2 text-xs">
-        {["Read sources", "Build controls", "Save"].map((label, index) => {
-          const step = stage === "Saving" ? 2 : preview ? 1 : 0;
-          return <li key={label} aria-current={step === index ? "step" : undefined}
-            className={index > step ? "text-muted-foreground" : ""}>
-            <div className={"mb-2 h-1 rounded-full transition-colors " + (index < step ? "bg-good" : index === step ? "bg-primary" : "bg-muted")} />
-            {label}
-          </li>;
-        })}
-      </ol>}
+      </>}
       {sources.length > 0 && (
         <details key={preview ? "complete" : "reading"} open={!preview} className="text-sm">
           <summary className="cursor-pointer text-muted-foreground">{sources.filter(s => s.state === "done").length} of {sources.length} sources used
@@ -144,7 +165,6 @@ export function Building({
         <summary className="cursor-pointer text-sm text-muted-foreground">Review planning inputs</summary>
         <div className="mt-3"><Results data={data} /></div>
       </details> : <Results data={data} />)}
-      {!study && stopButton && <div>{stopButton}</div>}
     </div>
   );
 }
