@@ -1,3 +1,4 @@
+import { MacFilm } from "@/components/origami/landing/mac-film";
 import { publicMetadata } from "@/lib/public-metadata";
 import { OrigamiMark } from "@origami/core/kit";
 import { ArrowDown, ArrowUpRight, Laptop } from "lucide-react";
@@ -80,11 +81,13 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
               <Link href="/docs"><Laptop /> Get for Mac</Link>
             </Button>
             <Button asChild size="lg" variant="outline" className="h-12 rounded-full bg-card sm:px-6 sm:text-base">
-              <a href="#examples">Try an example <ArrowDown /></a>
+              <a href="#tour">See how it works <ArrowDown /></a>
             </Button>
           </div>
           <PaperScene />
         </section>
+        <MacFilm />
+        <h2 className={styles.heading + " mt-20 mb-6 text-center"}>Try it <em>yourself</em>.</h2>
         <Playground example={typeof example === "string" ? example : undefined} />
         <section className="mx-auto max-w-[1060px] pt-24 pb-8">
           <h2 className={styles.heading + " text-center"}>From the notch <em>to your desktop</em>.</h2>
