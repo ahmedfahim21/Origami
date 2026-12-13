@@ -29,6 +29,11 @@ const config: NextConfig = {
   outputFileTracingRoot: join(import.meta.dirname, "../.."),
   outputFileTracingIncludes: {
     "/api/sandbox": [
+      // Lightning CSS chooses its platform package dynamically at module load.
+      // Trace files via the sibling package path where Node actually resolves them.
+      "../../node_modules/.pnpm/lightningcss@*/node_modules/lightningcss-*/{*.node,package.json}",
+      "../../node_modules/lightningcss-*/{*.node,package.json}",
+      "./node_modules/lightningcss-*/{*.node,package.json}",
       "./src/app/globals.css",
       "./node_modules/@origami/core/{package.json,src/ui/ui.css,src/ui/kit/shadcn.css}",
       "./node_modules/@fontsource-variable/geist/{package.json,index.css}",
