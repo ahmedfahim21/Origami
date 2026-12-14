@@ -196,6 +196,18 @@ import OpenUIApple
         #expect(Set(pages) == Set(list.items.indices))
     }
 
+    @Test func progressMarksKeepSmallCountsExactAndNeverRoundUpToDone() {
+        let short = ProgressMarks(current: 1, total: 3)
+        #expect(short.percent == "33%")
+        #expect((0..<short.count).map(short.fill) == [1, 0, 0])
+        let long = ProgressMarks(current: 149, total: 150)
+        #expect(long.count == 28 && long.fill(27) > 0 && long.fill(27) < 1)
+        #expect(ProgressMarks(current: 999, total: 1000).percent == "99%")
+        #expect(ProgressMarks(current: 1, total: 1000).percent == "<1%")
+        #expect(ProgressMarks(current: 0, total: 7).percent == "0%")
+        #expect(ProgressMarks(current: 7, total: 7).percent == "100%")
+    }
+
     @Test func slotFamilyPreviewsFitTheEditor() throws {
         let now = try #require(ISO8601DateFormatter().date(from: "2026-12-13T10:00:00Z"))
         let entry = AnswerEntry(date: now, title: "Indiranagar", primary: .init(label: "Rent", value: "₹32,000"), secondary: .init(label: "Metro", value: "6 min"))
@@ -207,11 +219,11 @@ import OpenUIApple
             .init(name: "Whitefield", display: "₹26,000", fraction: 0.65),
             .init(name: "Domlur", display: "₹30,000", fraction: 0.75)])
         let trip = AnswerVisual.countdown(day: now.addingTimeInterval(86400 * 9))
-        let ring = AnswerVisual.progress(current: 9, total: 12)
+        let ring = AnswerVisual.progress(current: 9, total: 14)
         let list = AnswerVisual.list(names: ["Arrays","Maps","Graphs","Sorting","Heaps","Revision"], total: 7)
         func face(_ size: SlotSize, _ visual: AnswerVisual?, title: String) -> some View {
             let value = AnswerEntry(date: now, title: title, primary: entry.primary, secondary: entry.secondary, visual: visual)
-            return WidgetFace(entry: value, linked: size.slot < 3, size: size, now: now)
+            return WidgetFace(entry: value, linked: size == .medium, size: size, now: now)
                 .padding(16).frame(width: size.dimensions.width, height: size.dimensions.height)
                 .background(SnapshotBackground(entry: value))
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -229,16 +241,18 @@ import OpenUIApple
             }
         }
         if let path = ProcessInfo.processInfo.environment["ORIGAMI_WIDGET_PREVIEW"] {
+            let focusPath = try #require(ProcessInfo.processInfo.environment["ORIGAMI_FOCUS_PREVIEW"])
+            let focus = try #require(NSImage(contentsOfFile: focusPath))
             let sheet = HStack(spacing: 22) {
                 face(.large, chart, title: "Bengaluru flats")
                 VStack(spacing: 22) {
-                    face(.medium, nil, title: "Indiranagar")
+                    face(.medium, ring, title: "Interview prep")
                     HStack(spacing: 22) {
-                        face(.small, ring, title: "Interview prep")
                         face(.small, trip, title: "Jaipur trip")
+                        Image(nsImage: focus).resizable().frame(width: 158, height: 158)
                     }
                 }
-            }.padding(24).background(Color(red: 0.92, green: 0.91, blue: 0.89))
+            }.padding(24).background(Color(red: 0.91, green: 0.92, blue: 0.97))
             let renderer = ImageRenderer(content: sheet)
             renderer.scale = 2
             let image = try #require(renderer.cgImage)
