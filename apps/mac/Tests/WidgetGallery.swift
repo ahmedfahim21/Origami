@@ -44,6 +44,19 @@ import WidgetKit
         vacant.gallery = true
         precondition(vacant.vacantPreview)
         precondition(!SnapshotItem(slot: 2, value: nil, failed: true, gallery: true).vacantPreview)
+        if let path = ProcessInfo.processInfo.environment["ORIGAMI_FOCUS_PREVIEW"] {
+            let face = FocusFace(entry: FocusEntry("Hash maps", 25), hasBackground: true)
+                .padding(16).frame(width: 158, height: 158)
+                .background(FocusBackground())
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            let renderer = ImageRenderer(content: face)
+            renderer.scale = 3
+            guard let image = renderer.cgImage,
+                  let bytes = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+                fatalError("Could not render Focus")
+            }
+            try bytes.write(to: URL(filePath: path))
+        }
         print("Verified four fixed widget sizes, vacant gallery state, Checklist and Focus")
     }
 }

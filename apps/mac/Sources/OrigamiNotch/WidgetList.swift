@@ -143,8 +143,24 @@ struct PaperBanner: View {
 struct SnapshotBackground: View {
     let entry: AnswerEntry?
     var body: some View {
+        switch entry?.visual {
+        case .progress:
+            LinearGradient(colors: [Color(red: 0.29, green: 0.2, blue: 0.65), Color(red: 0.15, green: 0.1, blue: 0.39)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .countdown:
+            LinearGradient(colors: [Color(red: 0.7, green: 0.1, blue: 0.3), Color(red: 0.43, green: 0.04, blue: 0.23)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "calendar").resizable().scaledToFit().foregroundStyle(.white.opacity(0.08))
+                        .rotationEffect(.degrees(-15)).offset(x: 33, y: 28)
+                }.clipped().accessibilityHidden(true)
+        default: illustrated
+        }
+    }
+
+    private var illustrated: some View {
         let asset = PaperArt.asset([entry?.title, entry?.primary.label, entry?.secondary?.label].compactMap { $0 }.joined(separator: " "))
-        Color(red: 0.1, green: 0.12, blue: 0.18).overlay {
+        return Color(red: 0.1, green: 0.12, blue: 0.18).overlay {
             if let art = PaperArt.image(asset) {
                 Image(nsImage: art).resizable().scaledToFill()
                     .overlay(LinearGradient(colors: [.black.opacity(0.56), .clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))

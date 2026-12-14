@@ -89,7 +89,7 @@ For a private study plan, choose Progress. If the plan reports several measures,
 
 Focus (small) and Checklist (medium) work independently of the four slots. Edit Focus to set the subject and duration, then start or stop it on the desktop. It has no alarm. For an independent checklist, choose ⌃⌥W → More → Copy unfinished tasks for Origami Checklist and use Import list on the widget. Identical imported lists share progress. With larger text, Checklist can show two tasks per page. Use the arrow to reach the remaining tasks.
 
-<p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Native sample previews of a Bengaluru rent comparison, an Indiranagar rent and metro card, a study progress ring and a focus timer"></p>
+<p align="center"><img width="760" src="apps/web/public/guide/snapshot.webp" alt="Native sample previews of a Bengaluru rent comparison, a study progress grid, a Jaipur countdown and a focus timer"></p>
 
 | Layout | What appears on the desktop | Updates |
 | --- | --- | --- |

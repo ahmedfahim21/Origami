@@ -18,7 +18,7 @@ const scenes = [
   ["One checkmark, two views.", "The first day is complete. The linked widget follows the saved plan when macOS refreshes."],
   ["Completion and Focus.", "One day down. Start a 25-minute session for hash maps with the separate Focus widget."],
 ];
-const topics = [
+export const topics = [
   ["Arrays and sorting", "Merge two sorted arrays"],
   ["Hash maps", "Find the first repeated value"],
   ["Graphs", "Trace a breadth-first search"],
@@ -51,12 +51,13 @@ function TitleBar({ title }: { title: string }) {
   return <div className={s.titlebar}><i/>{title}</div>;
 }
 
-function Completion({ done }: { done: boolean }) {
+export function Completion({ count }: { count: number }) {
   return <div className={s.face}>
     <div>Slot 1 <Link2/> Linked</div>
     <div>
-      <div className={s.ring}>{done ? "33%" : "0%"}</div>
-      <div>Interview prep<small>{done ? 1 : 0} of 3 complete</small></div>
+      <div>Interview prep<span>{Math.round(100 * count / topics.length)}%</span><small>{count} of {topics.length} complete</small></div>
+      <div className={s.marks} aria-hidden="true">{topics.map(([name], i) =>
+        <i key={name} data-filled={i < count}/>)}</div>
     </div>
   </div>;
 }
@@ -179,10 +180,10 @@ export function MacFilm() {
             <div className={s.editor}>
               <div>Desktop widget <small>Medium</small></div>
               <div>Progress</div>
-              <Completion done={false}/>
+              <Completion count={0}/>
               <div>Linked <span>Publish to Slot 1</span></div>
             </div>
-            <div className={s.widget}><Completion done={scene.sync >= .5}/></div>
+            <div className={s.widget}><Completion count={Number(scene.sync >= .5)}/></div>
             <Image className={s.focus} unoptimized src="/guide/focus.webp" width={192} height={192} alt=""/>
             <div className={s.apps}>
               {dock.map(app => <AppIcon key={app} app={app}/>)}<OrigamiMark/>

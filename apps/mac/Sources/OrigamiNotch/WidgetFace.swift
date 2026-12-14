@@ -61,6 +61,61 @@ struct WidgetTypography: DynamicProperty {
     var caption: Font { category.isAccessibilitySize ? .body : .caption }
 }
 
+/// Keep the numerator exact. Only compress the decorative marks for long plans.
+struct ProgressMarks {
+    let current: Int
+    let total: Int
+    var count: Int { min(total, 28) }
+    var fraction: Double { total > 0 ? Double(current) / Double(total) : 0 }
+    var percent: String {
+        if current == total { return "100%" }
+        if current > 0 && fraction < 0.01 { return "<1%" }
+        return "\(min(99, Int((fraction * 100).rounded())))%"
+    }
+    func fill(_ index: Int) -> Double {
+        min(1, max(0, fraction * Double(count) - Double(index)))
+    }
+}
+
+private struct ProgressTicket: View {
+    let marks: ProgressMarks
+    let title: String
+    let small: Bool
+    private let mint = Color(red: 0.7, green: 1, blue: 0.83)
+
+    var body: some View {
+        let stack = small ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+                          : AnyLayout(HStackLayout(spacing: 14))
+        stack {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: title).font(.system(size: small ? 13 : 16)).lineLimit(small ? 1 : 2)
+                Text(marks.percent).font(.system(size: small ? 32 : 38, design: .rounded))
+                    .monospacedDigit().foregroundStyle(mint)
+                Text("\(marks.current) of \(marks.total) complete").font(.system(size: small ? 11 : 13))
+            }.lineLimit(1).minimumScaleFactor(0.72)
+            if !small { Spacer(minLength: 0) }
+            Canvas { context, bounds in
+                let columns = min(marks.count, small ? 14 : (marks.count > 14 ? 7 : 5))
+                guard columns > 0 else { return }
+                let rows = (marks.count + columns - 1) / columns
+                let width = bounds.width / CGFloat(columns)
+                let height = bounds.height / CGFloat(rows)
+                for i in 0..<marks.count {
+                    let rect = CGRect(x: CGFloat(i % columns) * width, y: CGFloat(i / columns) * height,
+                                      width: width, height: height).insetBy(dx: small ? 1 : 2, dy: small ? 1 : 2)
+                    let tile = Path(roundedRect: rect, cornerRadius: small ? 3 : 5)
+                    context.fill(tile, with: .color(.white.opacity(0.18)))
+                    var ink = context
+                    ink.clip(to: Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width * marks.fill(i), height: rect.height)))
+                    ink.fill(tile, with: .color(mint))
+                }
+            }
+            .frame(width: small ? nil : 126, height: small ? 20 : 78)
+            .accessibilityHidden(true)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: small ? .bottomLeading : .leading)
+    }
+}
+
 /// The editor and extension use the same typography, spacing and family breakpoints.
 struct WidgetFace: View {
     let entry: AnswerEntry
@@ -69,7 +124,7 @@ struct WidgetFace: View {
     var now: Date = .now
     private var typography = WidgetTypography()
 
-    // The ring view allows one line on small widgets. Keep the metric legible
+    // The compact face allows one line on small widgets. Keep the metric legible
     // while retaining the full plan title in the publication and editor.
     var displayEntry: AnswerEntry {
         guard size == .small, case .progress = entry.visual,
@@ -99,7 +154,12 @@ struct WidgetFace: View {
             .font(typography.caption).lineLimit(1).foregroundStyle(.white.opacity(0.9))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Slot \(size.slot), \(mode)")
-            AnswerVisualView(entry: displayEntry, visual: entry.visual, family: size.family, now: now)
+            if case .progress(let current, let total) = entry.visual, !size.tall, spacing.scale <= 1.2 {
+                ProgressTicket(marks: ProgressMarks(current: current, total: total),
+                               title: displayEntry.title, small: size == .small)
+            } else {
+                AnswerVisualView(entry: displayEntry, visual: entry.visual, family: size.family, now: now)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(.white)

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseHTML } from "linkedom";
 import { expect, it } from "vitest";
-import { MacFilm } from "./mac-film";
+import { MacFilm, Completion } from "./mac-film";
 
 it("shows the same reviewed sources in the notch and workspace without requiring input", () => {
   const { document } = parseHTML(renderToStaticMarkup(<MacFilm/>));
@@ -17,4 +17,12 @@ it("shows the same reviewed sources in the notch and workspace without requiring
   expect(screen.querySelectorAll("button,input,a")).toHaveLength(0);
   expect(tour.querySelector("a")?.getAttribute("href")).toBe("#examples");
   expect(tour.querySelector("ol")?.children).toHaveLength(8);
+});
+
+it.each([[0, "0%"], [1, "33%"], [2, "67%"], [3, "100%"]] as const)("matches the study widget to %i completed days", (count, percent) => {
+  const { document } = parseHTML(renderToStaticMarkup(<Completion count={count}/>));
+  expect(document.querySelector("span")?.textContent).toBe(percent);
+  expect(document.querySelector("small")?.textContent).toBe(count + " of 3 complete");
+  expect(document.querySelectorAll('[data-filled="true"]')).toHaveLength(count);
+  expect(document.querySelectorAll('[data-filled="false"]')).toHaveLength(3 - count);
 });
