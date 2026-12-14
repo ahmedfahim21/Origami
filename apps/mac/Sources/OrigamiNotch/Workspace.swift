@@ -226,6 +226,7 @@ struct WorkspaceInput {
         window.contentViewController = split
         window.toolbar = bar
         window.setContentSize(size)
+        NotificationCenter.default.addObserver(self, selector: #selector(cardUpdated(_:)), name: LiveUpdates.updated, object: nil)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "origamiWorkspace")
@@ -527,6 +528,16 @@ struct WorkspaceInput {
 
     @objc func findSavedTool(_ sender: Any?) { manager?.showLibrary(search: true) }
 
+    @objc private func cardUpdated(_ notification: Notification) {
+        guard let card = notification.object as? DesktopCard,
+              let id = card.live?.appId, let appID, UUID(uuidString: id) == appID,
+              !closing, !failed else { return }
+        // Invoke the workspace's existing revision check, which protects unsaved controls.
+        web.evaluateJavaScript("window.dispatchEvent(new Event('origamiRevision'))") { _, error in
+            if let error { log("Origami: workspace revision check failed: \(error.localizedDescription)") }
+        }
+    }
+
     func focusSearch() {
         window?.makeFirstResponder(web)
         web.evaluateJavaScript("""
@@ -596,6 +607,7 @@ struct WorkspaceInput {
         finishOpening()
         web.configuration.userContentController.removeScriptMessageHandler(forName: "origamiWorkspace", contentWorld: .page)
         web.stopLoading()
+        NotificationCenter.default.removeObserver(self, name: LiveUpdates.updated, object: nil)
         web.navigationDelegate = nil
         web.uiDelegate = nil
         window?.delegate = nil
