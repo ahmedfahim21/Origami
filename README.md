@@ -42,7 +42,7 @@ AI generation uses the hosted service. For offline work, press <kbd>Control</kbd
 
 ## Architecture
 
-![Origami reviews Mac sources in the notch, builds apps with Sarvam and Claude, and links the workspace to the original values, desktop widgets and Mac actions. Collect works offline.](diagrams/architecture.webp)
+![Origami reviews Mac sources in the notch. Sarvam transcribes speech and extracts facts, Claude builds the app, and linked widgets show saved progress. Collect works offline.](diagrams/architecture.webp)
 
 [Editable Excalidraw source](diagrams/architecture.excalidraw)
 
