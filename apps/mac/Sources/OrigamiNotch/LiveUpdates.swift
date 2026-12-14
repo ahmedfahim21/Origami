@@ -291,7 +291,7 @@ struct WidgetLink: Codable, Equatable {
                 }
             }
             do {
-                let lines = await reader.approvedLines(sources)
+                let lines = await reader.approvedLines(sources, automatic: !force)
                 guard generation == session, old.watches[id] == settings.watches[id] else { return }
                 let input = sources.compactMap { source -> [String: Any]? in
                     guard source.app.isEmpty || lines[source.id] != nil else { return nil }
@@ -312,6 +312,10 @@ struct WidgetLink: Codable, Equatable {
                 for source in sources where !source.app.isEmpty && lines[source.id] == nil {
                     if source.tabKey == nil {
                         issues.append("Reopen " + source.title + " in " + source.app + " to refresh it.")
+                        continue
+                    }
+                    if source.bundle == BraveRead.bundle {
+                        issues.append("Keep the original Brave tab in its front window. Automatic reads pause while you use Brave. Choose Check now to retry.")
                         continue
                     }
                     issues.append("Couldn’t read \(source.title). Keep one copy of this page in the front browser window. Close duplicate tabs.")
@@ -367,7 +371,7 @@ struct UpdateEditor: View {
                         })) {
                             VStack(alignment: .leading) {
                                 Text(source.title).lineLimit(1)
-                                Text(source.app.isEmpty ? source.url : source.app + (approved?.tabKey != nil ? " · Same tab on this Mac" : available ? " · Exact window title" : " · Unavailable"))
+                                Text(source.app.isEmpty ? source.url : source.app + (approved?.bundle == BraveRead.bundle ? " · Briefly selects this tab, then returns" : approved?.tabKey != nil ? " · Same tab on this Mac" : available ? " · Exact window title" : " · Unavailable"))
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             }
                         }.disabled(!available && !selected.contains(source.id))
