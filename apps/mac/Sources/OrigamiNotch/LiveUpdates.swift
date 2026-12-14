@@ -128,6 +128,7 @@ struct WidgetLink: Codable, Equatable {
 
 @MainActor final class LiveUpdates: ObservableObject {
     static let shared = LiveUpdates()
+    static let updated = Notification.Name("OrigamiReviewedCardUpdated")
     struct Settings: Codable, Equatable {
         var watches: [String: [LiveContext.Source]] = [:]
         var widgets: [Int: WidgetLink] = [:]
@@ -276,7 +277,10 @@ struct WidgetLink: Codable, Equatable {
         let old = settings
         let requested = slots
         let sources = !controlsOnly && (force || due(id)) ? settings.watches[id, default: []] : []
-        if !sources.isEmpty { lastRead[id] = .now }
+        if !sources.isEmpty {
+            lastRead[id] = .now
+            status[id] = "Checking sources…"
+        }
         Task {
             defer {
                 if generation == session {
@@ -303,13 +307,14 @@ struct WidgetLink: Codable, Equatable {
                 guard let card = reply.card, card.live?.appId == id, let warnings = reply.warnings else {
                     throw CardDocument.DocumentError(message: reply.error ?? "Invalid update response.")
                 }
+                NotificationCenter.default.post(name: Self.updated, object: card)
                 var issues = warnings
                 for source in sources where !source.app.isEmpty && lines[source.id] == nil {
                     if source.tabKey == nil {
                         issues.append("Reopen " + source.title + " in " + source.app + " to refresh it.")
                         continue
                     }
-                    issues.append("Couldn’t read \(source.title). Keep the original tab open in the front browser window.")
+                    issues.append("Couldn’t read \(source.title). Keep one copy of this page in the front browser window. Close duplicate tabs.")
                 }
                 for (slot, link) in old.widgets.sorted(by: { $0.key < $1.key }) where link.appId == id && link == settings.widgets[slot] {
                     guard slots.matches(requested, slot: slot) else {
