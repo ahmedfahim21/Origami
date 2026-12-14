@@ -510,7 +510,26 @@ private struct AskView: View {
                                             Text(file.name).foregroundStyle(.secondary)
                                             Text(file.lines.joined(separator: "\n"))
                                         case .selection(let text): Text(text)
-                                        case .tab(let url, _): Text(url)
+                                        case .tab:
+                                            switch source.tabState {
+                                            case .ready(let lines, let method):
+                                                Text(method + " · Only this text and page label will be sent").foregroundStyle(.secondary)
+                                                Text(lines.joined(separator: "\n"))
+                                            case .reading: ProgressView("Reading this tab on your Mac…").controlSize(.small)
+                                            case .pending: Button("Read on this Mac") { model.readPage(source.id) }
+                                            case .publicPage:
+                                                Text("Public fetch · " + (source.publicURL ?? ""))
+                                                Button("Read locally instead") { model.readPage(source.id) }
+                                            case .blocked(let reason):
+                                                Text(reason)
+                                                HStack {
+                                                    Button("Retry") { model.readPage(source.id) }
+                                                    Button("Capture region", action: selectOnScreen)
+                                                    if let url = source.publicURL {
+                                                        Button("Use public URL…") { model.usePublicPage(source.id) }.help(url)
+                                                    }
+                                                }
+                                            }
                                         case .window(_, let lines): Text(lines.joined(separator: "\n"))
                                         case .shot(let shot):
                                             if shot.needsPicture {
@@ -605,12 +624,16 @@ private struct AskView: View {
 }
 
 private struct SourceList: View {
+    @State private var choosingBrowser = false
+    private var browsers: [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter { ScreenReader.browsers[$0.bundleIdentifier ?? ""] != nil }
+    }
     @ObservedObject var model: NotchModel
     let selectOnScreen: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 14) {
+            HStack(spacing: 9) {
                 Text(model.included.isEmpty ? "Choose sources" : "Sources · \(model.included.count) selected")
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -619,9 +642,13 @@ private struct SourceList: View {
                         .help("Choose what to add to a desktop widget")
                 }
                 if !model.included.isEmpty {
-                    Button { model.reviewing.toggle() } label: {
+                    Button { model.reviewing.toggle(); if model.reviewing { model.readSelectedTabs() } } label: {
                         Label(model.reviewing ? "Hide Preview" : "Review", systemImage: "eye")
                     }.help("Review what will be sent")
+                }
+                if !browsers.isEmpty {
+                    Button { choosingBrowser.toggle() } label: { Image(systemName: "square.on.square") }
+                        .accessibilityLabel("Browser tabs").help("Find a tab in a running browser")
                 }
                 Button(action: model.chooseFile) { Label("File", systemImage: "paperclip") }
                     .help("Review a PDF, text file or spreadsheet export")
@@ -631,9 +658,22 @@ private struct SourceList: View {
                 }.help("Drag around part of the screen")
             }
             .buttonStyle(.borderless).font(.system(size: 12)).frame(height: 24).padding(.horizontal, 4)
+            if choosingBrowser || model.loadingTabs {
+                HStack {
+                    if model.loadingTabs { ProgressView("Reading tab titles…").controlSize(.small) }
+                    else {
+                        Text("Show tabs from").foregroundStyle(.secondary)
+                        ForEach(browsers, id: \.processIdentifier) { browser in
+                            if let id = browser.bundleIdentifier, let name = browser.localizedName {
+                                Button(name) { choosingBrowser = false; model.showTabs(id, name: name) }
+                            }
+                        }
+                    }
+                }.font(.caption)
+            }
             if !model.sources.isEmpty {
                 ScrollView {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         ForEach(model.sources) { source in
                             SourceRow(source: source) { model.toggle(source.id) }
                         }
@@ -665,7 +705,7 @@ private struct SourceRow: View {
                 }
                 Text(source.title).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
-                Text(source.app).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(source.method).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Image(systemName: source.included ? "checkmark.circle.fill" : "circle")
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(source.included ? Color.white : Color.secondary.opacity(0.6), Color(nsColor: .systemBlue))
@@ -676,7 +716,7 @@ private struct SourceRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityValue(source.included ? "Selected" : "Not selected")
+        .accessibilityValue((source.included ? "Selected" : "Not selected") + " · " + source.method)
         .help(source.progressTitle)
     }
 }

@@ -8,10 +8,33 @@ struct CardDocument {
     let card: DesktopCard
     let preview: AppleDocument
 
-    init(_ card: DesktopCard, done: Set<Int>) throws {
+    init(_ card: DesktopCard, done: Set<Int>, restoring: Bool = false) throws {
         self.card = card
-        preview = try Self.render(card, done: done, selected: nil)
+        preview = try Self.render(card, done: done, selected: nil, restoring: restoring)
     }
+
+    /// Retain the reviewed subset and order. Never expand a shortlist on a refresh.
+    func refreshed(with updated: DesktopCard) throws -> CardDocument? {
+        guard let old = card.live, let fresh = updated.live, old.appId == fresh.appId,
+              card.kind == updated.kind else { return nil }
+        guard old.itemIds.count == card.rows.count, fresh.itemIds.count == updated.rows.count,
+              Set(fresh.itemIds).count == fresh.itemIds.count else { throw Self.changed }
+        let rows = try old.itemIds.enumerated().map { index, id in
+            guard let i = fresh.itemIds.firstIndex(of: id), updated.rows[i].name == card.rows[index].name
+            else { throw Self.changed }
+            return updated.rows[i]
+        }
+        var next = DesktopCard(title: card.title, kind: card.kind, rows: rows)
+        var live = old
+        if old.progress != nil { live.progress = fresh.progress }
+        next.live = live
+        next.openWidget = card.openWidget
+        next.proposedDate = card.proposedDate
+        guard rows != card.rows || live != old else { return nil }
+        return try CardDocument(next, done: selected, restoring: true)
+    }
+
+    private static var changed: DocumentError { .init(message: "The rows changed. Reopen this tool to review them.") }
 
     var selected: Set<Int> {
         let state = preview.state
@@ -41,7 +64,7 @@ struct CardDocument {
         return document
     }
 
-    private static func render(_ card: DesktopCard, done: Set<Int>, selected: Set<Int>?) throws -> AppleDocument {
+    private static func render(_ card: DesktopCard, done: Set<Int>, selected: Set<Int>?, restoring: Bool = false) throws -> AppleDocument {
         var defaults: [String] = []
         var children = ["Heading(\(try literal(card.title)))"]
         if card.kind == .decide && selected == nil {
@@ -53,7 +76,7 @@ struct CardDocument {
             if let selected, !selected.contains(index) { continue }
             let name = try literal(row.name)
             if selected == nil && card.kind != .learn {
-                defaults.append("$row\(index) = \(card.kind == .decide || done.contains(index))")
+                defaults.append("$row\(index) = \((card.kind == .decide && !restoring) || done.contains(index))")
                 children.append("Checkbox(\(name), $row\(index))")
             } else {
                 children.append("Text(\(name))")

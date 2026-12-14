@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { makeRequest } from "@origami/core/server";
-import { notifyWidgetSave, workspaceInput } from "./workspace";
+import { notifyWidgetSave, workspaceInput, shouldCheckRevision } from "./workspace";
 
 it("signals private saves once without sending state or source content to widgets", () => {
   const send = vi.fn();
@@ -36,4 +36,14 @@ it("does not continue without an authenticated, readable selection", async () =>
   await expect(workspaceInput("owner")).rejects.toThrow("notch");
   await expect(workspaceInput("owner", { postMessage: async () => ({ sources: [], goal: "test" }) })).rejects.toThrow("readable");
   await expect(workspaceInput("owner", { postMessage: async () => { throw new Error("Account changed"); } })).rejects.toThrow("Account changed");
+});
+
+it("checks a covered workspace on a Mac revision without interrupting drafts", () => {
+  const signal = new Event("origamiRevision");
+  expect(shouldCheckRevision(undefined, false, false, false)).toBe(true);
+  expect(shouldCheckRevision(undefined, true, false, false)).toBe(false);
+  expect(shouldCheckRevision(new Event("focus"), true, false, false)).toBe(false);
+  expect(shouldCheckRevision(signal, true, false, false)).toBe(true);
+  expect(shouldCheckRevision(signal, true, true, false)).toBe(false);
+  expect(shouldCheckRevision(signal, false, false, true)).toBe(false);
 });

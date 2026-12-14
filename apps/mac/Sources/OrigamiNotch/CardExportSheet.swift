@@ -56,6 +56,15 @@ struct CardExportSheet: View {
         }
         .frame(minWidth: 760, idealWidth: Self.preferredSize.width, maxWidth: .infinity,
                minHeight: 520, idealHeight: Self.preferredSize.height, maxHeight: .infinity)
+        .onReceive(NotificationCenter.default.publisher(for: LiveUpdates.updated)) { notification in
+            guard let fresh = notification.object as? DesktopCard else { return }
+            do {
+                if let next = try document?.refreshed(with: fresh) { document = next }
+            } catch {
+                document = nil
+                failure = error.localizedDescription
+            }
+        }
         .task {
             do { document = try CardDocument(card, done: done) }
             catch { failure = error.localizedDescription }
@@ -195,11 +204,17 @@ struct CardActions: View {
                 case .maps:
                     if let places { MapEditor(document: places) }
                 }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(20)
+            }.id(ObjectIdentifier(document.preview))
+                .frame(maxWidth: .infinity, maxHeight: .infinity).padding(20)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: destination)
         }
         .quickLookPreview($preview)
         .onAppear { refreshSelection() }
+        .onChange(of: ObjectIdentifier(document.preview)) {
+            pdf = nil
+            pdfFailed = false
+            refreshSelection()
+        }
         .alert("Couldn’t complete that action", isPresented: .init(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
             Button("OK") { errorText = nil }
         } message: { Text(errorText ?? "") }

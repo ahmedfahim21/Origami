@@ -89,3 +89,26 @@ import Testing
         #expect(web.approved() == web)
     }
 }
+
+extension LiveUpdateTests {
+    @Test func refreshPreservesReviewedRowsAndNormalizesNightlyRates() throws {
+        var before = try WidgetDraft(text: "Hotel|Rate\nAmber Lodge|₹4100 per night\nLotus Inn|₹3700 per night").card()
+        before.live = LiveContext(appId: "rates", itemIds: ["amber", "lotus"], sources: [])
+        let reviewed = try CardDocument(before, done: [1], restoring: true)
+        var after = try WidgetDraft(text: "Hotel|Rate\nLotus Inn|₹3700 per night\nPink Palace|₹5200 per night\nAmber Lodge|₹4600 per night").card()
+        after.live = LiveContext(appId: "rates", itemIds: ["lotus", "pink", "amber"], sources: [])
+        let updated = try #require(try reviewed.refreshed(with: after))
+        #expect(updated.card.rows == [after.rows[2], before.rows[1]])
+        #expect(updated.card.live == before.live)
+        #expect(updated.card.title == before.title)
+        #expect(updated.selected == [1])
+        #expect(ComparisonSeries.make(updated.card).first?.points.map(\.value) == [4600,3700])
+        #expect(try updated.refreshed(with: after) == nil)
+        after.live = .init(appId: "other", itemIds: [], sources: [])
+        #expect(try reviewed.refreshed(with: after) == nil)
+        after.live = .init(appId: "rates", itemIds: ["amber","pink","lotus"], sources: [])
+        #expect(throws: CardDocument.DocumentError.self) { try reviewed.refreshed(with: after) }
+        let mixed = try WidgetDraft(text: "Hotel|Rate\nAmber Lodge|₹4100 per night\nLotus Inn|₹3700 per month").card()
+        #expect(ComparisonSeries.make(mixed).isEmpty)
+    }
+}

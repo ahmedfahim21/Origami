@@ -33,7 +33,7 @@ import { ApiError, call, json } from "@/lib/client/api";
 import { type BuildProgress, addSource, buildApp, changeApp, refreshApp } from "@/lib/client/build";
 import { shareTarget } from "@/lib/client/share";
 import { linkedCard } from "@/lib/notch";
-import { workspace, notifyWorkspace, notifyWidgetSave } from "@/lib/client/workspace";
+import { workspace, notifyWorkspace, notifyWidgetSave, shouldCheckRevision } from "@/lib/client/workspace";
 import { announce } from "@/lib/client/useApi";
 import type { ApiApp } from "@/lib/rows";
 
@@ -219,9 +219,14 @@ export function AppPage({ id }: { id: string }) {
   useEffect(() => {
     const ctl = new AbortController();
     let checking = false;
-    const check = async () => {
+    let queued = false;
+    const check = async (event?: Event) => {
       const current = latest.current;
-      if (checking || !current?.program || busy || writes.dirty(id) || document.hidden) return;
+      if (!current?.program || !shouldCheckRevision(event, document.hidden, !!busy, writes.dirty(id))) return;
+      if (checking) {
+        if (event?.type === "origamiRevision") queued = true;
+        return;
+      }
       checking = true;
       try {
         const response = await call("apps/" + id + "?since=" + encodeURIComponent(current.updatedAt), { signal: ctl.signal });
@@ -235,11 +240,25 @@ export function AppPage({ id }: { id: string }) {
         setApp(next);
       } catch (error) {
         if (!ctl.signal.aborted) console.error("Checking Mac updates failed", error);
-      } finally { checking = false; }
+      } finally {
+        checking = false;
+        if (queued && !ctl.signal.aborted) {
+          queued = false;
+          void check(new Event("origamiRevision"));
+        }
+      }
     };
     window.addEventListener("focus", check);
+    window.addEventListener("origamiRevision", check);
+    document.addEventListener("visibilitychange", check);
     const timer = window.setInterval(check, 60_000);
-    return () => { ctl.abort(); window.removeEventListener("focus", check); window.clearInterval(timer); };
+    return () => {
+      ctl.abort();
+      window.removeEventListener("focus", check);
+      window.removeEventListener("origamiRevision", check);
+      document.removeEventListener("visibilitychange", check);
+      window.clearInterval(timer);
+    };
   }, [id, busy, writes]);
 
   // AppKit awaits this hook before closing a workspace during the debounce.

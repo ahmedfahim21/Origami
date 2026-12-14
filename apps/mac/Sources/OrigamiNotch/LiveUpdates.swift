@@ -10,17 +10,23 @@ struct LiveContext: Codable, Equatable {
         let app: String
         let url: String
         var bundle: String?
+        var tabKey: String?
 
-        // Never follow an empty title, a capture, a selection or a browser window.
+        // Never follow an empty title, a capture, a selection or an unverified browser window.
         func approved() -> Self? {
             guard let scheme = URL(string: url)?.scheme else { return nil }
             if app.isEmpty { return ["http","https"].contains(scheme) ? self : nil }
             guard scheme == "origami-window", title != app, !title.isEmpty, title != "Selected text",
                   !title.hasPrefix("Selection in "), !title.hasPrefix("Picture from "), app != FileSource.label else { return nil }
             let apps = NSWorkspace.shared.runningApplications.filter { $0.localizedName == app }
-            guard apps.count == 1, let id = apps.first?.bundleIdentifier, ScreenReader.browsers[id] == nil else { return nil }
+            guard apps.count == 1, let id = apps.first?.bundleIdentifier else { return nil }
             var result = self
             result.bundle = id
+            result.tabKey = nil
+            if ScreenReader.browsers[id] != nil {
+                guard let key = BrowserPage.registered(id, title) else { return nil }
+                result.tabKey = key
+            }
             return result
         }
     }
@@ -122,6 +128,7 @@ struct WidgetLink: Codable, Equatable {
 
 @MainActor final class LiveUpdates: ObservableObject {
     static let shared = LiveUpdates()
+    static let updated = Notification.Name("OrigamiReviewedCardUpdated")
     struct Settings: Codable, Equatable {
         var watches: [String: [LiveContext.Source]] = [:]
         var widgets: [Int: WidgetLink] = [:]
@@ -169,6 +176,7 @@ struct WidgetLink: Codable, Equatable {
         session = UUID()
         working.removeAll()
         pending.removeAll()
+        forced.removeAll()
         lastRead.removeAll()
         revisions.removeAll()
         status.removeAll()
@@ -258,24 +266,35 @@ struct WidgetLink: Codable, Equatable {
     }
 
     private var pending = Set<String>()
+    private var forced = Set<String>()
     func refresh(_ id: String, force: Bool = false, controlsOnly: Bool = false) {
-        guard let owner, let run, settings.apps.contains(id), working.insert(id).inserted else { return }
+        guard let owner, let run, settings.apps.contains(id) else { return }
+        guard working.insert(id).inserted else {
+            if force { forced.insert(id) }
+            return
+        }
         let generation = session
         let old = settings
         let requested = slots
         let sources = !controlsOnly && (force || due(id)) ? settings.watches[id, default: []] : []
-        if !sources.isEmpty { lastRead[id] = .now }
+        if !sources.isEmpty {
+            lastRead[id] = .now
+            status[id] = "Checking sources…"
+        }
         Task {
             defer {
                 if generation == session {
                     working.remove(id)
-                    if pending.remove(id) != nil { controlsSaved(id) }
+                    let saved = pending.remove(id) != nil
+                    if forced.remove(id) != nil { refresh(id, force: true) }
+                    else if saved { controlsSaved(id) }
                 }
             }
             do {
                 let lines = await reader.approvedLines(sources)
                 guard generation == session, old.watches[id] == settings.watches[id] else { return }
-                let input = sources.map { source -> [String: Any] in
+                let input = sources.compactMap { source -> [String: Any]? in
+                    guard source.app.isEmpty || lines[source.id] != nil else { return nil }
                     var ref: [String: Any] = ["id": source.id, "url": source.url]
                     if let text = lines[source.id] { ref["lines"] = text }
                     return ref
@@ -288,7 +307,15 @@ struct WidgetLink: Codable, Equatable {
                 guard let card = reply.card, card.live?.appId == id, let warnings = reply.warnings else {
                     throw CardDocument.DocumentError(message: reply.error ?? "Invalid update response.")
                 }
+                NotificationCenter.default.post(name: Self.updated, object: card)
                 var issues = warnings
+                for source in sources where !source.app.isEmpty && lines[source.id] == nil {
+                    if source.tabKey == nil {
+                        issues.append("Reopen " + source.title + " in " + source.app + " to refresh it.")
+                        continue
+                    }
+                    issues.append("Couldn’t read \(source.title). Keep one copy of this page in the front browser window. Close duplicate tabs.")
+                }
                 for (slot, link) in old.widgets.sorted(by: { $0.key < $1.key }) where link.appId == id && link == settings.widgets[slot] {
                     guard slots.matches(requested, slot: slot) else {
                         pending.insert(id)
@@ -333,13 +360,14 @@ struct UpdateEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(live.sources) { source in
-                        let available = source.approved() != nil
+                        let approved = source.approved()
+                        let available = approved != nil
                         Toggle(isOn: Binding(get: { selected.contains(source.id) }, set: { value in
                             if value { selected.insert(source.id) } else { selected.remove(source.id) }
                         })) {
                             VStack(alignment: .leading) {
                                 Text(source.title).lineLimit(1)
-                                Text(source.app.isEmpty ? source.url : source.app + (available ? " · Exact window title" : " · Unavailable"))
+                                Text(source.app.isEmpty ? source.url : source.app + (approved?.tabKey != nil ? " · Same tab on this Mac" : available ? " · Exact window title" : " · Unavailable"))
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             }
                         }.disabled(!available && !selected.contains(source.id))

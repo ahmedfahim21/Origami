@@ -37,6 +37,39 @@ final class NotchModel: ObservableObject {
         var included: Bool
         var reading: Reading = .waiting
         var note: String?
+        enum TabState: Equatable {
+            case pending, reading(UUID), ready([String], String), blocked(String), publicPage
+        }
+        var page: BrowserPage?
+        var tabState: TabState = .pending
+        var publicURL: String? {
+            guard case .tab(let address, _) = kind, var parts = URLComponents(string: address),
+                  parts.user == nil, parts.password == nil, parts.scheme == "https", parts.host != nil else { return nil }
+            parts.query = nil
+            parts.fragment = nil
+            return parts.url?.absoluteString
+        }
+        var method: String {
+            switch kind {
+            case .tab:
+                switch tabState {
+                case .ready(_, let method): return method + " · On Mac"
+                case .reading: return "Reading…"
+                case .blocked: return "Needs attention"
+                case .publicPage: return "Public URL"
+                case .pending: return app + " · Tab"
+                }
+            case .shot(let shot): return shot.needsPicture ? "Image" : "OCR · On Mac"
+            default: return app + " · On Mac"
+            }
+        }
+        var needsRead: Bool {
+            guard case .tab = kind else { return false }
+            switch tabState {
+            case .ready, .publicPage: return false
+            default: return true
+            }
+        }
 
         var title: String {
             switch kind {
@@ -83,7 +116,12 @@ final class NotchModel: ObservableObject {
             switch kind {
             case .window(let title, let lines): return ["id": id, "kind": "window", "app": app, "title": title, "lines": lines]
             case .selection(let text): return ["id": id, "kind": "selection", "app": app, "text": text]
-            case .tab(let url, let title): return ["id": id, "kind": "tab", "app": app, "url": url, "title": title]
+            case .tab:
+                if case .ready(let lines, _) = tabState, let page {
+                    return ["id": id, "kind": "window", "app": app, "title": page.register(), "lines": lines]
+                }
+                guard tabState == .publicPage, let publicURL else { return [:] }
+                return ["id": id, "kind": "tab", "app": app, "url": publicURL, "title": publicURL]
             case .file(let file):
                 return ["id": id, "kind": "window", "app": FileSource.label, "title": file.name, "lines": file.lines]
             case .shot(let shot):
@@ -122,7 +160,12 @@ final class NotchModel: ObservableObject {
         guard phase == .asking, !adding, question == nil, !readingScreen, !changing else { return }
         let widget = widgetDraft.flatMap { !$0.loading && !$0.text.isEmpty ? $0 : nil }
         guard widget != nil || (account == .signedIn && (!goal.isEmpty || manuallySelected || reviewing) && !included.isEmpty) else { return }
-        draft = Draft(sources: widget == nil ? included : [], goal: widget == nil ? goal : "", widget: widget, deadline: .now.addingTimeInterval(1800))
+        let resumable = included.map { item in
+            var copy = item
+            if case .reading = copy.tabState { copy.tabState = .pending }
+            return copy
+        }
+        draft = Draft(sources: widget == nil ? resumable : [], goal: widget == nil ? goal : "", widget: widget, deadline: .now.addingTimeInterval(1800))
         if widget == nil {
             goal = ""
             sources = []
@@ -271,6 +314,8 @@ final class NotchModel: ObservableObject {
         guard canStartWidget else { return }
         if included.count == 1, case .file(let file) = included[0].kind {
             widgetDraft = WidgetDraft(file: file)
+        } else if included.count == 1, case .ready(let lines, _) = included[0].tabState {
+            widgetDraft = WidgetDraft(text: lines.joined(separator: "\n"), title: included[0].page?.label ?? included[0].app)
         } else if let selected = selectedWidget {
             widgetDraft = selected
         } else if !readingScreen, included.count == 1, case .window(let title, let lines) = included[0].kind {
@@ -375,6 +420,7 @@ final class NotchModel: ObservableObject {
                 return next
             }
             reviewing = true
+            readSelectedTabs()
             return
         }
         make()
@@ -460,13 +506,17 @@ final class NotchModel: ObservableObject {
             next.append(Source(id: "sel", app: sel.app, kind: .selection(text: sel.text), icon: Self.icon(sel.bundle), included: focused))
         }
         for (i, w) in ctx.windows.enumerated() {
+            if let t = w.tab, let page = BrowserPage(tab: t) {
+                next.append(Source(id: "w\(i)", app: w.app, kind: .tab(url: t.url, title: t.title), icon: Self.icon(w.bundle), included: focused && w.front && ctx.selection == nil, page: page, tabState: .ready(w.lines, "Accessibility")))
+                continue
+            }
             next.append(Source(id: "w\(i)", app: w.app, kind: .window(title: w.title, lines: w.lines), icon: Self.icon(w.bundle), included: focused && w.front && ctx.selection == nil))
         }
         let frontRead = ctx.windows.contains { $0.front }
         // A few tabs, not a browser's worth: the open one first, then the next few.
-        for (i, t) in ctx.tabs.prefix(Self.maxTabsOffered).enumerated() {
+        for (i, t) in ctx.tabs.enumerated() {
             // The open tab of the front browser stands in for its window when the window had no readable text.
-            next.append(Source(id: "b\(i)", app: t.app, kind: .tab(url: t.url, title: t.title), icon: Self.icon(t.bundle), included: focused && t.active && !frontRead && i == 0 && ctx.selection == nil))
+            next.append(Source(id: "b\(i)", app: t.app, kind: .tab(url: t.url, title: t.title), icon: Self.icon(t.bundle), included: focused && t.active && !frontRead && i == 0 && ctx.selection == nil, page: BrowserPage(tab: t)))
         }
         manuallySelected = false
         declinedSources = []
@@ -491,6 +541,7 @@ final class NotchModel: ObservableObject {
         }
         manuallySelected = true
         reviewing = true
+        readSelectedTabs()
         goal = hint.action.request
         if matched.count < hint.titles.count { notice = "Some windows changed. Check the sources before continuing." }
     }
@@ -507,10 +558,68 @@ final class NotchModel: ObservableObject {
         if phase != .working { phase = .asking }
     }
 
+    @Published private(set) var loadingTabs = false
+    func showTabs(_ id: String, name: String) {
+        guard !loadingTabs else { return }
+        loadingTabs = true
+        Task {
+            defer { loadingTabs = false }
+            let result = await browserReader.browserTabs(id)
+            guard account == .signedIn, phase == .asking, !readingScreen else { return }
+            switch result {
+            case .failure(let error): problems = [error.message(app: name)]
+            case .success(let tabs):
+                let kept = sources.filter { $0.included || $0.page?.bundle != id }
+                let selected = Set(kept.compactMap { $0.page?.key })
+                let choices = tabs.compactMap { t -> Source? in
+                    guard let page = BrowserPage(tab: t), !selected.contains(page.key) else { return nil }
+                    return Source(id: UUID().uuidString, app: t.app, kind: .tab(url: t.url, title: t.title), icon: Self.icon(t.bundle), included: false, page: page)
+                }
+                sources = choices + kept
+                problems = choices.isEmpty ? ["No more web tabs in the front " + name + " window."] : []
+            }
+        }
+    }
+
+    private let browserReader = ScreenReader()
+    var tabReader: ((BrowserPage) async -> BrowserPage.Read)?
+    func readSelectedTabs() {
+        for source in included where source.page != nil && source.tabState == .pending {
+            readPage(source.id)
+        }
+    }
+
+    func readPage(_ id: String) {
+        guard let i = sources.firstIndex(where: { $0.id == id && $0.included }),
+              let page = sources[i].page else { return }
+        let request = UUID()
+        sources[i].tabState = .reading(request)
+        reviewing = true
+        Task { [weak self] in
+            guard let self else { return }
+            let result: BrowserPage.Read
+            if let tabReader { result = await tabReader(page) }
+            else { result = await browserReader.readTab(bundle: page.bundle, key: page.key) }
+            guard let index = sources.firstIndex(where: { $0.id == id && $0.included && $0.tabState == .reading(request) }) else { return }
+            switch result {
+            case .local(let lines, let method): sources[index].tabState = .ready(lines, method)
+            case .blocked(let reason): sources[index].tabState = .blocked(reason)
+            }
+        }
+    }
+
+    func usePublicPage(_ id: String) {
+        guard let i = sources.firstIndex(where: { $0.id == id && $0.included }),
+              sources[i].publicURL != nil else { return }
+        sources[i].tabState = .publicPage
+    }
+
     func toggle(_ id: String) {
         guard phase != .working, !changing, let i = sources.firstIndex(where: { $0.id == id }) else { return }
         manuallySelected = true
         sources[i].included.toggle()
+        if !sources[i].included { sources[i].tabState = .pending }
+        else if sources[i].page != nil { readPage(id) }
         if sources[i].included { declinedSources.remove(id) } else { declinedSources.insert(id) }
     }
 
@@ -562,6 +671,11 @@ final class NotchModel: ObservableObject {
 
     func make() {
         guard canMake else { return }
+        if included.contains(where: \.needsRead) {
+            reviewing = true
+            readSelectedTabs()
+            return
+        }
         if adding {
             changing = true
             stage = "Reading your selection"
@@ -842,7 +956,7 @@ final class NotchModel: ObservableObject {
         }
     }
 
-    static let maxTabsOffered = 12
+
 
     private static func icon(_ bundle: URL?) -> NSImage? {
         bundle.map { NSWorkspace.shared.icon(forFile: $0.path) }

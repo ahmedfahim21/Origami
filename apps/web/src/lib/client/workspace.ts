@@ -39,3 +39,9 @@ export async function workspaceInput(owner: string, bridge = workspace()): Promi
   if (!docs.length && !pictures.length && !toRead.length) throw new Error("Choose readable text, a page or a capture on your Mac.");
   return { docs, pictures, toRead, goal: ask.goal, question: ask.question || undefined };
 }
+
+// A sheet can obscure the web view. Only a targeted revision signal from the
+// Mac should bypass visibility, never a pending save or generation.
+export function shouldCheckRevision(event: Event | undefined, hidden: boolean, busy: boolean, dirty: boolean) {
+  return !busy && !dirty && (!hidden || event?.type === "origamiRevision");
+}
