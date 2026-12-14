@@ -54,6 +54,7 @@ final class ScreenReader: Sendable {
         var windowID = ""
         var tabID = ""
         var index = 0
+        var activeID = ""
     }
     struct Selection { let app: String; let bundle: URL?; let text: String }
 
@@ -169,13 +170,16 @@ final class ScreenReader: Sendable {
         }
     }
 
+    // Notch and widget readers must not interleave temporary selections.
+    private static let tabQueue = DispatchQueue(label: "origami.tab-reader", qos: .userInitiated)
+
     func readTab(bundle: String, key: String) async -> BrowserPage.Read {
         await withCheckedContinuation { continuation in
-            queue.async { continuation.resume(returning: self.localTab(bundle: bundle, key: key)) }
+            Self.tabQueue.async { continuation.resume(returning: self.localTab(bundle: bundle, key: key)) }
         }
     }
 
-    private func localTab(bundle: String, key: String) -> BrowserPage.Read {
+    private func localTab(bundle: String, key: String, automatic: Bool = false) -> BrowserPage.Read {
         let missing = BrowserPage.Read.blocked("Keep the original tab in the front browser window. Close duplicates or select the tab again.")
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
         guard let browser = Self.browsers[bundle], apps.count == 1, let app = apps.first else { return missing }
@@ -185,6 +189,30 @@ final class ScreenReader: Sendable {
             return candidates.count == 1 ? candidates.first : nil
         }
         guard let tab = resolve(), tab.index > 0 else { return missing }
+        if bundle == BraveRead.bundle {
+            guard AXIsProcessTrusted(), let selection = BraveRead(tab) else {
+                return .blocked("Brave needs Accessibility access and an open tab on this Mac.")
+            }
+            return selection.read(automatic: automatic, browserActive: app.isActive, select: selection.select) {
+                let element = AXUIElementCreateApplication(app.processIdentifier)
+                AXUIElementSetMessagingTimeout(element, 0.5)
+                AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+                let deadline = ProcessInfo.processInfo.systemUptime + 2
+                repeat {
+                    if selection.isCurrent(url: tab.url),
+                       let window = mainWindow(of: element, front: false),
+                       let area = webArea(window, url: tab.url) {
+                        let lines = text(of: area, bundle: bundle)
+                        if !lines.isEmpty, selection.isCurrent(url: tab.url) {
+                            return .local(lines, "Accessibility")
+                        }
+                    }
+                    Thread.sleep(forTimeInterval: 0.08)
+                } while ProcessInfo.processInfo.systemUptime < deadline
+                log("Origami: Brave did not expose the selected page to Accessibility")
+                return .blocked("Wait for the Brave page to load and retry, or capture a region.")
+            }
+        }
         // Only allowlisted bundle IDs and integer indices enter the script.
         // Safari exposes tab text natively. Chromium may disallow Apple Events JS.
         let read = browser == .safari ? "set pageText to text of t" :
@@ -243,14 +271,14 @@ final class ScreenReader: Sendable {
 
     /// Resolve exactly one visible window of the approved app. Never use the front
     /// window as a substitute if a document was renamed, closed or duplicated.
-    func approvedLines(_ sources: [LiveContext.Source]) async -> [String: [String]] {
+    func approvedLines(_ sources: [LiveContext.Source], automatic: Bool) async -> [String: [String]] {
         guard sources.contains(where: { !$0.app.isEmpty }) else { return [:] }
         return await withCheckedContinuation { continuation in
-            queue.async {
+            Self.tabQueue.async {
                 var result: [String: [String]] = [:]
                 for source in sources where !source.app.isEmpty {
                     if let key = source.tabKey, let bundle = source.bundle {
-                        if case .local(let lines, _) = self.localTab(bundle: bundle, key: key) { result[source.id] = lines }
+                        if case .local(let lines, _) = self.localTab(bundle: bundle, key: key, automatic: automatic) { result[source.id] = lines }
                         continue
                     }
                     guard AXIsProcessTrusted() else { continue }
@@ -431,7 +459,8 @@ final class ScreenReader: Sendable {
                   let url = row.atIndex(1)?.stringValue, url.hasPrefix("http") else { return nil }
             return Tab(app: name, bundle: app.bundleURL, url: url, title: row.atIndex(2)?.stringValue ?? "",
                        active: i + 1 == activeIndex, browserID: id, windowID: windowID,
-                       tabID: row.atIndex(3)?.stringValue ?? "", index: i + 1)
+                       tabID: row.atIndex(3)?.stringValue ?? "", index: i + 1,
+                       activeID: activeIndex > 0 ? list.atIndex(activeIndex)?.atIndex(3)?.stringValue ?? "" : "")
         }
         return .success((tabs, tabs.first { $0.active }))
     }
