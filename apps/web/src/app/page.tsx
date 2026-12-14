@@ -96,7 +96,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
               { shot: "suggest", title: "Start with a selection", text: "Highlight interview topics in Notes and press ⌃⌥Space. Origami can spot a related PDF in Preview. You choose which sources to send.", alt: "The notch suggests a study plan and one related source", art: "study" },
               { shot: "workspace", title: "Change your mind", text: "Move the budget slider to rerank colleges. Ask for a hostel cost column and check each figure against its original excerpt.", alt: "Three college options ranked by branch, budget and location in the workspace", art: "campus" },
               { shot: "review", title: "Take your shortlist with you", text: "Compare rent with the walk to the metro. Pick your favourite flats and send just those rows to Numbers or share a PDF.", alt: "Rent and walking time charts for Bengaluru flats", art: "housing" },
-              { shot: "snapshot", title: "Keep the useful part in sight", text: "Link a widget to your study plan to follow saved progress. For a number you want to remember as it was, save a snapshot.", alt: "Desktop widget layouts for rent, study progress and a timer", art: "bengaluru" },
+              { shot: "snapshot", title: "Keep the useful part in sight", text: "Nine days of prep done, five to go. Link your progress to the desktop and start a 25-minute focus session for the next topic.", alt: "Desktop widgets for Bengaluru rents, interview prep, a Jaipur countdown and a focus timer", art: "bengaluru" },
             ].map(({ shot, title, text, alt, art }) => (
               <article key={shot}>
                 <div className="relative grid aspect-[1.52] place-items-center overflow-hidden rounded-3xl bg-muted">

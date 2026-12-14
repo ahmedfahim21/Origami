@@ -1,6 +1,8 @@
 "use client";
 
 import { ArrowUpRight, PanelsTopLeft, Check, ChevronRight, Clock3, GraduationCap, Languages, Smartphone, MapPin, Minus, Plus, RotateCcw } from "lucide-react";
+import { Completion, topics } from "./mac-film";
+import film from "./mac-film.module.css";
 import styles from "./paper.module.css";
 import Image from "next/image";
 import { useState } from "react";
@@ -17,7 +19,7 @@ const samples = [
   { name: "Phones", tint: "bg-blueberry", icon: Smartphone, shot: "phones", title: "Which phone is the better deal?", context: "Compare Apple and Samsung specs. Enter two Amazon.in offers after discounts to see how much you’d save.", sources: "Apple India, Samsung India and two Amazon.in offers", action: "Compare phones", App: Phones },
   { name: "Colleges", tint: "bg-mint", icon: GraduationCap, shot: "colleges", title: "Find the right college for you", context: "Weigh branch, budget and location for IIT Madras, NIT Trichy and BITS Pilani. The ratings are examples you can change.", sources: "IIT Madras, NIT Trichy, BITS Pilani and JoSAA", action: "Compare colleges", App: Ranker },
   { name: "Kannada", tint: "bg-lemon", icon: Languages, shot: "kannada", title: "Practise Kannada at the market", context: "Turn a phrasebook and a Bengaluru shopping guide into a three-question quiz. Pick the English meaning.", sources: "Two Kannada vocabulary guides and a Bengaluru market guide", action: "Quiz me", App: Quiz },
-  { name: "Widget", tint: "bg-lavender", icon: PanelsTopLeft, shot: "compose", title: "Pack straight from Notes", context: "Select a packing list and press ⌃⌥W to make a widget. Try checking off an item in this preview.", sources: "The Jaipur packing list from Notes", action: null, App: WidgetExample },
+  { name: "Widget", tint: "bg-lavender", icon: PanelsTopLeft, shot: "compose", title: "Keep a list or follow a plan", context: "Turn a selection in Notes into a checklist with ⌃⌥W. Or link a widget to a study plan and watch it change as you work.", sources: "The Jaipur packing list from Notes", action: null, App: WidgetExample },
 ];
 
 const days = [
@@ -285,19 +287,27 @@ function Phones() {
 const packing = ["Download train tickets", "Charge the power bank", "Pack walking shoes", "Check in at the hotel"];
 function WidgetExample() {
   const [checked, setChecked] = useState([0]);
-  const [gallery, setGallery] = useState(false);
+  const [study, setStudy] = useState(false);
+  const [completed, setCompleted] = useState([0]);
   return <>
-    <div className="mb-3 flex justify-center gap-2" role="group" aria-label="Widget example">
-      <Button size="sm" variant={gallery ? "ghost" : "secondary"} aria-pressed={!gallery} onClick={() => setGallery(false)}>Checklist</Button>
-      <Button size="sm" variant={gallery ? "secondary" : "ghost"} aria-pressed={gallery} onClick={() => setGallery(true)}>Desktop layouts</Button>
+    <div className="mb-3 flex flex-wrap justify-center gap-2" role="group" aria-label="Widget example">
+      <Button size="sm" variant={study ? "ghost" : "secondary"} aria-pressed={!study} onClick={() => setStudy(false)}>Checklist</Button>
+      <Button size="sm" variant={study ? "secondary" : "ghost"} aria-pressed={study} onClick={() => setStudy(true)}>Linked progress</Button>
     </div>
-    {gallery ? <figure className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
-      <Image src="/guide/snapshot.webp" width={1492} height={772} unoptimized className="mx-auto w-full max-w-[840px] rounded-2xl"
-        alt="Native previews showing a Bengaluru rent comparison, rent and metro values, interview progress and a focus timer" />
-      <figcaption className="mx-auto max-w-xl px-3 py-4 text-center text-sm text-muted-foreground">
-        One slot per size. Follow a saved result or keep a snapshot. Sample data shown.
-      </figcaption>
-    </figure> : <div className="relative grid min-h-96 place-items-center overflow-hidden rounded-2xl p-4">
+    {study ? <div className="grid min-h-96 place-content-center items-center gap-6 rounded-2xl bg-[#e9e6fa] p-4 md:grid-cols-[minmax(0,360px)_minmax(0,338px)] md:gap-10 md:p-8">
+      <section className="rounded-3xl bg-white p-5 text-neutral-900 shadow-sm">
+        <h3 className="mb-2 text-lg tracking-tight">Three days of interview prep</h3>
+        {topics.map(([topic, task], index) => <label key={topic} className="flex cursor-pointer items-center gap-3 border-t border-black/10 py-3 text-sm">
+          <input type="checkbox" className="size-5 shrink-0 accent-indigo-700" checked={completed.includes(index)}
+            onChange={event => setCompleted(event.target.checked ? [...completed, index] : completed.filter(day => day !== index))}/>
+          <span>{topic}<small className="block text-neutral-600">{task}</small></span>
+        </label>)}
+      </section>
+      <figure className={film.preview}>
+        <div role="status" aria-atomic="true"><Completion count={completed.length}/></div>
+        <figcaption className="mt-4 text-center text-sm text-indigo-950">Tick a day to preview the change. On your Mac, the widget follows saved progress when macOS refreshes.</figcaption>
+      </figure>
+    </div> : <div className="relative grid min-h-96 place-items-center overflow-hidden rounded-2xl p-4">
     <Image fill src="/art/jaipur.webp" sizes="(max-width: 1100px) 98vw, 1030px" alt="" className="object-cover" />
     <section className="relative w-full max-w-[356px] rounded-[20px] bg-neutral-900 p-5 text-white shadow-xl">
       <div className="flex items-center justify-between gap-3">
