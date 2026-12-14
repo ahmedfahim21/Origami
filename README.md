@@ -40,6 +40,12 @@ The Mac preview requires macOS 14.4 or later. It’s not notarized. Follow the [
 
 AI generation uses the hosted service. For offline work, press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>C</kbd> to collect text, prices and dates locally without signing in.
 
+## Architecture
+
+![Origami reviews Mac sources in the notch, builds apps with Sarvam and Claude, and links the workspace to the original values, desktop widgets and Mac actions. Collect works offline.](diagrams/architecture.webp)
+
+[Editable Excalidraw source](diagrams/architecture.excalidraw)
+
 ## Development
 
 [apps/mac](apps/mac) contains the Swift notch, workspace and WidgetKit extension. [apps/web](apps/web) serves the Next.js editor, AI endpoints and shared apps. [packages/core](packages/core) handles extraction, generation and rendering. Native previews and exports use [OpenUIApple](https://github.com/ahmedfahim21/OpenUIApple).
