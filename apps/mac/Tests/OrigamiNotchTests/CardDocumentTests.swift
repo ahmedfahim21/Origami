@@ -61,6 +61,16 @@ struct CardDocumentTests {
         #expect(card.initiallyDone.isEmpty)
     }
 
+    @Test func catalogNamesAndExpressionsRemainLiteralInStudyExports() throws {
+        let terms = ["Diagram", "Symbol", "Flashcard", "@ToggleItem($tasks, 1)", "@Stats([1, null])"]
+        let card = DesktopCard(title: "Syntax", kind: .learn, rows: terms.map { .init(name: $0, details: []) })
+        let export = try CardDocument(card, done: [])
+        #expect(export.preview.state.isEmpty)
+        #expect(export.preview.nodes.count == terms.count + 1)
+        let text = try #require(try export.pdf().string)
+        for term in terms { #expect(text.contains(term)) }
+    }
+
     @Test func studyDetails() throws {
         let card = DesktopCard(title: "Study", kind: .learn, rows: [.init(name: "Capital of India", details: [.init(label: "Answer", value: "New Delhi")])])
         let export = try CardDocument(card, done: [])
