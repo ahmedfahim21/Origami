@@ -1,3 +1,5 @@
+import { macInstaller, macRequirements } from "@/lib/mac-release";
+import { InstallSteps } from "@/components/origami/mac-download";
 import { publicMetadata } from "@/lib/public-metadata";
 import Link from "next/link";
 import { Ideas } from "./ideas";
@@ -14,7 +16,12 @@ const steps = [
 export default function Guide() {
   return <>
     <h1>Your first tool on Mac</h1>
-    <p className="mt-4 max-w-2xl">The Mac preview needs macOS 14.4 or later. <a href="https://github.com/ahmedfahim21/Origami/blob/main/GUIDE.md#install-the-mac-preview">Follow the installation guide</a>, then choose Check Permissions from the menu bar. Enable Accessibility for selections and Screen Recording for captures.</p>
+    <section id="install" className="mt-8 max-w-2xl scroll-mt-6 space-y-5">
+      <h2>Install Origami</h2>
+      <div><a href={macInstaller} download>Download for Mac</a> · {macRequirements}</div>
+      <InstallSteps />
+      <p>Choose Check Permissions from the menu bar to enable Accessibility for selections or Screen Recording for captures.</p>
+    </section>
     <section className="mt-12">
       <h2>Try a prompt</h2>
       <p>Copy one, open the matching sources and press Control + Option + Space.</p>

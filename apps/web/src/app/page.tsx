@@ -1,7 +1,9 @@
+import { macRequirements } from "@/lib/mac-release";
+import { MacDownload } from "@/components/origami/mac-download";
 import { MacFilm } from "@/components/origami/landing/mac-film";
 import { publicMetadata } from "@/lib/public-metadata";
 import { OrigamiMark } from "@origami/core/kit";
-import { ArrowDown, ArrowUpRight, Laptop } from "lucide-react";
+import { ArrowDown, ArrowUpRight } from "lucide-react";
 import Image from "next/image";
 import { PaperScene } from "@/components/origami/landing/paper-scene";
 import styles from "@/components/origami/landing/paper.module.css";
@@ -77,12 +79,13 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
           <h1>Turn what’s open<br/>into <em>a little app</em>.</h1>
           <p>Choose a few tabs, notes or PDFs in your Mac’s notch. Origami turns them into a trip planner, a price comparison or a study tracker you can keep as a widget.</p>
           <div className="flex flex-wrap items-center justify-center gap-3">
-            <Button asChild size="lg" className="h-12 rounded-full bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--ink)] hover:opacity-85 sm:px-6 sm:text-base">
-              <Link href="/docs"><Laptop /> Get for Mac</Link>
-            </Button>
+            <MacDownload />
             <Button asChild size="lg" variant="outline" className="h-12 rounded-full bg-card sm:px-6 sm:text-base">
               <a href="#tour">See how it works <ArrowDown /></a>
             </Button>
+          </div>
+          <div className="relative z-2 mt-4 text-xs leading-6 text-muted-foreground">
+            {macRequirements} · <Link className="underline underline-offset-3" href="/docs#install">Install help</Link>
           </div>
           <PaperScene />
         </section>
