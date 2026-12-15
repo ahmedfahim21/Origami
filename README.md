@@ -42,6 +42,12 @@ This preview isn’t notarized by Apple. If macOS can’t verify it, follow the 
 
 AI generation uses the hosted service. For offline work, press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>C</kbd> to collect text, prices and dates locally without signing in.
 
+## Architecture
+
+![Origami reviews Mac sources in the notch. Saaras transcribes speech, GLM extracts facts via Sarvam Token Factory, and Claude generates the app. Linked widgets show saved progress. Collect works offline.](diagrams/architecture.webp)
+
+[Editable Excalidraw source](diagrams/architecture.excalidraw)
+
 ## Development
 
 [apps/mac](apps/mac) contains the Swift notch, workspace and WidgetKit extension. [apps/web](apps/web) serves the Next.js editor, AI endpoints and shared apps. [packages/core](packages/core) handles extraction, generation and rendering. Native previews and exports use [OpenUIApple](https://github.com/ahmedfahim21/OpenUIApple).
