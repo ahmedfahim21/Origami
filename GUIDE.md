@@ -4,20 +4,17 @@
 
 ## Install the Mac preview
 
-The preview is unnotarized. It requires macOS 14.4 or later. Choose `arm64` for Apple silicon or `x86_64` for Intel if that build is available. The preview connects to [origami.ahmedfahim.dev](https://origami.ahmedfahim.dev/) for sign-in, generation, saved apps and sharing. You can install it without Node, pnpm or API keys. Collect and local cards work offline.
+[Download Origami 0.2.0 for Mac](https://github.com/ahmedfahim21/Origami/releases/download/v0.2.0/Origami-0.2.0-arm64.dmg) · Apple silicon · macOS 14.4 or later
 
-1. Open a successful [Checks run on main](https://github.com/ahmedfahim21/Origami/actions/workflows/checks.yml?query=branch%3Amain), download the `origami-mac-preview` artifact while available and extract it to find the ZIP and matching `.zip.sha256`. Sign in to GitHub to download artifacts, or [build from source](#build-the-mac-app). Keep both files in Downloads. For the Apple silicon preview, check the archive in Terminal.
+1. Open the DMG and drag Origami into Applications. Quit any older copy first.
+2. Open Origami from Applications. This preview isn’t notarized by Apple. If macOS can’t verify it, dismiss the alert.
+3. Only if you trust this download, choose System Settings → Privacy & Security → Open Anyway beside Origami, then confirm.
 
-   ```sh
-   cd ~/Downloads
-   shasum -a 256 -c Origami-0.2.0-arm64.zip.sha256
-   ```
+If macOS reports damage or malware, stop. [Apple’s guide](https://support.apple.com/en-us/102445) explains the warnings. [Release notes and checksums](https://github.com/ahmedfahim21/Origami/releases/tag/v0.2.0) are available on GitHub.
 
-   Expect `Origami-0.2.0-arm64.zip: OK`. Use the matching filename for other builds. This checks file integrity. Verify the source separately. Stop if the checksum differs.
-2. Quit any running copy from the menu bar. Unzip in Finder, move Origami.app to Applications and open it there. Keep the app bundle intact so macOS can discover its widgets.
-3. If macOS cannot verify the developer or check the app for malicious software, dismiss the warning. Only if you trust this particular build, open System Settings → Privacy & Security, scroll to Security, choose Open Anyway beside Origami and confirm. If the button is missing, try opening the app once more first. Managed Macs may disallow exceptions. [Apple’s instructions](https://support.apple.com/en-us/102445) cover the different warnings.
-4. If macOS reports malware, damage or tampering, stop and obtain a verified build. Leave Gatekeeper enabled.
-5. Look for Origami in the menu bar. Press ⌃⌥Space to sign in. Use Check Permissions for Accessibility (selections) and Screen & System Audio Recording (region capture). Grant only the access you need. Quit and reopen the copy in Applications if requested. Right-click the desktop → Edit Widgets and search for Origami.
+Look for the folded paper in the menu bar. Press ⌃⌥Space to sign in. Choose Check Permissions to enable Accessibility for selections or Screen Recording for captures. Quit and reopen if requested.
+
+The preview uses [origami.ahmedfahim.dev](https://origami.ahmedfahim.dev/) for sign-in, generation, saved apps and sharing. Collect and local cards work offline.
 
 ## Make your first app
 

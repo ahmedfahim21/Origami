@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://origami.ahmedfahim.dev/">Watch the demo</a> ·
-  <a href="#get-started">Get started</a> ·
+  <a href="https://github.com/ahmedfahim21/Origami/releases/download/v0.2.0/Origami-0.2.0-arm64.dmg">Download for Mac</a> ·
   <a href="GUIDE.md">User guide</a> ·
   <a href="#development">Development</a> ·
   <a href="LICENSE">MIT license</a>
@@ -32,9 +32,11 @@ Say you have course pages open for IIT Madras, NIT Trichy and BITS Pilani. Choos
 
 ## Get started
 
-The Mac preview requires macOS 14.4 or later. It’s not notarized. Follow the [download and verification instructions](GUIDE.md#install-the-mac-preview) or [build from source](GUIDE.md#build-the-mac-app).
+[Download Origami 0.2.0 for Mac](https://github.com/ahmedfahim21/Origami/releases/download/v0.2.0/Origami-0.2.0-arm64.dmg) · Apple silicon · macOS 14.4 or later
 
-1. Move Origami.app to Applications and open it. Look for the folded paper icon in the menu bar.
+This preview isn’t notarized by Apple. If macOS can’t verify it, follow the [first-open instructions](GUIDE.md#install-the-mac-preview). You can also [build from source](GUIDE.md#build-the-mac-app).
+
+1. Open the DMG, drag Origami into Applications and launch it there. Look for the folded paper in the menu bar.
 2. Select text in Notes and press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Space</kbd>. Sign in when prompted and grant Accessibility access to read the selection.
 3. Choose a suggestion or describe what you want. Review the sources, remove anything you want to keep private and press Return to open the workspace.
 
