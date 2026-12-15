@@ -13,13 +13,8 @@ import { artFor } from "@/lib/art";
 import { LiveWorkspace } from "./workspace";
 import { Button } from "@/components/ui/button";
 
-export interface BuildingSource {
-  id: string;
-  label: string;
-  state: "reading" | "done" | "failed";
-  note?: string;
-  names?: string[];
-}
+export type { StartSource as BuildingSource } from "@/lib/client/start";
+import type { StartSource as BuildingSource } from "@/lib/client/start";
 
 const Results = memo(LiveWorkspace);
 
@@ -130,6 +125,7 @@ export function Building({
       {sources.length > 0 && (
         <details key={preview ? "complete" : "reading"} open={!preview} className="text-sm">
           <summary className="cursor-pointer text-muted-foreground">{sources.filter(s => s.state === "done").length} of {sources.length} sources used
+            {sources[0]?.discovery && " · Found with " + sources[0].discovery.provider}
             {sources.some(s => s.state === "failed") && " · Check skipped sources"}
           </summary>
           {!!lines && !study && <p className="mt-2 text-xs tabular-nums text-muted-foreground">{lines} {lines === 1 ? "line" : "lines"} written</p>}
@@ -148,6 +144,9 @@ export function Building({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate">{s.label}</p>
+                {s.discovery && <p className="truncate text-xs text-muted-foreground">
+                  {[s.discovery.site !== s.label && s.discovery.site, s.discovery.why].filter(Boolean).join(" · ")}
+                </p>}
                 {!preview && s.names && <p className="truncate text-xs text-muted-foreground motion-safe:animate-in motion-safe:fade-in">{s.names.join(" · ")}</p>}
               </div>
               {s.note && <span className="truncate text-xs text-muted-foreground">{s.note}</span>}
