@@ -42,6 +42,14 @@ This preview isn’t notarized by Apple. If macOS can’t verify it, follow the 
 
 AI generation uses the hosted service. For offline work, press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>C</kbd> to collect text, prices and dates locally without signing in.
 
+## How it works
+
+![Origami architecture showing Mac capture, public web search through Monid and Exa, AI generation, saved apps and linked widgets](diagrams/architecture.webp)
+
+[Editable Excalidraw diagram](diagrams/architecture.excalidraw)
+
+Need sources? Open the Mac library, choose “Search the web” and try “Compare colleges”. Claude searches through [Monid](https://monid.ai/docs) using Exa, then selects pages for Origami to read. You can see why each page was picked. Pasted links and Mac selections skip web search.
+
 ## Development
 
 [apps/mac](apps/mac) contains the Swift notch, workspace and WidgetKit extension. [apps/web](apps/web) serves the Next.js editor, AI endpoints and shared apps. [packages/core](packages/core) handles extraction, generation and rendering. Native previews and exports use [OpenUIApple](https://github.com/ahmedfahim21/OpenUIApple).
@@ -53,6 +61,8 @@ pnpm dev        # http://127.0.0.1:4747
 pnpm test       # Web and core tests
 pnpm typecheck
 ```
+
+To enable Monid, set `MONID_API_KEY` in the server environment. Each web search uses up to three paid Exa queries. Without the key, Origami uses Claude’s built-in search.
 
 For native changes, follow the [Mac build guide](GUIDE.md#build-the-mac-app) and run `swift test --package-path apps/mac`. See the [verification commands](GUIDE.md#test-it) before opening a pull request.
 
