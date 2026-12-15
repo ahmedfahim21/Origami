@@ -1,7 +1,7 @@
 "use client";
 
 import { flavorOf, Ori } from "@origami/core/kit";
-import { ArrowUpRight, BookOpen, ChartNoAxesColumn, CookingPot, MapPinned, Search, Share2 } from "lucide-react";
+import { ArrowUpRight, BookOpen, Globe2, ChartNoAxesColumn, CookingPot, MapPinned, Search, Share2 } from "lucide-react";
 import Image from "next/image";
 import { artFor } from "@/lib/art";
 import Link from "next/link";
@@ -24,6 +24,7 @@ import { fieldFragment, searchLibrary } from "@/lib/client/library";
 import { ago } from "@/lib/time";
 
 const examples = [
+  { Icon: Globe2, label: "Compare colleges", text: "Compare IIT Madras, NIT Trichy and BITS Pilani for undergraduate engineering. Find official admissions pages and compare the entrance exams, eligibility and application steps." },
   {
     Icon: ChartNoAxesColumn,
     label: "Find a flat",
@@ -154,6 +155,7 @@ function Library() {
 }
 
 export default function Home() {
+  const [research, setResearch] = useState(false);
   const [desktop, setDesktop] = useState(false);
   useEffect(() => setDesktop(!!workspace()), []);
   const router = useRouter();
@@ -222,14 +224,17 @@ export default function Home() {
         <SidebarTrigger />
       </header>
       <main className="mx-auto w-full max-w-[820px] px-4 pt-[6vh] pb-24 sm:px-8">
-        {desktop ? (
+        {desktop && !research && !progress && !question ? (
           <>
             <div className="mb-10 flex flex-wrap items-center justify-between gap-5">
               <div>
                 <h1 className="text-3xl tracking-tight">Your library</h1>
                 <p className="mt-2 text-sm text-muted-foreground">Select text or open a document, then press ⌃⌥Space.</p>
               </div>
-              <Button onClick={() => notifyWorkspace({ type: "capture" })}>Choose sources</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => setResearch(true)}><Globe2 />Search the web</Button>
+                <Button onClick={() => notifyWorkspace({ type: "capture" })}>Choose sources</Button>
+              </div>
             </div>
             <Library />
           </>
@@ -258,9 +263,11 @@ export default function Home() {
           </section>
         ) : (
           <>
+            {desktop && <Button variant="ghost" onClick={() => setResearch(false)}>Back to library</Button>}
             <div className="mb-7 flex flex-col items-center gap-4 text-center">
               <PaperStack />
               <h1 className="text-4xl tracking-[-.045em] sm:text-5xl">What should Origami make?</h1>
+              <p className="max-w-md text-sm text-muted-foreground">Search public pages or add links to use only those pages. Keep private details out of web searches.</p>
             </div>
             <Maker key={draft.key} initial={draft.text} onBuild={start} onEdit={() => setError("")} />
             {error && (
@@ -282,7 +289,7 @@ export default function Home() {
                 </button>
               ))}
             </div>
-            <Library />
+            {!desktop && <Library />}
           </>
         )}
       </main>

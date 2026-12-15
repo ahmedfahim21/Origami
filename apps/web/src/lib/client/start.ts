@@ -44,6 +44,7 @@ export function inputProblem(text: string) {
 export interface StartSource {
   id: string;
   label: string;
+  discovery?: { provider: string; site: string; why: string };
   state: "reading" | "done" | "failed";
   note?: string;
   names?: string[];
@@ -75,14 +76,19 @@ export async function startApp(text: string, about: string, onProgress: (p: Star
   const report = () => onProgress({ ...progress, sources: progress.sources.map((s) => ({ ...s })) });
   report();
 
-  let pages: { url: string; title: string }[] = urls.map((url) => ({ url, title: siteOf(url) }));
+  let pages: { url: string; title: string; why?: string }[] = urls.map((url) => ({ url, title: siteOf(url) }));
+  let provider: FoundPages["provider"];
   if (!pages.length) {
     const found = await json<FoundPages>("find", { body: { goal: text }, signal });
     if (!found.pages.length) throw new Error(found.reply || "Origami couldn't find pages for that. Try saying it another way, or paste links.");
+    provider = found.provider;
     pages = found.pages.slice(0, MAX_LINKS);
   }
-  progress.sources = pages.map((p, i) => ({ id: `t${i + 1}`, label: p.title || siteOf(p.url), state: "reading" }));
-  progress.stage = `Reading ${plural(pages.length, "page")}`;
+  progress.sources = pages.map((p, i) => ({
+    id: `t${i + 1}`, label: p.title || siteOf(p.url), state: "reading",
+    ...(provider && { discovery: { provider, site: siteOf(p.url), why: p.why ?? "" } }),
+  }));
+  progress.stage = `Reading ${plural(pages.length, "page")}${provider ? " found with " + provider : ""}`;
   report();
 
   return buildFromSources({ docs: [], pictures: [], toRead: pages.map((p, i) => ({ id: "t" + (i + 1), url: p.url })), goal },

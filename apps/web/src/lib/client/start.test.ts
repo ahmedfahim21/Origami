@@ -115,8 +115,9 @@ describe("startApp", () => {
       find: () =>
         Response.json({
           reply: "Found two.",
+          provider: "Monid",
           pages: [
-            { url: "https://a.test/", title: "Aero 14", why: "" },
+            { url: "https://a.test/", title: "Aero 14", why: "Battery specs" },
             { url: "https://b.test/", title: "", why: "" },
           ],
         }),
@@ -154,15 +155,15 @@ describe("startApp", () => {
     expect(body(4)).toMatchObject({ data, program: "a\nb\nc", docs: [] });
 
     expect(seen.map((p) => p.stage)).toEqual(
-      expect.arrayContaining(["Finding the pages", "Reading 2 pages", "Choosing what to make", "Reading what's needed", "Writing the app", "Saving"]),
+      expect.arrayContaining(["Finding the pages", "Reading 2 pages found with Monid", "Choosing what to make", "Reading what's needed", "Writing the app", "Saving"]),
     );
     const last = seen.at(-1)!;
     expect(last.title).toBe("Which laptop");
     expect(last.lines).toBe(3);
     expect(seen.find((step) => step.stage === "Writing the app")?.preview).toEqual(data);
     expect(last.sources).toEqual([
-      { id: "t1", label: "Aero 14", state: "done", note: "3 found" },
-      { id: "t2", label: "b.test", state: "failed", note: "Nothing for this app" },
+      { id: "t1", label: "Aero 14", state: "done", note: "3 found", discovery: { provider: "Monid", site: "a.test", why: "Battery specs" } },
+      { id: "t2", label: "b.test", state: "failed", note: "Nothing for this app", discovery: { provider: "Monid", site: "b.test", why: "" } },
     ]);
   });
 

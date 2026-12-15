@@ -13,7 +13,7 @@ vi.mock("@/lib/auth", async (real) => ({ ...(await real<typeof import("@/lib/aut
 const rpc = vi.fn();
 const db = { rpc } as unknown as import("@/lib/auth").Db;
 
-/** The real routes, with only Sarvam's and Anthropic's HTTP replaced. */
+/** The real routes, with external provider HTTP replaced. */
 
 const ORIGIN = "http://127.0.0.1:4747";
 const post = (path: string, body: unknown, origin: string | null = ORIGIN) =>
@@ -77,6 +77,7 @@ const events = async (res: Response) => (await res.text()).trim().split("\n").ma
 beforeEach(() => {
   vi.mocked(signedIn).mockResolvedValue({ db, userId: "u1" });
   rpc.mockResolvedValue({ data: 9, error: null });
+  vi.stubEnv("MONID_API_KEY", "");
   vi.stubEnv("SARVAM_API_KEY", "test-key");
   vi.stubEnv("ANTHROPIC_API_KEY", "test-anthropic-key");
   vi.stubGlobal("fetch", sarvam);
@@ -190,7 +191,8 @@ describe.each([route("extract")])("POST /api/%s when Sarvam fails", (path, handl
     expect(await res.json()).toEqual({ error });
   });
   it("says when the key isn't set", async () => {
-    vi.stubEnv("SARVAM_API_KEY", "");
+    vi.stubEnv("MONID_API_KEY", "");
+  vi.stubEnv("SARVAM_API_KEY", "");
     const res = await handler(post(path, good));
     expect(res.status).toBe(500);
     expect((await res.json()).error).toContain("SARVAM_API_KEY is not set");
@@ -223,6 +225,47 @@ describe.each([route("find")])("POST /api/%s when Claude fails", (path, handler,
 });
 
 describe("POST /api/find", () => {
+  const tool = (queries: string[]) => claudeReply([
+    { type: "tool_use", id: "search", name: "monid_search", input: { queries } },
+  ], "tool_use");
+
+  it("runs bounded Monid searches, then only accepts URLs returned by the tool", async () => {
+    vi.stubEnv("MONID_API_KEY", "secret-test");
+    const page = { url: "https://www.iitm.ac.in/", title: "IIT Madras" };
+    const pick = { ...page, why: "Admissions" };
+    sarvam.mockResolvedValueOnce(tool(["IIT", "IIT", "NIT", "BITS", "extra"]));
+    for (let i = 0; i < 3; i++) sarvam.mockResolvedValueOnce(Response.json({
+      status: "COMPLETED", output: { results: [{ ...page, unused: "discard" }, { url: "file:///etc", title: "Bad" }] },
+    }));
+    sarvam.mockResolvedValueOnce(claudeReply([{ type: "tool_use", id: "pick", name: "choose_pages",
+      input: { reply: "Admissions", pages: [pick, pick, { ...pick, url: "https://invented.test" }] } }], "tool_use"));
+    const res = await find.POST(post("find", { goal: "Compare colleges", earlier: ["Earlier context"] }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ reply: "Admissions", pages: [pick], provider: "Monid" });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("use_quota", { kind: "search" });
+    expect(sarvam).toHaveBeenCalledTimes(5);
+    for (const [i, query] of ["IIT", "NIT", "BITS"].entries()) {
+      const [url, opts] = sarvam.mock.calls[i + 1]!;
+      expect(url).toBe("https://api.monid.ai/v1/run");
+      expect(opts?.method).toBe("POST");
+      expect(new Headers(opts?.headers).get("authorization")).toBe("Bearer secret-test");
+      expect(sent(i + 1)).toEqual({ provider: "exa", endpoint: "/search", input: { body: { query, type: "fast", numResults: 6 } } });
+    }
+    expect(asked(4).messages.at(-1)).toEqual({ role: "user", content: [
+      { type: "tool_result", tool_use_id: "search", content: JSON.stringify([page]) },
+    ] });
+  });
+
+  it("reports failed searches without returning provider secrets or invented pages", async () => {
+    vi.stubEnv("MONID_API_KEY", "secret-test");
+    sarvam.mockResolvedValueOnce(tool(["college"])).mockResolvedValueOnce(new Response("secret-test", { status: 402 }));
+    const res = await find.POST(post("find", { goal: "Compare colleges" }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Monid couldn’t find usable pages. Try a more specific search or paste public links." });
+    expect(sarvam).toHaveBeenCalledTimes(2);
+  });
+
   it("returns the pages Claude chose from its search", async () => {
     sarvam.mockResolvedValue(
       claudeReply(
