@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://origami.ahmedfahim.dev/">Watch the demo</a> ·
-  <a href="https://github.com/ahmedfahim21/Origami/releases/download/v0.2.0/Origami-0.2.0-arm64.dmg">Download for Mac</a> ·
+  <a href="https://github.com/ahmedfahim21/Origami/releases/download/v0.2.1/Origami-0.2.1-arm64.dmg">Download for Mac</a> ·
   <a href="GUIDE.md">User guide</a> ·
   <a href="#development">Development</a> ·
   <a href="LICENSE">MIT license</a>
@@ -32,7 +32,7 @@ Say you have course pages open for IIT Madras, NIT Trichy and BITS Pilani. Choos
 
 ## Get started
 
-[Download Origami 0.2.0 for Mac](https://github.com/ahmedfahim21/Origami/releases/download/v0.2.0/Origami-0.2.0-arm64.dmg) · Apple silicon · macOS 14.4 or later
+[Download Origami 0.2.1 for Mac](https://github.com/ahmedfahim21/Origami/releases/download/v0.2.1/Origami-0.2.1-arm64.dmg) · Apple silicon · macOS 14.4 or later
 
 This preview isn’t notarized by Apple. If macOS can’t verify it, follow the [first-open instructions](GUIDE.md#install-the-mac-preview). You can also [build from source](GUIDE.md#build-the-mac-app).
 
