@@ -4,13 +4,13 @@
 
 ## Install the Mac preview
 
-[Download Origami 0.2.0 for Mac](https://github.com/ahmedfahim21/Origami/releases/download/v0.2.0/Origami-0.2.0-arm64.dmg) · Apple silicon · macOS 14.4 or later
+[Download Origami 0.2.1 for Mac](https://github.com/ahmedfahim21/Origami/releases/download/v0.2.1/Origami-0.2.1-arm64.dmg) · Apple silicon · macOS 14.4 or later
 
 1. Open the DMG and drag Origami into Applications. Quit any older copy first.
 2. Open Origami from Applications. This preview isn’t notarized by Apple. If macOS can’t verify it, dismiss the alert.
 3. Only if you trust this download, choose System Settings → Privacy & Security → Open Anyway beside Origami, then confirm.
 
-If macOS reports damage or malware, stop. [Apple’s guide](https://support.apple.com/en-us/102445) explains the warnings. [Release notes and checksums](https://github.com/ahmedfahim21/Origami/releases/tag/v0.2.0) are available on GitHub.
+If macOS reports damage or malware, stop. [Apple’s guide](https://support.apple.com/en-us/102445) explains the warnings. [Release notes and checksums](https://github.com/ahmedfahim21/Origami/releases/tag/v0.2.1) are available on GitHub.
 
 Look for the folded paper in the menu bar. Press ⌃⌥Space to sign in. Choose Check Permissions to enable Accessibility for selections or Screen Recording for captures. Quit and reopen if requested.
 

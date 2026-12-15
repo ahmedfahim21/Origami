@@ -7,9 +7,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ORIGAMI_URL="${ORIGAMI_URL:-https://origami.ahmedfahim.dev}"
-ORIGAMI_VERSION="${ORIGAMI_VERSION:-0.2.0}"
+ORIGAMI_VERSION="${ORIGAMI_VERSION:-0.2.1}"
 # WidgetKit refreshes gallery descriptors when this internal build number changes.
-ORIGAMI_BUILD="${ORIGAMI_BUILD:-4}"
+ORIGAMI_BUILD="${ORIGAMI_BUILD:-5}"
 if ! [[ "$ORIGAMI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$ORIGAMI_BUILD" =~ ^[1-9][0-9]*$ ]]; then
   echo "Expected a numeric major.minor.patch and a positive build number." >&2
   exit 1
